@@ -217,6 +217,17 @@ check("seal.rs: geçmiş & şifre koleksiyonları", ["history", "bookmarks", "pa
 const pageRs = read("src-tauri", "src", "page.rs");
 check("page.rs: find/step/stop komutları", /page_find\b/.test(pageRs) && /page_find_step/.test(pageRs) && /page_find_stop/.test(pageRs));
 check("page.rs: yakınlaştırma sınırı 0.25–3", /0\.25/.test(pageRs) && /3\.0|MAX_ZOOM\s*[:=]\s*3/.test(pageRs));
+check(
+  "page.rs: Webview::window() doğrudan kullanılır (Tauri 2'de Option değil)",
+  /let window = webview\.window\(\);/.test(pageRs),
+);
+check(
+  "rust: hiçbir dosyada `.window().ok_or_else` yok",
+  !["browser", "page", "windows", "lib", "seal", "state", "vault"].some((name) =>
+    /\.window\(\)\s*\.ok_or_else/.test(read("src-tauri", "src", `${name}.rs`)),
+  ),
+);
+
 check("page.rs: tam ekran + çıkış", /window_fullscreen/.test(pageRs) && /app_quit/.test(pageRs));
 check("page.rs: tarama verisi temizliği sayaç döner", /browser_data_clear/.test(pageRs));
 
