@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{extensions, reader, shield, vault, zapper};
+use crate::{editor, extensions, finder, reader, seal, shield, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -126,12 +126,17 @@ fn create_tab_webview(
     let new_ui = ui_label.to_string();
     let load_ui = ui_label.to_string();
     let title_ui = ui_label.to_string();
+    let history_ui = ui_label.to_string();
 
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
         .initialization_script(zapper::script())
+        // Canlı sayfa düzenleyici: varsayılan KAPALI, yalnızca tanım enjekte edilir.
+        .initialization_script(editor::script())
+        // Sayfa içinde bul: yalnızca arama başlatılınca sayfaya dokunur.
+        .initialization_script(finder::script())
         // Temiz okuma: menüleri/reklamları atlayan içerik çıkarıcısı.
         .initialization_script(reader::script())
         // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
@@ -177,6 +182,23 @@ fn create_tab_webview(
             // Kayıtlı zapper kuralları her yüklemede yeniden uygulanır.
             if matches!(payload.event(), PageLoadEvent::Finished) {
                 zapper::apply_for(&webview, payload.url().as_str());
+                // Kaydedilmiş sayfa düzenlemeleri (düzenleme modu kapalı olsa da).
+                editor::apply_for(&webview, payload.url().as_str());
+
+                // Geçmiş: her ziyaret cihaza özel anahtarla şifrelenip yazılır.
+                // Gizli pencerelerde hiç kaydedilmez.
+                let app_handle = webview.app_handle();
+                let private = app_handle
+                    .state::<AppState>()
+                    .is_private(&history_ui);
+                if !private {
+                    // Diske yazma ana sayfa yükleme iş parçacığını bekletmesin.
+                    let seal_app = app_handle.clone();
+                    let seal_url = payload.url().to_string();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        seal::record_visit(&seal_app, &seal_url, "");
+                    });
+                }
             }
 
             // Etkin eklentiler (gece modu, reklam atlama, userscript'ler …).
@@ -431,11 +453,34 @@ pub fn open_detached_window(
     url: &str,
     title: &str,
 ) -> Result<String, String> {
+    open_window(app, state, Some(url), title, false)
+}
+
+/// Yeni pencere açar; `url` boşsa pencere ana sayfayla başlar.
+///
+/// `private` ise pencere `AppState` içinde gizli olarak işaretlenir: gezinme
+/// geçmişe yazılmaz ve pencere kapanırken çerez/önbellek verisi silinir.
+pub fn open_window(
+    app: &AppHandle,
+    state: &AppState,
+    url: Option<&str>,
+    title: &str,
+    private: bool,
+) -> Result<String, String> {
     let label = state.next_window_label();
-    state.set_boot(&label, url.to_string());
+    if let Some(url) = url.filter(|value| !value.trim().is_empty()) {
+        state.set_boot(&label, url.to_string());
+    }
+    if private {
+        state.mark_private(&label);
+    }
 
     let window_title = if title.trim().is_empty() {
-        "Cracknostu".to_string()
+        if private {
+            "Cracknostu — Gizli Pencere".to_string()
+        } else {
+            "Cracknostu".to_string()
+        }
     } else {
         format!("{} — Cracknostu", title.trim())
     };

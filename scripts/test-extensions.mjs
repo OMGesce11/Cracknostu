@@ -23,8 +23,8 @@ const check = (name, condition, extra = "") => {
   results.push([Boolean(condition), name, extra]);
 };
 
-function makeDom(html) {
-  const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true });
+function makeDom(html, url = "https://ornek.test/sayfa") {
+  const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true, url });
   // jsdom yerleşim yapmaz: görünürlük kontrolü için sahte ölçü ver.
   dom.window.Element.prototype.getClientRects = function () {
     return [{ width: 100, height: 20, top: 0, left: 0 }];
@@ -119,6 +119,134 @@ function runExtension(window, file) {
   check("youtube: betik hatasız yüklendi", loaded);
   cleanup();
   check("youtube: temizlik sonrası hata yok", true);
+}
+
+/* ---------------- 6) Reklam engelleyici ---------------- */
+{
+  const html = `<html><head></head><body>
+    <div id="google_ads_iframe_1">reklam</div>
+    <iframe src="https://ads.doubleclick.net/path/ad"></iframe>
+    <img src="https://www.facebook.com/tr?id=1" width="1" height="1">
+    <div id="icerik">Makale metni</div>
+  </body></html>`;
+  const dom = makeDom(html);
+  const originalOpen = dom.window.open;
+  const cleanup = runExtension(dom.window, "adblock.js");
+
+  const style = dom.window.document.getElementById("cracknostu-adblock");
+  check("reklam: gizleme stili eklendi", Boolean(style));
+  check(
+    "reklam: bilinen reklam seçicileri gizleniyor",
+    (style?.textContent ?? "").includes('iframe[src*="doubleclick.net"]'),
+  );
+  check("reklam: dinamik izleyici iframe'i kaldırıldı", !dom.window.document.querySelector('iframe[src*="doubleclick"]'));
+  check("reklam: 1x1 izleme pikseli kaldırıldı", !dom.window.document.querySelector('img[width="1"]'));
+  check("reklam: sayfa içeriği korunuyor", Boolean(dom.window.document.getElementById("icerik")));
+  check("reklam: açılır pencere kalkanı kuruldu", dom.window.open !== originalOpen);
+
+  cleanup();
+  check("reklam: kapatınca stil kalkar", !dom.window.document.getElementById("cracknostu-adblock"));
+  check("reklam: kapatınca window.open geri gelir", dom.window.open === originalOpen);
+}
+
+/* ---------------- 7) Video hızlandırıcı ---------------- */
+{
+  const dom = makeDom("<html><body><video id=\"klip\"></video></body></html>");
+  const video = dom.window.document.getElementById("klip");
+  const cleanup = runExtension(dom.window, "video_speed.js");
+
+  check("video: varsayılan 1,75× hız uygulandı", Math.abs(video.playbackRate - 1.75) < 0.001, String(video.playbackRate));
+
+  const faster = new dom.window.KeyboardEvent("keydown", { key: ".", shiftKey: true, bubbles: true });
+  dom.window.document.dispatchEvent(faster);
+  check("video: Shift+. hızı artırır", Math.abs(video.playbackRate - 2) < 0.001, String(video.playbackRate));
+
+  const slower = new dom.window.KeyboardEvent("keydown", { key: ",", shiftKey: true, bubbles: true });
+  dom.window.document.dispatchEvent(slower);
+  check("video: Shift+, hızı azaltır", Math.abs(video.playbackRate - 1.75) < 0.001, String(video.playbackRate));
+
+  check(
+    "video: hız rozeti gösterildi",
+    Boolean(dom.window.document.getElementById("cracknostu-speed-badge")),
+  );
+
+  cleanup();
+  check("video: kapatınca hız 1×'e döner", Math.abs(video.playbackRate - 1) < 0.001, String(video.playbackRate));
+  check("video: kapatınca rozet kalkar", !dom.window.document.getElementById("cracknostu-speed-badge"));
+}
+
+/* ---------------- 8) Anlık sayfa çevirici ---------------- */
+{
+  const dom = makeDom(
+    `<html><body><p id="paragraf">Bu sayfadaki uzun bir metin parçasıdır.</p></body></html>`,
+  );
+  const requested = [];
+  dom.window.fetch = async (url) => {
+    requested.push(String(url));
+    return {
+      ok: true,
+      json: async () => [[["Çevrilmiş uzun metin", "Bu sayfadaki uzun bir metin parçasıdır.", null, null]]],
+    };
+  };
+
+  const cleanup = runExtension(dom.window, "page_translate.js");
+  const button = dom.window.document.getElementById("cracknostu-translate-button");
+  check("çeviri: düğme eklendi", Boolean(button));
+  check("çeviri: düğme metni 'Çevir'", (button?.textContent ?? "").includes("Çevir"));
+
+  button.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  check("çeviri: istek Google uç noktasına gitti", requested.some((url) => url.includes("translate.googleapis.com")));
+  check("çeviri: hedef dil Türkçe", requested.some((url) => url.includes("tl=tr")));
+  check(
+    "çeviri: metin çeviriyle değişti",
+    dom.window.document.getElementById("paragraf").textContent === "Çevrilmiş uzun metin",
+    dom.window.document.getElementById("paragraf").textContent,
+  );
+  check("çeviri: düğme 'Özgün' oldu", (button?.textContent ?? "").includes("Özgün"));
+
+  button.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  check(
+    "çeviri: ikinci tıkla özgün metin geri gelir",
+    dom.window.document.getElementById("paragraf").textContent === "Bu sayfadaki uzun bir metin parçasıdır.",
+  );
+
+  cleanup();
+  check("çeviri: kapatınca düğme kalkar", !dom.window.document.getElementById("cracknostu-translate-button"));
+}
+
+/* ---------------- 9) Hatalı yanıtta metin bozulmaz ---------------- */
+{
+  const dom = makeDom(`<html><body><p id="p2">Çeviri servisi kapalıyken bu metin korunmalı.</p></body></html>`);
+  dom.window.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+
+  const cleanup = runExtension(dom.window, "page_translate.js");
+  const button = dom.window.document.getElementById("cracknostu-translate-button");
+  button.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 400));
+
+  check(
+    "çeviri: servis hatasında metin bozulmaz",
+    dom.window.document.getElementById("p2").textContent.includes("korunmalı"),
+  );
+  cleanup();
+}
+
+/* ---------------- 10) Tüm hazır betikler sözdizimsel olarak geçerli ---------------- */
+{
+  const vm = await import("node:vm");
+  const files = fs.readdirSync(EXT).filter((name) => name.endsWith(".js"));
+  const broken = [];
+  for (const file of files) {
+    try {
+      new vm.Script(fs.readFileSync(path.join(EXT, file), "utf8"), { filename: file });
+    } catch (error) {
+      broken.push(`${file}: ${error.message}`);
+    }
+  }
+  check("tüm hazır betikler sözdizimsel olarak geçerli", broken.length === 0, broken.join("; "));
+  check("mağaza rafı en az 7 hazır betik içeriyor", files.length >= 7, `${files.length} dosya`);
 }
 
 const failed = results.filter(([ok]) => !ok).length;

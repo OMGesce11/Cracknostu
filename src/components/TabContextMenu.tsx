@@ -1,6 +1,7 @@
 import { Columns2, ExternalLink, Rows2, LayoutGrid, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Orientation } from "../hooks/useBrowser";
+import { useOverlayPanel } from "../lib/overlay";
 import { cn } from "../lib/utils";
 
 export type TabMenuState = {
@@ -29,6 +30,8 @@ export function TabContextMenu({
 }: TabContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x: state.x, y: state.y });
+  // Menünün alt kenarı ölçülür: sayfa gizlenmez, menünün altından başlar.
+  const overlayRef = useOverlayPanel("tab-context", true);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -56,11 +59,14 @@ export function TabContextMenu({
 
   return (
     <div
-      ref={ref}
+      ref={(node) => {
+        ref.current = node;
+        overlayRef(node);
+      }}
       role="menu"
       aria-label="Sekme menüsü"
       style={{ left: position.x, top: position.y }}
-      className="fixed z-[70] w-[228px] overflow-hidden rounded-xl bg-panel p-1 text-[12px] shadow-lift ring-1 ring-ink/10 animate-pop"
+      className="fixed z-[70] w-[228px] overflow-hidden rounded-xl bg-panel p-1 text-[calc(12px*var(--cn-text))] shadow-lift ring-1 ring-ink/10 animate-pop"
     >
       <MenuItem
         icon={Columns2}
@@ -102,7 +108,7 @@ function MenuItem({ icon: Icon, label, hint, onClick }: MenuItemProps) {
     >
       <Icon size={15} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
       <span className="truncate">{label}</span>
-      {hint && <span className="ml-auto text-[10.5px] font-normal text-inkmuted/70">{hint}</span>}
+      {hint && <span className="ml-auto text-[calc(10.5px*var(--cn-text))] font-normal text-inkmuted/70">{hint}</span>}
     </button>
   );
 }

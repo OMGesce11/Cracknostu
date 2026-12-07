@@ -1,5 +1,6 @@
 import { ChevronRight, CircleCheck, ShieldOff, X } from "lucide-react";
 import { useEffect } from "react";
+import { useOverlayPanel } from "../lib/overlay";
 import { categoryBreakdown, type ShieldSnapshot } from "../lib/shield";
 import { cn } from "../lib/utils";
 
@@ -45,6 +46,9 @@ export function ShieldPopover({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose]);
 
+  // Panelin alt kenarı ölçülür: alt webview gizlenmez, buradan aşağı kaydırılır.
+  const panelRef = useOverlayPanel("shield-popover", true);
+
   const total = snapshot?.total ?? 0;
   const paused = snapshot?.paused ?? false;
   const categories = categoryBreakdown(snapshot);
@@ -55,6 +59,7 @@ export function ShieldPopover({
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label="Gizlilik kalkanı özeti"
         className={cn(
@@ -64,7 +69,7 @@ export function ShieldPopover({
         )}
       >
         <div className="flex items-center justify-between">
-          <span className="text-[12px] font-semibold tracking-[-0.01em] text-ink">
+          <span className="text-[calc(12px*var(--cn-text))] font-semibold tracking-[-0.01em] text-ink">
             Gizlilik Kalkanı
           </span>
           <button
@@ -81,18 +86,18 @@ export function ShieldPopover({
         <div className="mt-2.5 flex items-end justify-between gap-2">
           <div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[26px] font-semibold leading-none tracking-[-0.03em] text-ink">
+              <span className="text-[calc(26px*var(--cn-text))] font-semibold leading-none tracking-[-0.03em] text-ink">
                 {total}
               </span>
-              <span className="text-[11px] font-medium text-inkmuted">istek engellendi</span>
+              <span className="text-[calc(11px*var(--cn-text))] font-medium text-inkmuted">istek engellendi</span>
             </div>
-            <p className="mt-1 truncate text-[10.5px] text-inkmuted/85">
+            <p className="mt-1 truncate text-[calc(10.5px*var(--cn-text))] text-inkmuted/85">
               {snapshot?.site || fallbackSite || "Sayfa bekleniyor"}
             </p>
           </div>
           <span
             className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+              "shrink-0 rounded-full px-2 py-0.5 text-[calc(10px*var(--cn-text))] font-semibold",
               paused ? "bg-amber-500/12 text-amber-600" : "bg-emerald-500/12 text-emerald-600",
             )}
           >
@@ -104,7 +109,7 @@ export function ShieldPopover({
           <div className="mt-3 space-y-1.5">
             {categories.map((category) => (
               <div key={category.key} className="flex items-center gap-2">
-                <span className="w-[54px] shrink-0 text-[10.5px] font-medium text-inkmuted">
+                <span className="w-[54px] shrink-0 text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted">
                   {category.label}
                 </span>
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/8">
@@ -116,7 +121,7 @@ export function ShieldPopover({
                     style={{ width: `${Math.max(8, (category.count / peak) * 100)}%` }}
                   />
                 </span>
-                <span className="w-5 shrink-0 text-right text-[10.5px] font-semibold text-ink">
+                <span className="w-5 shrink-0 text-right text-[calc(10.5px*var(--cn-text))] font-semibold text-ink">
                   {category.count}
                 </span>
               </div>
@@ -128,8 +133,8 @@ export function ShieldPopover({
           <div className="mt-3 space-y-1 rounded-xl bg-canvas/30 px-2.5 py-2 ring-1 ring-ink/10">
             {hosts.map((hit) => (
               <div key={hit.host} className="flex items-center justify-between gap-2">
-                <span className="truncate text-[10.5px] font-medium text-inkmuted">{hit.host}</span>
-                <span className="shrink-0 text-[10px] font-semibold text-inkmuted/80">
+                <span className="truncate text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted">{hit.host}</span>
+                <span className="shrink-0 text-[calc(10px*var(--cn-text))] font-semibold text-inkmuted/80">
                   {hit.count}×
                 </span>
               </div>
@@ -140,7 +145,7 @@ export function ShieldPopover({
         {total === 0 && !paused && snapshot && (
           <div className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-500/8 px-2.5 py-2">
             <CircleCheck size={13} className="mt-[1px] shrink-0 text-emerald-600" />
-            <p className="text-[10.5px] leading-relaxed text-emerald-700/90">
+            <p className="text-[calc(10.5px*var(--cn-text))] leading-relaxed text-emerald-700/90">
               Bu sayfada henüz izleyici ya da reklam isteği görülmedi.
             </p>
           </div>
@@ -149,7 +154,7 @@ export function ShieldPopover({
         {paused && (
           <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/8 px-2.5 py-2">
             <ShieldOff size={13} className="mt-[1px] shrink-0 text-amber-600" />
-            <p className="text-[10.5px] leading-relaxed text-amber-700/90">
+            <p className="text-[calc(10.5px*var(--cn-text))] leading-relaxed text-amber-700/90">
               Kalkan bu sitede kapalı; istekler engellenmiyor.
             </p>
           </div>
@@ -157,8 +162,8 @@ export function ShieldPopover({
 
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/50 pt-2.5">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-ink">Bu site için kalkan</p>
-            <p className="text-[10px] text-inkmuted/85">
+            <p className="text-[calc(11px*var(--cn-text))] font-semibold text-ink">Bu site için kalkan</p>
+            <p className="text-[calc(10px*var(--cn-text))] text-inkmuted/85">
               {snapshot?.rules
                 ? `${snapshot.rules} kural etkin`
                 : "Masaüstü uygulamasında etkin"}
@@ -189,7 +194,7 @@ export function ShieldPopover({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="mt-2.5 flex w-full items-center justify-between rounded-lg px-1 py-1 text-[10.5px] font-semibold text-accent/90 transition hover:text-accent"
+          className="mt-2.5 flex w-full items-center justify-between rounded-lg px-1 py-1 text-[calc(10.5px*var(--cn-text))] font-semibold text-accent/90 transition hover:text-accent"
         >
           Gizlilik ayarları
           <ChevronRight size={12} />

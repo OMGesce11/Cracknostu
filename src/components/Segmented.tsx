@@ -24,7 +24,7 @@ export function Segmented({ options, value, onChange, columns, label }: Segmente
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "rounded-md py-1 text-[11px] font-medium transition-colors",
+            "rounded-md py-1 text-[calc(11px*var(--cn-text))] font-medium transition-colors",
             value === option.value
               ? "bg-surface text-ink shadow-[0_1px_2px_rgba(11,32,51,0.12)]"
               : "text-inkmuted hover:text-ink",

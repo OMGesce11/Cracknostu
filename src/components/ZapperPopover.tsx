@@ -1,6 +1,7 @@
 import { MousePointerClick, Trash2, Undo2, X, Zap } from "lucide-react";
 import { useEffect } from "react";
 import type { ZapRule } from "../lib/bridge";
+import { useOverlayPanel } from "../lib/overlay";
 import { cn } from "../lib/utils";
 
 type ZapperPopoverProps = {
@@ -48,12 +49,16 @@ export function ZapperPopover({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose]);
 
+  // Panelin alt kenarı ölçülür: alt webview menünün altından başlar.
+  const panelRef = useOverlayPanel("zapper-popover", true);
+
   const count = rules.length;
 
   return (
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label="Element zapper"
         data-zapper-popover
@@ -64,7 +69,7 @@ export function ZapperPopover({
         )}
       >
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[-0.01em] text-ink">
+          <span className="flex items-center gap-1.5 text-[calc(12px*var(--cn-text))] font-semibold tracking-[-0.01em] text-ink">
             <Zap size={13} strokeWidth={1.5} className="text-accent" />
             Element Zapper
           </span>
@@ -79,7 +84,7 @@ export function ZapperPopover({
           </button>
         </div>
 
-        <p className="mt-1 text-[11px] leading-[1.45] text-inkmuted">
+        <p className="mt-1 text-[calc(11px*var(--cn-text))] leading-[1.45] text-inkmuted">
           {site
             ? "Rahatsız eden kutuyu seçin; bu sitede kalıcı olarak gizlenir."
             : "Bir sayfa açıkken çalışır. Bir kutuya tıklayınca kalıcı olarak gizlenir."}
@@ -90,10 +95,10 @@ export function ZapperPopover({
           onClick={armed ? onStop : onStart}
           disabled={busy}
           className={cn(
-            "mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-[12px] font-medium transition",
+            "mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-[calc(12px*var(--cn-text))] font-medium transition",
             armed
               ? "bg-accent/14 text-accent ring-1 ring-inset ring-accent/30"
-              : "bg-accent text-white hover:bg-accent/90 active:scale-[0.99]",
+              : "bg-accent text-surface hover:bg-accent/90 active:scale-[0.99]",
             busy && "pointer-events-none opacity-60",
           )}
         >
@@ -102,21 +107,21 @@ export function ZapperPopover({
         </button>
 
         {armed && (
-          <p className="mt-2 text-[10.5px] leading-[1.4] text-inkmuted">
+          <p className="mt-2 text-[calc(10.5px*var(--cn-text))] leading-[1.4] text-inkmuted">
             Sayfada fareyle gezinin, ince mavi çerçeve kutuyu gösterir. Çıkmak için{" "}
             <kbd className="rounded bg-ink/8 px-1 py-[1px] font-medium text-ink">Esc</kbd>.
           </p>
         )}
 
         <div className="mt-3 flex items-baseline justify-between">
-          <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-inkmuted/80">
+          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold uppercase tracking-[0.08em] text-inkmuted/80">
             Bu sitedeki kurallar
           </span>
-          <span className="text-[10.5px] font-semibold tabular-nums text-accent">{count}</span>
+          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold tabular-nums text-accent">{count}</span>
         </div>
 
         {count === 0 ? (
-          <p className="mt-1.5 rounded-xl bg-ink/4 px-2.5 py-2 text-[10.5px] leading-[1.45] text-inkmuted">
+          <p className="mt-1.5 rounded-xl bg-ink/4 px-2.5 py-2 text-[calc(10.5px*var(--cn-text))] leading-[1.45] text-inkmuted">
             Henüz kural yok. İlk kutuyu seçtiğinizde burada görünür.
           </p>
         ) : (
@@ -125,7 +130,7 @@ export function ZapperPopover({
               <li key={rule.selector}>
                 <div className="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-ink/5">
                   <span
-                    className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-ink"
+                    className="min-w-0 flex-1 truncate text-[calc(11.5px*var(--cn-text))] font-medium text-ink"
                     title={rule.selector}
                   >
                     {rule.label || rule.selector}
@@ -154,7 +159,7 @@ export function ZapperPopover({
           <button
             type="button"
             onClick={onClear}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-inkmuted transition hover:bg-ink/6 hover:text-ink"
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted transition hover:bg-ink/6 hover:text-ink"
           >
             <Trash2 size={11} strokeWidth={1.5} />
             Bu sitedeki tüm kuralları sil

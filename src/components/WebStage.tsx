@@ -51,7 +51,7 @@ export function WebStage({ tab, onHome, compact = false }: WebStageProps) {
         <p
           className={cn(
             "truncate font-medium text-ink",
-            compact ? "text-[13px]" : "text-[15px]",
+            compact ? "text-[calc(13px*var(--cn-text))]" : "text-[calc(15px*var(--cn-text))]",
           )}
         >
           {host}
@@ -59,7 +59,7 @@ export function WebStage({ tab, onHome, compact = false }: WebStageProps) {
         <p
           className={cn(
             "mx-auto mt-1 flex max-w-[320px] items-center justify-center gap-1.5 truncate text-inkmuted/80",
-            compact ? "text-[10.5px]" : "text-[11.5px]",
+            compact ? "text-[calc(10.5px*var(--cn-text))]" : "text-[calc(11.5px*var(--cn-text))]",
           )}
         >
           {isHttps(url) && <Lock size={10} strokeWidth={1.5} className="shrink-0" />}
@@ -68,13 +68,13 @@ export function WebStage({ tab, onHome, compact = false }: WebStageProps) {
       </div>
 
       {!isTauriRuntime && (
-        <p className="text-[10.5px] text-inkmuted/55">Sayfa masaüstü penceresinde açılır</p>
+        <p className="text-[calc(10.5px*var(--cn-text))] text-inkmuted/55">Sayfa masaüstü penceresinde açılır</p>
       )}
 
       <button
         type="button"
         onClick={onHome}
-        className="mt-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium text-inkmuted transition-colors hover:bg-ink/7 hover:text-ink"
+        className="mt-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors hover:bg-ink/7 hover:text-ink"
       >
         <House size={13} strokeWidth={1.5} />
         Ana sayfa

@@ -10,6 +10,32 @@ import { TabStrip } from "./components/TabStrip";
 import { Toolbar } from "./components/Toolbar";
 import { VaultPage } from "./components/VaultPage";
 import { WebStage } from "./components/WebStage";
+import { ClearDataDialog, type ClearTargets } from "./components/ClearDataDialog";
+import { FindBar } from "./components/FindBar";
+import { LibraryPanel, type LibraryTab } from "./components/LibraryPanel";
+import { LockScreen } from "./components/LockScreen";
+import type { SidebarMode } from "./components/MainMenu";
+import {
+  appQuit,
+  browserDataClear,
+  dohProbe as probeDohEndpoint,
+  pageFind,
+  pageFindStep,
+  pageFindStop,
+  pageZoom,
+  sealClear,
+  sealLock,
+  sealMasterClear,
+  sealMasterSet,
+  sealMasterUnlock,
+  sealSelfTest,
+  sealStatus,
+  windowFullscreen,
+  windowNew,
+  type SealStatus,
+  type SealTest,
+} from "./lib/seal";
+import { nextZoom, zoomLabel } from "./lib/records";
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { useContentRect } from "./hooks/useContentRect";
 import { useShieldStats } from "./hooks/useShieldStats";
@@ -24,11 +50,17 @@ import {
   reportWindowTabs,
   syncTab,
   windowBoot,
+  editorClose,
+  editorOpen,
+  editorReset,
+  editorSave,
+  editorStatus,
   zapperArm,
   zapperClear,
   zapperDisarm,
   zapperForget,
   zapperPoll,
+  type EditorStatus,
   type ZapRule,
 } from "./lib/bridge";
 import {
@@ -37,17 +69,31 @@ import {
   fetchUserscript,
   listExtensions,
   removeExtension,
+  searchExtensions,
   toggleExtension,
   type ExtensionItem,
+  type ScriptHit,
 } from "./lib/extensions";
 import { isVerticalTabBar } from "./lib/layout";
-import { setOverlay, useAnyOverlayOpen } from "./lib/overlay";
+import { overlayInset, setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
-import { usePersistentFlag, usePersistentNumber, usePreferences } from "./lib/preferences";
+import {
+  DEFAULT_STAGE,
+  DEFAULT_BACKGROUND,
+  normalizeBackground,
+  normalizeStage,
+} from "./lib/homeLayout";
+import {
+  usePersistentFlag,
+  usePersistentJson,
+  usePersistentNumber,
+  usePreferences,
+} from "./lib/preferences";
 import { fileNameOf, saveCleanPdf } from "./lib/reader";
-import { AI_DEFAULT, computePaneRects, layoutWithAi } from "./lib/split";
-import { applyTheme } from "./lib/theme";
+import { AI_DEFAULT, computePaneRects, insetPaneRects, layoutWithAi } from "./lib/split";
+import { applyAppearance } from "./lib/appearance";
 import { cn, hostOf } from "./lib/utils";
+import { nameFromInstallUrl } from "./lib/store";
 import { parseUserscript, scriptNameFromFile, scriptNameFromUrl } from "./lib/userscript";
 import {
   deleteVaultEntry,
@@ -66,7 +112,15 @@ type Notice = { text: string; tone: "info" | "error" };
 const AI_URL = "https://duck.ai";
 
 export default function App() {
-  const { preferences, update, updateLayout, updateHome, updateTheme, resetTheme } = usePreferences();
+  const {
+    preferences,
+    update,
+    updateLayout,
+    updateHome,
+    updateAppearance,
+    resetAppearance,
+    updateDoh,
+  } = usePreferences();
   const browser = useBrowser(preferences.engine);
   // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
@@ -74,13 +128,40 @@ export default function App() {
     isMobileShell,
   );
   const [section, setSection] = useState<PreferenceSection | null>(null);
+  // Ayarlar açılınca gizlilik/güvenlik bölümü de aynı pencerede.
+  const [libraryTab, setLibraryTab] = useState<LibraryTab | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [seal, setSeal] = useState<SealStatus | null>(null);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
+  const [sidebarHover, setSidebarHover] = useState(false);
 
-  const { layout, theme } = preferences;
+  const { layout, appearance } = preferences;
 
-  /* ---------- Canlı tema ---------- */
+  /* ---------- Ana sayfa sahnesi: konumlar + canlı arka plan ---------- */
+  const [homeStage, setHomeStage] = usePersistentJson(
+    "cracknostu.home.stage.v1",
+    DEFAULT_STAGE,
+    normalizeStage,
+  );
+  const [homeBackground, setHomeBackground] = usePersistentJson(
+    "cracknostu.home.background.v1",
+    DEFAULT_BACKGROUND,
+    normalizeBackground,
+  );
+  const updateBackground = useCallback(
+    (patch: Partial<typeof homeBackground>) =>
+      setHomeBackground((current) => normalizeBackground({ ...current, ...patch })),
+    [setHomeBackground],
+  );
+
+  /* ---------- Canlı görünüm (50+ ayar, anında) ---------- */
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    applyAppearance(appearance);
+  }, [appearance]);
 
   /* ---------- Kasa durumu ---------- */
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -115,12 +196,17 @@ export default function App() {
   const contentRef = useRef<HTMLDivElement>(null);
   const rect = useContentRect(contentRef);
 
-  /** Herhangi bir menü/popover/dialog açık mı? Açıksa alt webview'ler gizlenir. */
-  const overlayOpen = useAnyOverlayOpen();
+  /**
+   * Açık katmanlar (menü/popover/modal).
+   *
+   * Menü açıkken sayfa **gizlenmez**: `tab_sync` dikdörtgeni menünün alt
+   * kenarından başlatılır. Yalnızca tam ekran modal (ayarlar) `hide` ister.
+   */
+  const overlay = useOverlayState();
 
-  // Ayarlar penceresi de bir katmandır: açıkken sayfa gizlenir.
+  // Ayarlar penceresi tam ekran bir modaldır: açıkken alt webview gizlenir.
   useEffect(() => {
-    setOverlay("preferences", section !== null);
+    setOverlay("preferences", section !== null, { hide: true });
     return () => setOverlay("preferences", false);
   }, [section]);
 
@@ -165,6 +251,125 @@ export default function App() {
     },
     [],
   );
+
+  /* ---------- Canlı sayfa düzenleyici (varsayılan KAPALI) ---------- */
+  const [editorActive, setEditorActive] = useState(false);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const [editorStatusState, setEditorStatusState] = useState<EditorStatus | null>(null);
+  const editorTab = useRef<string | null>(null);
+
+  const toggleEditor = useCallback(async () => {
+    if (isMobileShell) {
+      notify("Canlı sayfa düzenleyici mobil kabukta kullanılamaz", "error");
+      return;
+    }
+    if (!isTauriRuntime) {
+      notify("Canlı sayfa düzenleyici yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline) {
+      notify("Önce bir site açın", "error");
+      return;
+    }
+
+    if (editorActive) {
+      const label = editorTab.current ?? activeLabel;
+      editorTab.current = null;
+      setEditorActive(false);
+      setEditorStatusState(null);
+      await editorClose(label);
+      notify("Sayfa düzenleme kapatıldı");
+      return;
+    }
+
+    setEditorBusy(true);
+    const status = await editorOpen(activeLabel);
+    setEditorBusy(false);
+
+    if (!status) {
+      notify("Düzenleyici bu sayfada açılamadı", "error");
+      return;
+    }
+
+    editorTab.current = activeLabel;
+    setEditorStatusState(status);
+    setEditorActive(true);
+    notify("Canlı Sayfa Düzenleyici açık · kaydetmek için sayfadaki araç çubuğunu kullanın");
+  }, [activeLabel, activeUrl, editorActive, notify, offline]);
+
+  // Sekme değişirse düzenleme modu eski sekmede açık kalmasın.
+  useEffect(() => {
+    if (!editorActive) return;
+    if (editorTab.current && editorTab.current !== activeLabel) {
+      const previous = editorTab.current;
+      editorTab.current = null;
+      setEditorActive(false);
+      setEditorStatusState(null);
+      void editorClose(previous);
+    }
+  }, [activeLabel, editorActive]);
+
+  // Açıkken durum yoklanır; sayfadaki “Kaydet”/“Sıfırla” istekleri burada
+  // gerçek işleme dönüşür.
+  useEffect(() => {
+    if (!editorActive) return;
+
+    let stopped = false;
+    let inFlight = false;
+    // İlk yoklamalar betiğin hazır olmasını bekler; erken kapanmayı önler.
+    let polls = 0;
+
+    const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      polls += 1;
+      try {
+        const status = await editorStatus(activeLabel);
+        if (stopped || !status) return;
+
+        if (status.saveRequested) {
+          const saved = await editorSave(activeLabel);
+          if (stopped) return;
+          if (saved) {
+            setEditorStatusState(saved);
+            notify(saved.message || "Sayfa düzenlemesi kaydedildi");
+          } else {
+            notify("Düzenleme kaydedilemedi", "error");
+          }
+          return;
+        }
+
+        if (status.resetRequested) {
+          const reset = await editorReset(activeLabel);
+          if (stopped) return;
+          if (reset) {
+            setEditorStatusState(reset);
+            notify(reset.message || "Sayfa orijinaline döndürüldü");
+          }
+          return;
+        }
+
+        // Sayfa yenilendi/gezindi ve betik durumu sıfırlandıysa mod kapanır.
+        if (!status.active && polls > 2) {
+          editorTab.current = null;
+          setEditorActive(false);
+          setEditorStatusState(null);
+          return;
+        }
+
+        setEditorStatusState(status);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 1200);
+    void tick();
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [activeLabel, editorActive, notify]);
 
   /* ---------- Element zapper akışı ---------- */
   const startZapper = useCallback(async () => {
@@ -320,30 +525,65 @@ export default function App() {
     [notify, syncExtensions],
   );
 
-  const handleAddExtensionFromUrl = useCallback(
-    (url: string) => {
-      void (async () => {
-        setExtensionsBusy(true);
-        try {
-          const code = await fetchUserscript(url);
-          const meta = parseUserscript(code, scriptNameFromUrl(url));
-          await syncExtensions(
-            await addExtension({
-              name: meta.name,
-              matches: meta.matches,
-              code,
-              origin: url,
-            }),
-          );
-          notify(`${meta.name} eklendi`);
-        } catch (error) {
-          notify(error instanceof Error ? error.message : "Betik eklenemedi", "error");
-        } finally {
-          setExtensionsBusy(false);
-        }
-      })();
+  /**
+   * Bir userscript adresini indirir, ayrıştırır, kurar ve **hemen etkinleştirir**.
+   *
+   * Mağaza paneli hem yapıştırılan adres hem de arama sonucu için bu yolu
+   * kullanır; hata panelde gösterilebilsin diye yeniden fırlatılır.
+   */
+  const installExtensionFromUrl = useCallback(
+    async (url: string, fallbackName: string) => {
+      if (!url.trim()) throw new Error("Betik adresi boş");
+      setExtensionsBusy(true);
+      try {
+        const code = await fetchUserscript(url);
+        const meta = parseUserscript(code, fallbackName.trim() || scriptNameFromUrl(url));
+        await syncExtensions(
+          await addExtension({
+            name: meta.name,
+            matches: meta.matches,
+            code,
+            origin: url,
+          }),
+        );
+        notify(`${meta.name} kuruldu ve etkinleştirildi`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Betik kurulamadı";
+        notify(message, "error");
+        throw error instanceof Error ? error : new Error(message);
+      } finally {
+        setExtensionsBusy(false);
+      }
     },
     [notify, syncExtensions],
+  );
+
+  /** Mağaza: yapıştırılan adres (GreasyFork sayfası, OpenUserJS, GitHub, .js). */
+  const handleInstallExtensionUrl = useCallback(
+    (url: string, name: string) =>
+      installExtensionFromUrl(url, name || nameFromInstallUrl(url)),
+    [installExtensionFromUrl],
+  );
+
+  /** Mağaza: GreasyFork araması (ağ erişimi Rust üzerinden). */
+  const handleSearchExtensions = useCallback(
+    (query: string) => searchExtensions(query, 8),
+    [],
+  );
+
+  /** Mağaza: arama sonucunu tek tıkla kur. */
+  const handleInstallExtensionHit = useCallback(
+    (hit: ScriptHit) => installExtensionFromUrl(hit.codeUrl || hit.url, hit.name),
+    [installExtensionFromUrl],
+  );
+
+  /** Mağaza: Chrome Web Store / GreasyFork bağlantısını yeni sekmede aç. */
+  const handleOpenExtensionLink = useCallback(
+    (url: string) => {
+      setVaultOpen(false);
+      newTab(url);
+    },
+    [newTab],
   );
 
   const handleAddExtensionFromFile = useCallback(
@@ -573,6 +813,14 @@ export default function App() {
     ],
   );
 
+  /**
+   * Açık menünün altına kadar olan kaydırma (px).
+   *
+   * Menü ölçülmüşse tam alt kenarı, ölçülmemişse güvenli varsayılan kullanılır.
+   * Sayfadan her zaman görünür bir şerit kalacak şekilde sınırlanır.
+   */
+  const menuInset = overlayInset(overlay, rect.y, rect.height);
+
   /* ---------- Sekme webview senkronizasyonu ---------- */
   useEffect(() => {
     if (!isTauriRuntime) return;
@@ -585,10 +833,14 @@ export default function App() {
         return;
       }
 
+      // Menü açıkken panellerin üstü kırpılır: sayfa gizlenmez, menünün
+      // altından başlar; menü kapanınca eski tam yüksekliğine döner.
+      const stagePanes = menuInset > 0 ? insetPaneRects(paneRects, menuInset) : paneRects;
+
       let focusLabel: string | null = null;
       const panes = paneTabs
         .map((tab, index) => {
-          const paneRect = paneRects[index];
+          const paneRect = stagePanes[index];
           if (!paneRect || !tab.url) return null;
           const navigate = renderedUrl.current[tab.label] !== tab.url;
           if (navigate) {
@@ -609,14 +861,16 @@ export default function App() {
 
       // Duck.ai yan paneli de gerçek bir alt webview olarak yerleştirilir.
       if (aiLayout.panel) {
+        const [aiRect] =
+          menuInset > 0 ? insetPaneRects([aiLayout.panel], menuInset) : [aiLayout.panel];
         panes.push({
           label: aiLabel,
           url: AI_URL,
           navigate: false,
-          x: rect.x + aiLayout.panel.x,
-          y: rect.y + aiLayout.panel.y,
-          width: aiLayout.panel.width,
-          height: aiLayout.panel.height,
+          x: rect.x + aiRect.x,
+          y: rect.y + aiRect.y,
+          width: aiRect.width,
+          height: aiRect.height,
         });
       }
 
@@ -624,15 +878,25 @@ export default function App() {
 
       void syncTab({
         panes,
-        // Menü/popover/dialog açıkken alt webview'ler gizlenir: aksi hâlde
-        // açılır kutular yerel webview katmanının altında kalıyordu.
-        visible: !overlayOpen && !vaultOpen,
+        // Yalnızca tam ekran modal (ayarlar) sayfayı gizler. Menü ve
+        // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
+        visible: !overlay.hide && !vaultOpen,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
       });
     }, 90);
 
     return () => window.clearTimeout(timer);
-  }, [paneTabs, paneRects, rect, overlayOpen, vaultOpen, activeLabel, aiLayout, aiLabel]);
+  }, [
+    paneTabs,
+    paneRects,
+    rect,
+    menuInset,
+    overlay.hide,
+    vaultOpen,
+    activeLabel,
+    aiLayout,
+    aiLabel,
+  ]);
 
   /* ---------- Eylemler ---------- */
   const handleCloseTab = useCallback(
@@ -811,6 +1075,166 @@ export default function App() {
     [notify],
   );
 
+  /* ---------- Gizlilik motoru: mühür, ana parola, DoH ---------- */
+  const refreshSeal = useCallback(async () => {
+    const next = await sealStatus();
+    setSeal(next);
+    if (next?.master && next.locked) setLockOpen(true);
+    else if (!next?.master) setLockOpen(false);
+    return next ?? null;
+  }, []);
+
+  useEffect(() => {
+    void refreshSeal();
+  }, [refreshSeal]);
+
+  const handleUnlock = useCallback(
+    async (password: string) => {
+      const next = await sealMasterUnlock(password);
+      if (!next) return false;
+      setSeal(next);
+      setLockOpen(next.locked);
+      if (!next.locked) notify(`Kasa açıldı · ${next.fingerprint}`);
+      return !next.locked;
+    },
+    [notify],
+  );
+
+  const handleMasterSet = useCallback(
+    async (password: string) => {
+      const next = await sealMasterSet(password);
+      if (!next) return false;
+      setSeal(next);
+      return true;
+    },
+    [],
+  );
+
+  const handleMasterClear = useCallback(async (password: string) => {
+    const next = await sealMasterClear(password);
+    if (!next) return false;
+    setSeal(next);
+    return true;
+  }, []);
+
+  const handleSealLock = useCallback(async () => {
+    const next = await sealLock();
+    if (next) {
+      setSeal(next);
+      setLockOpen(true);
+    }
+  }, []);
+
+  const handleSelfTest = useCallback(async (): Promise<SealTest | null> => sealSelfTest(), []);
+
+  const handleDohProbe = useCallback(
+    async (server: string) => {
+      const result = await probeDohEndpoint(server);
+      if (!result) notify("DoH sondası yalnızca masaüstü uygulamasında çalışır", "error");
+      return result;
+    },
+    [notify],
+  );
+
+  /* ---------- Sayfa içinde bul ---------- */
+  const pageLabel = isTauriRuntime && activeUrl && !vaultOpen ? activeTab.label : null;
+
+  const openFind = useCallback(() => {
+    if (!pageLabel) {
+      notify("Sayfa içinde arama için bir site açın", "error");
+      return;
+    }
+    setFindOpen(true);
+  }, [notify, pageLabel]);
+
+  const closeFind = useCallback(() => {
+    if (pageLabel && isTauriRuntime) void pageFindStop(pageLabel);
+    setFindOpen(false);
+  }, [pageLabel]);
+
+  const handleFindSearch = useCallback(
+    async (query: string) => (pageLabel ? pageFind(pageLabel, query) : null),
+    [pageLabel],
+  );
+
+  const handleFindStep = useCallback(
+    async (backward: boolean) => (pageLabel ? pageFindStep(pageLabel, backward) : null),
+    [pageLabel],
+  );
+
+  /* ---------- Yakınlaştırma / tam ekran ---------- */
+  const applyZoom = useCallback(
+    async (scale: number) => {
+      if (pageLabel) {
+        const applied = await pageZoom(pageLabel, scale);
+        setZoom(applied ?? scale);
+        return;
+      }
+      setZoom(scale);
+    },
+    [pageLabel],
+  );
+
+  const zoomBy = useCallback(
+    (direction: 1 | -1 | 0) => {
+      if (direction === 0) {
+        void applyZoom(1).then(() => notify("Yakınlaştırma sıfırlandı"));
+        return;
+      }
+      const next = nextZoom(zoom, direction);
+      void applyZoom(next).then(() => notify(`Yakınlaştırma ${zoomLabel(next)}`));
+    },
+    [applyZoom, notify, zoom],
+  );
+
+  const toggleFullscreen = useCallback(async () => {
+    const target = !fullscreen;
+    const applied = pageLabel ? await windowFullscreen(pageLabel, target) : target;
+    setFullscreen(applied);
+    notify(applied ? "Tam ekran" : "Tam ekrandan çıkıldı");
+  }, [fullscreen, notify, pageLabel]);
+
+  /* ---------- Pencereler, tarama verisi, kapanış ---------- */
+  const handleNewWindow = useCallback(
+    async (privateWindow: boolean) => {
+      const label = await windowNew(privateWindow);
+      if (!label) notify("Yeni pencere açılamadı (masaüstü gerekir)", "error");
+    },
+    [notify],
+  );
+
+  const handleQuit = useCallback(async () => {
+    await appQuit();
+  }, []);
+
+  const handleClearData = useCallback(
+    async (targets: ClearTargets) => {
+      let removed = 0;
+      if (targets.history) removed += await sealClear("history");
+      if (targets.downloads) removed += await sealClear("downloads");
+      if (targets.cookies || targets.cache) {
+        removed += await browserDataClear();
+      }
+      return removed;
+    },
+    [activeTab.label],
+  );
+
+  /* ---------- Kenar çubuğu kipi ---------- */
+  const sidebarOff = layout.sidebar === "hidden";
+  const sidebarMode: SidebarMode = sidebarOff ? "off" : sidebarAuto ? "auto" : "on";
+  const changeSidebarMode = useCallback(
+    (mode: SidebarMode) => {
+      if (mode === "off") {
+        updateLayout({ sidebar: "hidden" });
+        return;
+      }
+      if (sidebarOff) updateLayout({ sidebar: layout.sidebar === "right" ? "right" : "left" });
+      setSidebarAuto(mode === "auto");
+    },
+    [layout.sidebar, setSidebarAuto, sidebarOff, updateLayout],
+  );
+
   /* ---------- Klavye kısayolları ---------- */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -844,6 +1268,11 @@ export default function App() {
         else void startZapper();
         return;
       }
+      if (meta && event.shiftKey && key === "p") {
+        event.preventDefault();
+        void toggleEditor();
+        return;
+      }
       if (meta && event.shiftKey && key === "d") {
         event.preventDefault();
         void handleCleanPdf();
@@ -852,6 +1281,62 @@ export default function App() {
       if (meta && event.shiftKey && key === "e") {
         event.preventDefault();
         handleSplit("vertical");
+        return;
+      }
+      if (meta && key === "f") {
+        event.preventDefault();
+        openFind();
+        return;
+      }
+      if (meta && key === "n") {
+        event.preventDefault();
+        if (event.shiftKey) void handleNewWindow(true);
+        else handleNewTab();
+        return;
+      }
+      if (meta && key === "h") {
+        event.preventDefault();
+        setLibraryTab("history");
+        return;
+      }
+      if (meta && key === "j") {
+        event.preventDefault();
+        setLibraryTab("downloads");
+        return;
+      }
+      if (meta && event.shiftKey && key === "delete") {
+        event.preventDefault();
+        setClearOpen(true);
+        return;
+      }
+      if (meta && key === "p") {
+        event.preventDefault();
+        void handleCleanPdf();
+        return;
+      }
+      if (meta && (key === "+" || key === "=")) {
+        event.preventDefault();
+        zoomBy(1);
+        return;
+      }
+      if (meta && key === "-") {
+        event.preventDefault();
+        zoomBy(-1);
+        return;
+      }
+      if (meta && key === "0") {
+        event.preventDefault();
+        zoomBy(0);
+        return;
+      }
+      if (meta && key === "b") {
+        event.preventDefault();
+        setLibraryTab("bookmarks");
+        return;
+      }
+      if (event.key === "F11") {
+        event.preventDefault();
+        void toggleFullscreen();
         return;
       }
       if (event.altKey && event.key === "ArrowLeft") {
@@ -866,6 +1351,9 @@ export default function App() {
       }
       if (event.key === "Escape") {
         if (section) setSection(null);
+        else if (libraryTab) setLibraryTab(null);
+        else if (clearOpen) setClearOpen(false);
+        else if (findOpen) closeFind();
         else if (vaultOpen) setVaultOpen(false);
       }
     };
@@ -884,13 +1372,23 @@ export default function App() {
     startZapper,
     stopZapper,
     zapperArmed,
+    toggleEditor,
     section,
     vaultOpen,
+    openFind,
+    closeFind,
+    findOpen,
+    handleNewWindow,
+    handleCleanPdf,
+    zoomBy,
+    toggleFullscreen,
+    libraryTab,
+    clearOpen,
   ]);
 
   /* ---------- Yerleşim ---------- */
   const verticalTabs = isVerticalTabBar(layout.tabBar);
-  const sidebarVisible = layout.sidebar !== "hidden";
+  const sidebarVisible = layout.sidebar !== "hidden" && sidebarMode !== "off";
   const sidebarSide = layout.sidebar === "right" ? "right" : "left";
   const tabBarFirst = layout.tabBar === "top" || layout.tabBar === "left";
   const toolbarTop = layout.toolbar === "top";
@@ -946,6 +1444,19 @@ export default function App() {
       onZapperStop={() => void stopZapper()}
       onZapperForget={(selector) => void forgetZapperRule(selector)}
       onZapperClear={() => void clearZapperRules()}
+      editorActive={editorActive}
+      editorBusy={editorBusy}
+      editorHint={
+        editorStatusState
+          ? editorStatusState.changes > 0
+            ? `${editorStatusState.changes} değişiklik`
+            : editorStatusState.saved
+              ? "kayıtlı düzenleme var"
+              : "değişiklik yok"
+          : ""
+      }
+      onToggleEditor={() => void toggleEditor()}
+      editorDisabled={!activeUrl || offline}
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
       onCopyAddress={() => void handleCopyAddress()}
@@ -954,9 +1465,30 @@ export default function App() {
       extensions={extensions}
       extensionsBusy={extensionsBusy}
       onToggleExtension={handleToggleExtension}
-      onAddExtensionFromUrl={handleAddExtensionFromUrl}
       onAddExtensionFromFile={handleAddExtensionFromFile}
       onRemoveExtension={handleRemoveExtension}
+      onInstallExtensionUrl={handleInstallExtensionUrl}
+      onSearchExtensions={handleSearchExtensions}
+      onInstallExtensionHit={handleInstallExtensionHit}
+      onOpenExtensionLink={handleOpenExtensionLink}
+      privateWindow={false}
+      onNewTab={() => handleNewTab()}
+      onNewWindow={() => void handleNewWindow(false)}
+      onNewPrivateWindow={() => void handleNewWindow(true)}
+      sidebarMode={sidebarMode}
+      onSidebarMode={changeSidebarMode}
+      onBookmarks={() => setLibraryTab("bookmarks")}
+      onHistory={() => setLibraryTab("history")}
+      onDownloads={() => setLibraryTab("downloads")}
+      onPasswords={() => setLibraryTab("passwords")}
+      onClearData={() => setClearOpen(true)}
+      menuZoom={zoom}
+      onMenuZoom={zoomBy}
+      menuFullscreen={fullscreen}
+      onMenuFullscreen={() => void toggleFullscreen()}
+      onFind={openFind}
+      onSettings={() => setSection("settings")}
+      onQuit={() => void handleQuit()}
     />
   );
 
@@ -966,18 +1498,25 @@ export default function App() {
       style={{ flexDirection: sidebarSide === "right" ? "row-reverse" : "row" }}
     >
       {sidebarVisible && (
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          side={sidebarSide}
-          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-          onHome={handleHome}
-          onNewTab={() => handleNewTab()}
-          onOpenVault={() => setVaultOpen(true)}
-          onOpenPreferences={setSection}
-          homeActive={!activeUrl && !vaultOpen}
-          vaultActive={vaultOpen}
-          vaultCount={vaultEntries.length}
-        />
+        <div
+          className="flex h-full shrink-0"
+          onPointerEnter={() => setSidebarHover(true)}
+          onPointerLeave={() => setSidebarHover(false)}
+          data-sidebar-shell={sidebarMode}
+        >
+          <Sidebar
+            collapsed={sidebarCollapsed || (sidebarMode === "auto" && !sidebarHover)}
+            side={sidebarSide}
+            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+            onHome={handleHome}
+            onNewTab={() => handleNewTab()}
+            onOpenVault={() => setVaultOpen(true)}
+            onOpenPreferences={setSection}
+            homeActive={!activeUrl && !vaultOpen}
+            vaultActive={vaultOpen}
+            vaultCount={vaultEntries.length}
+          />
+        </div>
       )}
 
       <div
@@ -986,7 +1525,7 @@ export default function App() {
       >
         {tabBarFirst && tabStrip}
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
+        <main data-glass className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
           {toolbarTop && toolbar}
 
           {offline && (
@@ -1002,7 +1541,7 @@ export default function App() {
           {zapperArmed && (
             <div
               data-zapper-banner
-              className="mx-3 mb-1.5 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-1.5 text-[11.5px] font-medium text-accent animate-fade"
+              className="mx-3 mb-1.5 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-1.5 text-[calc(11.5px*var(--cn-text))] font-medium text-accent animate-fade"
             >
               <Zap size={12} strokeWidth={1.5} className="shrink-0 animate-pulse-soft" />
               <span className="truncate">
@@ -1011,7 +1550,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void stopZapper()}
-                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-accent/15"
+                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[calc(11px*var(--cn-text))] font-semibold transition hover:bg-accent/15"
               >
                 Bitir
               </button>
@@ -1021,7 +1560,7 @@ export default function App() {
           {notice && (
             <div
               className={cn(
-                "mx-3 mb-1.5 flex items-center gap-2 text-[11.5px] font-medium",
+                "mx-3 mb-1.5 flex items-center gap-2 text-[calc(11.5px*var(--cn-text))] font-medium",
                 notice.tone === "error" ? "text-[#7a1d24]" : "text-[#14503a]",
               )}
               role="status"
@@ -1083,8 +1622,19 @@ export default function App() {
                 engine={preferences.engine}
                 home={layout.home}
                 onNavigate={handleSubmitAddress}
+                stage={homeStage}
+                onStage={setHomeStage}
+                background={homeBackground}
+                onBackground={updateBackground}
               />
             )}
+              {findOpen && (
+                <FindBar
+                  onSearch={handleFindSearch}
+                  onStep={handleFindStep}
+                  onClose={closeFind}
+                />
+              )}
             </div>
 
             {aiOpen && !isMobileShell && (
@@ -1093,7 +1643,7 @@ export default function App() {
                 availableWidth={rect.width}
                 onWidth={setAiWidth}
                 onClose={() => setAiOpen(false)}
-                webviewVisible={!overlayOpen && !vaultOpen && isTauriRuntime}
+                webviewVisible={!overlay.hide && !vaultOpen && isTauriRuntime}
               />
             )}
           </div>
@@ -1112,10 +1662,52 @@ export default function App() {
           onUpdate={update}
           onLayout={updateLayout}
           onHome={updateHome}
-          onTheme={updateTheme}
-          onResetTheme={resetTheme}
+          appearance={appearance}
+          onAppearance={updateAppearance}
+          onResetAppearance={resetAppearance}
           onMergeWindows={() => void handleMergeWindows()}
           onClose={() => setSection(null)}
+          seal={seal}
+          onSealRefresh={async () => {
+            await refreshSeal();
+          }}
+          onSealSelfTest={handleSelfTest}
+          onMasterSet={handleMasterSet}
+          onMasterClear={handleMasterClear}
+          onSealLock={handleSealLock}
+          onDohProbe={handleDohProbe}
+          onDoh={updateDoh}
+          onNotice={notify}
+        />
+      )}
+
+      <LibraryPanel
+        tab={libraryTab}
+        onTab={setLibraryTab}
+        onClose={() => setLibraryTab(null)}
+        currentUrl={activeUrl ?? ""}
+        currentTitle={activeTab.title ?? ""}
+        onNavigate={(url) => {
+          setLibraryTab(null);
+          handleNewTab(url);
+        }}
+        ready={Boolean(seal?.ready && !seal.locked && isTauriRuntime)}
+        onNotice={notify}
+      />
+
+      {clearOpen && (
+        <ClearDataDialog
+          onClose={() => setClearOpen(false)}
+          onClear={handleClearData}
+          onNotice={notify}
+        />
+      )}
+
+      {lockOpen && seal?.master && (
+        <LockScreen
+          fingerprint={seal.fingerprint}
+          onUnlock={handleUnlock}
+          onSkip={() => setLockOpen(false)}
         />
       )}
     </div>

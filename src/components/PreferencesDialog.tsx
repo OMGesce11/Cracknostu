@@ -3,9 +3,12 @@ import { useEffect } from "react";
 import type { LayoutConfig } from "../lib/layout";
 import type { Preferences } from "../lib/preferences";
 import { SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
-import type { ThemeColors } from "../lib/theme";
+import type { AppearanceSettings } from "../lib/appearance";
 import { cn } from "../lib/utils";
 import { AppearancePanel } from "./AppearancePanel";
+import { SecurePanel } from "./SecurePanel";
+import type { DohProbe, SealStatus, SealTest } from "../lib/seal";
+import type { DohConfig } from "../lib/doh";
 
 export type PreferenceSection = "settings" | "appearance" | "privacy";
 
@@ -16,10 +19,21 @@ type PreferencesDialogProps = {
   onUpdate: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   onLayout: (patch: Partial<LayoutConfig>) => void;
   onHome: (patch: Partial<LayoutConfig["home"]>) => void;
-  onTheme: (patch: Partial<ThemeColors>) => void;
-  onResetTheme: () => void;
+  appearance: AppearanceSettings;
+  onAppearance: (patch: Partial<AppearanceSettings>) => void;
+  onResetAppearance: () => void;
   onMergeWindows: () => void;
   onClose: () => void;
+  /* Gizlilik ve güvenlik */
+  seal: SealStatus | null;
+  onSealRefresh: () => Promise<void>;
+  onSealSelfTest: () => Promise<SealTest | null>;
+  onMasterSet: (password: string) => Promise<boolean>;
+  onMasterClear: (password: string) => Promise<boolean>;
+  onSealLock: () => Promise<void>;
+  onDohProbe: (server: string) => Promise<DohProbe | null>;
+  onDoh: (patch: Partial<DohConfig>) => void;
+  onNotice: (text: string, tone?: "info" | "error") => void;
 };
 
 const TITLES: Record<PreferenceSection, string> = {
@@ -35,10 +49,20 @@ export function PreferencesDialog({
   onUpdate,
   onLayout,
   onHome,
-  onTheme,
-  onResetTheme,
+  appearance,
+  onAppearance,
+  onResetAppearance,
   onMergeWindows,
   onClose,
+  seal,
+  onSealRefresh,
+  onSealSelfTest,
+  onMasterSet,
+  onMasterClear,
+  onSealLock,
+  onDohProbe,
+  onDoh,
+  onNotice,
 }: PreferencesDialogProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -94,7 +118,7 @@ export function PreferencesDialog({
               <section>
                 <div className="mb-2.5 flex items-center gap-2">
                   <Search size={13} strokeWidth={1.5} className="text-inkmuted" />
-                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-inkmuted">
+                  <h3 className="text-[calc(11px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted">
                     Arama motoru
                   </h3>
                 </div>
@@ -109,7 +133,7 @@ export function PreferencesDialog({
                         onClick={() => onUpdate("engine", id)}
                         aria-pressed={active}
                         className={cn(
-                          "rounded-lg px-3 py-2 text-[12px] font-medium transition-colors",
+                          "rounded-lg px-3 py-2 text-[calc(12px*var(--cn-text))] font-medium transition-colors",
                           active
                             ? "bg-accent/15 text-accent"
                             : "bg-ink/5 text-inkmuted hover:bg-ink/9 hover:text-ink",
@@ -131,7 +155,7 @@ export function PreferencesDialog({
                 onChange={(value) => onHome({ shortcuts: value })}
               />
 
-              <p className="text-[11px] leading-relaxed text-inkmuted/80">
+              <p className="text-[calc(11px*var(--cn-text))] leading-relaxed text-inkmuted/80">
                 Yerleşim ve renkler <span className="font-medium text-inkmuted">Görünüm</span> sekmesinde.
               </p>
             </div>
@@ -140,20 +164,34 @@ export function PreferencesDialog({
           {section === "appearance" && (
             <AppearancePanel
               layout={preferences.layout}
-              theme={preferences.theme}
               onLayout={onLayout}
               onHome={onHome}
-              onTheme={onTheme}
-              onResetTheme={onResetTheme}
+              appearance={appearance}
+              onAppearance={onAppearance}
+              onResetAppearance={onResetAppearance}
               onMergeWindows={onMergeWindows}
             />
           )}
 
           {section === "privacy" && (
             <div className="flex flex-col gap-4">
-              <p className="text-[11.5px] leading-relaxed text-inkmuted">
-                Cracknostu hesap, giriş ekranı veya telemetri içermez. Tarama verisi cihazınızda kalır.
+              <p className="text-[calc(11.5px*var(--cn-text))] leading-relaxed text-inkmuted">
+                Cracknostu hesap, giriş ekranı veya telemetri içermez. Tarama verisi cihazınızda
+                şifreli kodlar hâlinde kalır.
               </p>
+
+              <SecurePanel
+                status={seal}
+                onRefresh={onSealRefresh}
+                onNotice={onNotice}
+                onSelfTest={onSealSelfTest}
+                onMasterSet={onMasterSet}
+                onMasterClear={onMasterClear}
+                onLock={onSealLock}
+                onProbe={onDohProbe}
+                doh={preferences.doh}
+                onDoh={onDoh}
+              />
 
               <ToggleRow
                 title="İzleyici ve reklam engelleme"
@@ -174,20 +212,21 @@ export function PreferencesDialog({
                 onChange={(value) => onUpdate("sendSearchHints", !value)}
               />
 
-              <p className="text-[10.5px] leading-relaxed text-inkmuted/70">
-                Bu anahtarlar iskelet sürümünde tercih olarak saklanır; motor tarafındaki uygulama
-                sonraki adımlarda eklenecek.
+              <p className="text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted/70">
+                Kalkan sayaçları sayfa yüklenirken Rust tarafında tutulur; üçüncü taraf çerez
+                engeli WebView politikasına bağlıdır. DoH seçimi yukarıda, mühür ve ana parola
+                aynı bölümde.
               </p>
             </div>
           )}
         </div>
 
         <div className="flex items-center justify-between border-t border-ink/8 px-5 py-3">
-          <span className="text-[10.5px] font-medium text-inkmuted/70">Cracknostu v0.1</span>
+          <span className="text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted/70">Cracknostu v0.1</span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-accent px-4 py-1.5 text-[12px] font-medium text-surface transition hover:brightness-110 active:scale-[0.98]"
+            className="rounded-lg bg-accent px-4 py-1.5 text-[calc(12px*var(--cn-text))] font-medium text-surface transition hover:brightness-110 active:scale-[0.98]"
           >
             Tamam
           </button>
@@ -211,7 +250,7 @@ function SectionTab({ active, icon: Icon, label, onClick }: SectionTabProps) {
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors",
+        "flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[calc(12px*var(--cn-text))] font-medium transition-colors",
         active ? "bg-ink/8 text-ink" : "text-inkmuted hover:bg-ink/5 hover:text-ink",
       )}
     >
@@ -232,8 +271,8 @@ function ToggleRow({ title, description, checked, onChange }: ToggleRowProps) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <p className="text-[12.5px] font-medium text-ink">{title}</p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-inkmuted/85">{description}</p>
+        <p className="text-[calc(12.5px*var(--cn-text))] font-medium text-ink">{title}</p>
+        <p className="mt-0.5 text-[calc(11px*var(--cn-text))] leading-relaxed text-inkmuted/85">{description}</p>
       </div>
       <button
         type="button"

@@ -5,7 +5,15 @@ import {
   type LayoutConfig,
 } from "./layout";
 import type { SearchEngineId } from "./smartUrl";
+import {
+  DEFAULT_APPEARANCE,
+  normalizeAppearance,
+  packColors,
+  themePack,
+  type AppearanceSettings,
+} from "./appearance";
 import { DEFAULT_THEME, normalizeTheme, type ThemeColors } from "./theme";
+import { DEFAULT_DOH, normalizeDoh, type DohConfig } from "./doh";
 
 export type Preferences = {
   engine: SearchEngineId;
@@ -14,6 +22,10 @@ export type Preferences = {
   sendSearchHints: boolean;
   layout: LayoutConfig;
   theme: ThemeColors;
+  /** Ayarlar → Görünüm: 50+ kişiselleştirme seçeneği. */
+  appearance: AppearanceSettings;
+  /** Ayarlar → Gizlilik: şifreli DNS (DoH) seçimi. */
+  doh: DohConfig;
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -23,6 +35,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sendSearchHints: false,
   layout: DEFAULT_LAYOUT,
   theme: DEFAULT_THEME,
+  appearance: DEFAULT_APPEARANCE,
+  doh: DEFAULT_DOH,
 };
 
 export const STORAGE_KEY = "cracknostu.preferences.v2";
@@ -39,11 +53,26 @@ function read(): Preferences {
     // Eski sürümde kısayollar tek bayraktı.
     if (parsed.showShortcuts === false) layout.home.shortcuts = false;
 
+    const theme = normalizeTheme(parsed.theme);
+
+    // Eski kayıtta `appearance` yoksa renkler seçili temadan devralınır:
+    // kullanıcı güncellemeden sonra kendi rengini kaybetmez.
+    const appearance = normalizeAppearance(
+      parsed.appearance ?? {
+        ...packColors(themePack("sky")),
+        colorWindow: theme.background,
+        colorContent: theme.surface,
+        colorAccent: theme.accent,
+      },
+    );
+
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
       layout,
-      theme: normalizeTheme(parsed.theme),
+      theme,
+      appearance,
+      doh: normalizeDoh(parsed.doh),
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -97,7 +126,33 @@ export function usePreferences() {
     setPreferences((current) => ({ ...current, theme: DEFAULT_THEME }));
   }, []);
 
-  return { preferences, update, updateLayout, updateHome, updateTheme, resetTheme };
+  /** Görünüm stüdyosu: tek alan veya toplu güncelleme (tema paketi). */
+  const updateAppearance = useCallback((patch: Partial<AppearanceSettings>) => {
+    setPreferences((current) => ({
+      ...current,
+      appearance: normalizeAppearance({ ...current.appearance, ...patch }),
+    }));
+  }, []);
+
+  const resetAppearance = useCallback(() => {
+    setPreferences((current) => ({ ...current, appearance: DEFAULT_APPEARANCE }));
+  }, []);
+
+  const updateDoh = useCallback((patch: Partial<DohConfig>) => {
+    setPreferences((current) => ({ ...current, doh: normalizeDoh({ ...current.doh, ...patch }) }));
+  }, []);
+
+  return {
+    preferences,
+    update,
+    updateLayout,
+    updateHome,
+    updateTheme,
+    resetTheme,
+    updateAppearance,
+    resetAppearance,
+    updateDoh,
+  };
 }
 
 export function usePersistentFlag(key: string, initial: boolean) {
@@ -138,6 +193,32 @@ export function usePersistentNumber(key: string, initial: number) {
   useEffect(() => {
     try {
       window.localStorage.setItem(key, String(value));
+    } catch {
+      /* yoksay */
+    }
+  }, [key, value]);
+
+  return [value, setValue] as const;
+}
+
+/**
+ * Kalıcı JSON tercih (ana sayfa yerleşimi + arka plan ayarları gibi karmaşık
+ * kayıtlar). `normalize` bozuk/eski kayıtları güvenli varsayılana tamamlar.
+ */
+export function usePersistentJson<T>(key: string, initial: T, normalize: (input: unknown) => T) {
+  const [value, setValue] = useState<T>(() => {
+    if (typeof window === "undefined") return initial;
+    try {
+      const raw = window.localStorage.getItem(key);
+      return raw === null ? initial : normalize(JSON.parse(raw));
+    } catch {
+      return initial;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
     } catch {
       /* yoksay */
     }

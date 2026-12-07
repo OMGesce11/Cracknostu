@@ -86,8 +86,8 @@ export function AiSidebar({
         className="flex shrink-0 items-center gap-1.5 px-2.5"
       >
         <Sparkles size={13} strokeWidth={1.5} className="shrink-0 text-accent" />
-        <span className="text-[11.5px] font-semibold text-ink">Duck.ai</span>
-        <span className="truncate text-[10.5px] font-normal text-inkmuted/70">yapay zekâ sohbeti</span>
+        <span className="text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">Duck.ai</span>
+        <span className="truncate text-[calc(10.5px*var(--cn-text))] font-normal text-inkmuted/70">yapay zekâ sohbeti</span>
         <button
           type="button"
           onClick={onClose}
@@ -106,8 +106,8 @@ export function AiSidebar({
             className="flex h-full flex-col items-center justify-center gap-2 px-5 text-center"
           >
             <Sparkles size={22} strokeWidth={1.5} className="text-accent/70" />
-            <p className="text-[12px] font-medium text-ink">Duck.ai</p>
-            <p className="max-w-[240px] text-[11px] leading-relaxed text-inkmuted/80">
+            <p className="text-[calc(12px*var(--cn-text))] font-medium text-ink">Duck.ai</p>
+            <p className="max-w-[240px] text-[calc(11px*var(--cn-text))] leading-relaxed text-inkmuted/80">
               {isTauriRuntime
                 ? "Panel açık; sayfa bir alt webview'de yükleniyor."
                 : "Duck.ai paneli masaüstü uygulamasında gerçek bir webview ile açılır."}

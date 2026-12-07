@@ -37,6 +37,27 @@ reqwest = { version = "0.12", default-features = false, features = [
 ] }
 base64 = "0.22"
 
+# --- Cihaza özgü şifreli kasa motoru -------------------------------------
+# AES-256-GCM: her kayıt tek kullanımlık nonce ile şifrelenir.
+aes-gcm = "0.10"
+# Kriptografik rastgele üreteç (anahtar, nonce, tuz, dolgu).
+rand = "0.8"
+# Anahtar/şifre bellekte gereksiz durmasın: kullanıldığı an sıfırlanır.
+zeroize = "1"
+# Ana parola türetmesi (yinelemeli SHA-256) ve cihaz parmak izi.
+sha2 = "0.10"
+
+# İşletim sistemi anahtarlığı yalnızca masaüstünde vardır; Android'de
+# kimlik 0600 izinli dosyaya mühürlenir (aşağıdaki cfg ayrımı).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# Linux'ta çekirdek anahtarlığı, Windows'ta Credential Manager, macOS'te
+# Keychain. DBus/servis bağımlılığı yok → CI konteynerlerinde de derlenir.
+keyring = { version = "3", default-features = false, features = [
+  "linux-native",
+  "apple-native",
+  "windows-native",
+] }
+
 # Mobil hedeflerde ek bağımlılık gerekmez; Tauri'nin mobil çalışma zamanı
 # `tauri` crate'i üzerinden gelir.
 

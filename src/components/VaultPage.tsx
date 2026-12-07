@@ -25,8 +25,8 @@ export function VaultPage({ entries, loading, onOpen, onDelete, onRefresh }: Vau
     <div className="scroll-quiet h-full overflow-y-auto px-7 py-6">
       <header className="mx-auto flex w-full max-w-[760px] items-center gap-2.5">
         <Vault size={16} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-        <h1 className="text-[15px] font-medium tracking-[-0.01em] text-ink">Çevrimdışı Kasa</h1>
-        <span className="text-[11.5px] text-inkmuted/70">{entries.length} kayıt</span>
+        <h1 className="text-[calc(15px*var(--cn-text))] font-medium tracking-[-0.01em] text-ink">Çevrimdışı Kasa</h1>
+        <span className="text-[calc(11.5px*var(--cn-text))] text-inkmuted/70">{entries.length} kayıt</span>
         <button
           type="button"
           onClick={onRefresh}
@@ -45,10 +45,10 @@ export function VaultPage({ entries, loading, onOpen, onDelete, onRefresh }: Vau
           ) : (
             <Vault size={20} strokeWidth={1.5} className="text-inkmuted/60" />
           )}
-          <p className="mt-3 text-[13px] font-medium text-ink">
+          <p className="mt-3 text-[calc(13px*var(--cn-text))] font-medium text-ink">
             {loading ? "Kasa okunuyor…" : "Henüz kayıt yok"}
           </p>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-inkmuted/80">
+          <p className="mt-1 text-[calc(11.5px*var(--cn-text))] leading-relaxed text-inkmuted/80">
             Bir sayfa açıkken adres çubuğundaki kasa simgesine bas.
           </p>
         </div>
@@ -69,10 +69,10 @@ export function VaultPage({ entries, loading, onOpen, onDelete, onRefresh }: Vau
                   title={`${entry.title} — çevrimdışı aç`}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <span className="block truncate text-[12.5px] font-medium text-ink">
+                  <span className="block truncate text-[calc(12.5px*var(--cn-text))] font-medium text-ink">
                     {entry.title}
                   </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-inkmuted/75">
+                  <span className="mt-0.5 block truncate text-[calc(11px*var(--cn-text))] text-inkmuted/75">
                     {entry.host} · {formatSavedAt(entry.savedAt)} · {formatBytes(entry.bytes)}
                     {entry.images > 0 ? ` · ${entry.images} görsel` : ""}
                   </span>
@@ -86,14 +86,14 @@ export function VaultPage({ entries, loading, onOpen, onDelete, onRefresh }: Vau
                         setConfirming(null);
                         onDelete(entry);
                       }}
-                      className="rounded-md bg-rose-600 px-2 py-1 text-[11px] font-medium text-[#ffe4e6] transition hover:bg-rose-700"
+                      className="rounded-md bg-rose-600 px-2 py-1 text-[calc(11px*var(--cn-text))] font-medium text-[#ffe4e6] transition hover:bg-rose-700"
                     >
                       Sil
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirming(null)}
-                      className="rounded-md px-2 py-1 text-[11px] font-medium text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+                      className="rounded-md px-2 py-1 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted transition hover:bg-ink/8 hover:text-ink"
                     >
                       Vazgeç
                     </button>

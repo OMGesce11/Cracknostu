@@ -2,8 +2,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
-  Copy,
-  FileDown,
   Globe,
   HardDriveDownload,
   LayoutGrid,
@@ -11,6 +9,7 @@ import {
   LoaderCircle,
   Lock,
   MoreHorizontal,
+  Paintbrush,
   Puzzle,
   RotateCw,
   Rows2,
@@ -24,8 +23,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
 import type { ZapRule } from "../lib/bridge";
-import type { ExtensionItem } from "../lib/extensions";
-import { useOverlayLayer } from "../lib/overlay";
+import type { ExtensionItem, ScriptHit } from "../lib/extensions";
+import { useOverlayPanel } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn, hostOf, isHttps } from "../lib/utils";
@@ -36,6 +35,7 @@ import { LayoutPopover } from "./LayoutPopover";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
 import { ZapperPopover } from "./ZapperPopover";
+import { MainMenu, type SidebarMode } from "./MainMenu";
 
 type ToolbarProps = {
   tab: Tab;
@@ -73,6 +73,13 @@ type ToolbarProps = {
   onZapperStop: () => void;
   onZapperForget: (selector: string) => void;
   onZapperClear: () => void;
+  /* Canlı sayfa düzenleyici (varsayılan kapalı) */
+  editorActive: boolean;
+  editorBusy: boolean;
+  /** Sayfadaki değişiklik sayısı / son mesaj (düğme ipucunda gösterilir). */
+  editorHint: string;
+  onToggleEditor: () => void;
+  editorDisabled: boolean;
   /* Temiz okuma */
   onSavePdf: () => void;
   savingPdf: boolean;
@@ -81,13 +88,39 @@ type ToolbarProps = {
   /* Yapay zekâ yan paneli */
   aiOpen: boolean;
   onToggleAi: () => void;
+  /* Ana menü */
+  privateWindow: boolean;
+  onNewTab: () => void;
+  onNewWindow: () => void;
+  onNewPrivateWindow: () => void;
+  sidebarMode: SidebarMode;
+  onSidebarMode: (mode: SidebarMode) => void;
+  onBookmarks: () => void;
+  onHistory: () => void;
+  onDownloads: () => void;
+  onPasswords: () => void;
+  onClearData: () => void;
+  menuZoom: number;
+  onMenuZoom: (direction: 1 | -1 | 0) => void;
+  menuFullscreen: boolean;
+  onMenuFullscreen: () => void;
+  onFind: () => void;
+  onSettings: () => void;
+  onQuit: () => void;
   /* Eklentiler */
   extensions: ExtensionItem[];
   extensionsBusy: boolean;
   onToggleExtension: (id: string, enabled: boolean) => void;
-  onAddExtensionFromUrl: (url: string) => void;
   onAddExtensionFromFile: (file: File) => void;
   onRemoveExtension: (id: string) => void;
+  /** Mağaza: yapıştırılan adresi kur (GreasyFork/OpenUserJS/GitHub/.js). */
+  onInstallExtensionUrl: (url: string, name: string) => Promise<void>;
+  /** Mağaza: GreasyFork'ta ara. */
+  onSearchExtensions: (query: string) => Promise<ScriptHit[]>;
+  /** Mağaza: arama sonucunu tek tıkla kur. */
+  onInstallExtensionHit: (hit: ScriptHit) => Promise<void>;
+  /** Mağaza: Chrome Web Store / GreasyFork bağlantısını yeni sekmede aç. */
+  onOpenExtensionLink: (url: string) => void;
 };
 
 export function Toolbar({
@@ -123,17 +156,43 @@ export function Toolbar({
   onZapperStop,
   onZapperForget,
   onZapperClear,
+  editorActive,
+  editorBusy,
+  editorHint,
+  onToggleEditor,
+  editorDisabled,
   onSavePdf,
   savingPdf,
+  privateWindow,
+  onNewTab,
+  onNewWindow,
+  onNewPrivateWindow,
+  sidebarMode,
+  onSidebarMode,
+  onBookmarks,
+  onHistory,
+  onDownloads,
+  onPasswords,
+  onClearData,
+  menuZoom,
+  onMenuZoom,
+  menuFullscreen,
+  onMenuFullscreen,
+  onFind,
+  onSettings,
+  onQuit,
   onCopyAddress,
   aiOpen,
   onToggleAi,
   extensions,
   extensionsBusy,
   onToggleExtension,
-  onAddExtensionFromUrl,
   onAddExtensionFromFile,
   onRemoveExtension,
+  onInstallExtensionUrl,
+  onSearchExtensions,
+  onInstallExtensionHit,
+  onOpenExtensionLink,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
@@ -146,11 +205,11 @@ export function Toolbar({
   const menuRef = useRef<HTMLDivElement>(null);
   const extensionsRef = useRef<HTMLDivElement>(null);
 
-  // Açık bir menü varsa alt webview'ler gizlenir (menü sayfanın altında kalmasın).
-  useOverlayLayer(
-    "toolbar",
-    menuOpen || splitOpen || shieldOpen || zapperOpen || layoutOpen || extensionsOpen,
-  );
+  // "..." menüsü: alt kenarı ölçülür, alt webview gizlenmek yerine menünün
+  // altından başlar (her popover kendi katmanını aynı şekilde bildirir).
+  const menuPanelRef = useOverlayPanel("toolbar-menu", menuOpen);
+  // Ekranı böl menüsü için de aynı ölçüm kullanılır.
+  const splitPanelRef = useOverlayPanel("split-menu", splitOpen);
 
   // Eklenti paneli dışına tıklanınca kapanır.
   useEffect(() => {
@@ -241,13 +300,14 @@ export function Toolbar({
   return (
     <div className="relative">
       <div
+        data-compactable
         className={cn(
           "flex items-center gap-1 px-2.5 py-2",
           // Telefonda adres çubuğu kendi satırına iner, tam genişlik kullanır.
           isMobileShell && "flex-wrap gap-y-1.5",
         )}
       >
-        <div className="flex items-center gap-0.5">
+        <div data-toolbar-icons className="flex items-center gap-0.5">
           <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
           <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
           {!isMobileShell && (
@@ -262,8 +322,9 @@ export function Toolbar({
         </div>
 
         <form
+          data-address-bar
           className={cn(
-            "group flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface/70 px-3.5",
+            "group flex min-w-0 flex-1 items-center gap-2.5 rounded-full px-3.5",
             "transition-colors duration-150 focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/25",
             isMobileShell && "order-last basis-full",
           )}
@@ -307,7 +368,7 @@ export function Toolbar({
             autoCorrect="off"
             aria-label="Adres çubuğu"
             placeholder="Ara veya bir adres yaz"
-            className="h-full min-w-0 flex-1 select-text bg-transparent text-[12.5px] font-normal text-ink outline-none placeholder:text-inkmuted/70"
+            className="h-full min-w-0 flex-1 select-text bg-transparent text-[calc(12.5px*var(--cn-text))] font-normal text-ink outline-none placeholder:text-inkmuted/70"
           />
 
           {tab.draft && (
@@ -330,7 +391,7 @@ export function Toolbar({
           )}
 
           {hint && (
-            <span className="hidden shrink-0 text-[10.5px] font-medium text-inkmuted/60 md:block">
+            <span className="hidden shrink-0 text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted/60 md:block">
               {hint}
             </span>
           )}
@@ -376,95 +437,36 @@ export function Toolbar({
           </button>
 
           {menuOpen && (
-            <div
-              role="menu"
-              aria-label="Sayfa menüsü"
-              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[232px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
-            >
-              {isMobileShell && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onReload();
-                  }}
-                  disabled={!tab.url}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
-                    !tab.url && "pointer-events-none opacity-40",
-                  )}
-                >
-                  <RotateCw size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                  Yenile
-                </button>
-              )}
-
-              {isMobileShell && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onCopyAddress();
-                  }}
-                  disabled={!tab.url}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
-                    !tab.url && "pointer-events-none opacity-40",
-                  )}
-                >
-                  <Copy size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                  Adresi kopyala
-                </button>
-              )}
-
-              {!isMobileShell && (
-              <button
-                type="button"
-                role="menuitem"
-                data-action="clean-pdf"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSavePdf();
-                }}
-                disabled={!canSave || savingPdf}
-                title="Menüleri, reklamları ve yan sütunları atlayıp yalnızca ana metni PDF olarak indir"
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
-                  (!canSave || savingPdf) && "pointer-events-none opacity-40",
-                )}
-              >
-                {savingPdf ? (
-                  <LoaderCircle size={14} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
-                ) : (
-                  <FileDown size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                )}
-                {savingPdf ? "PDF hazırlanıyor…" : "Temiz PDF olarak kaydet"}
-              </button>
-              )}
-
-              {!isMobileShell && <div className="my-1 h-px bg-ink/10" />}
-
-              {!isMobileShell && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSavePage();
-                }}
-                disabled={!canSave || saving}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
-                  (!canSave || saving) && "pointer-events-none opacity-40",
-                )}
-              >
-                <HardDriveDownload size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                Kasaya kaydet
-              </button>
-              )}
-            </div>
+            <MainMenu
+              panelRef={menuPanelRef}
+              onClose={() => setMenuOpen(false)}
+              privateWindow={privateWindow}
+              onNewTab={onNewTab}
+              onNewWindow={onNewWindow}
+              onNewPrivateWindow={onNewPrivateWindow}
+              sidebarMode={sidebarMode}
+              onSidebarMode={onSidebarMode}
+              onBookmarks={onBookmarks}
+              onHistory={onHistory}
+              onDownloads={onDownloads}
+              onPasswords={onPasswords}
+              onClearData={onClearData}
+              zoom={menuZoom}
+              onZoom={onMenuZoom}
+              fullscreen={menuFullscreen}
+              onFullscreen={onMenuFullscreen}
+              onFind={onFind}
+              onPrint={onSavePdf}
+              onSavePage={onSavePage}
+              canSave={canSave}
+              saving={saving}
+              onSettings={onSettings}
+              onQuit={onQuit}
+              mobile={isMobileShell}
+              onReload={onReload}
+              onCopyAddress={onCopyAddress}
+              printing={savingPdf}
+            />
           )}
         </div>
 
@@ -488,6 +490,7 @@ export function Toolbar({
 
           {splitOpen && (
             <div
+              ref={splitPanelRef}
               role="menu"
               aria-label="Bölme seçenekleri"
               className="absolute right-0 top-[calc(100%+6px)] z-40 w-[186px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
@@ -556,7 +559,7 @@ export function Toolbar({
             {blocked > 0 && (
               <span
                 className={cn(
-                  "text-[10px] font-semibold leading-none tabular-nums",
+                  "text-[calc(10px*var(--cn-text))] font-semibold leading-none tabular-nums",
                   shieldPaused ? "text-amber-700" : "text-accent",
                 )}
               >
@@ -602,7 +605,7 @@ export function Toolbar({
           >
             <Zap size={16} strokeWidth={1.5} className={cn(zapperArmed && "animate-pulse-soft")} />
             {zapperRules.length > 0 && (
-              <span className="text-[10px] font-semibold leading-none tabular-nums text-accent">
+              <span className="text-[calc(10px*var(--cn-text))] font-semibold leading-none tabular-nums text-accent">
                 {zapperRules.length > 99 ? "99+" : zapperRules.length}
               </span>
             )}
@@ -623,6 +626,37 @@ export function Toolbar({
             />
           )}
         </div>
+
+        {/* Canlı Sayfa Düzenleyici (mobilde yok, varsayılan KAPALI) */}
+        <button
+          type="button"
+          onClick={onToggleEditor}
+          disabled={editorDisabled || editorBusy}
+          aria-label={editorActive ? "Sayfa düzenlemeyi kapat" : "Sayfayı düzenle"}
+          aria-pressed={editorActive}
+          data-editor-toggle
+          title={
+            editorDisabled
+              ? "Sayfa düzenlemek için önce bir site aç"
+              : editorActive
+                ? `Canlı Sayfa Düzenleyici açık${editorHint ? ` · ${editorHint}` : ""}`
+                : "Sayfayı düzenle (canlı düzenleme stüdyosu)"
+          }
+          className={cn(
+            "h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+            isMobileShell ? "hidden" : "grid",
+            editorActive
+              ? "bg-accent/12 text-accent"
+              : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            (editorDisabled || editorBusy) && "pointer-events-none opacity-35",
+          )}
+        >
+          {editorBusy ? (
+            <LoaderCircle size={16} strokeWidth={1.5} className="animate-spin" />
+          ) : (
+            <Paintbrush size={16} strokeWidth={1.5} />
+          )}
+        </button>
 
         {/* Düzen (mobilde yok) */}
         <div className={cn("relative", isMobileShell && "hidden")}>
@@ -682,9 +716,12 @@ export function Toolbar({
               extensions={extensions}
               busy={extensionsBusy}
               onToggle={onToggleExtension}
-              onAddFromUrl={onAddExtensionFromUrl}
               onAddFromFile={onAddExtensionFromFile}
               onRemove={onRemoveExtension}
+              onInstallUrl={onInstallExtensionUrl}
+              onSearch={onSearchExtensions}
+              onInstallHit={onInstallExtensionHit}
+              onOpenLink={onOpenExtensionLink}
               onClose={() => setExtensionsOpen(false)}
             />
           )}
@@ -733,7 +770,7 @@ function SplitItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12"
+      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12"
     >
       <Icon size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
       {label}
