@@ -204,14 +204,38 @@ export function usePersistentNumber(key: string, initial: number) {
 /**
  * Kalıcı JSON tercih (ana sayfa yerleşimi + arka plan ayarları gibi karmaşık
  * kayıtlar). `normalize` bozuk/eski kayıtları güvenli varsayılana tamamlar.
+ *
+ * `options.accepts` **donma korumasıdır**: kayıt okunurken ham metin bu
+ * filtreden geçer. `false` dönerse kayıt `JSON.parse` edilmeden silinir
+ * (`localStorage`'a gömülmüş megabaytlık medya yüzünden açılışta donmayı
+ * önler). Filtre nedeni kendi içinde kaydeder (bkz. `backgroundMedia`).
  */
-export function usePersistentJson<T>(key: string, initial: T, normalize: (input: unknown) => T) {
+export function usePersistentJson<T>(
+  key: string,
+  initial: T,
+  normalize: (input: unknown) => T,
+  options: { accepts?: (raw: string) => boolean } = {},
+) {
+  const accepts = options.accepts;
+
   const [value, setValue] = useState<T>(() => {
     if (typeof window === "undefined") return initial;
     try {
       const raw = window.localStorage.getItem(key);
-      return raw === null ? initial : normalize(JSON.parse(raw));
+      if (raw === null) return initial;
+      // Donma koruması: şişmiş/gömülü kayıt ayrıştırılmadan atılır.
+      if (accepts && !accepts(raw)) {
+        window.localStorage.removeItem(key);
+        return initial;
+      }
+      return normalize(JSON.parse(raw));
     } catch {
+      // Okunamayan kayıt da silinir: her açılışta aynı hata tekrarlanmasın.
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        /* yoksay */
+      }
       return initial;
     }
   });
@@ -220,7 +244,7 @@ export function usePersistentJson<T>(key: string, initial: T, normalize: (input:
     try {
       window.localStorage.setItem(key, JSON.stringify(value));
     } catch {
-      /* yoksay */
+      /* yoksay (kota dolu ya da gizli mod) */
     }
   }, [key, value]);
 

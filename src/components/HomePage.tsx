@@ -19,7 +19,13 @@ import {
   type HomeStageItemId,
   type HomeStageLayout,
 } from "../lib/homeLayout";
-import { backgroundStore, blobUrl } from "../lib/mediaStore";
+import { backgroundStore, blobUrl, loadWebBackground } from "../lib/mediaStore";
+import {
+  browserMediaTooLarge,
+  isFilePath,
+  videoPlaybackSource,
+} from "../lib/backgroundMedia";
+import { isDesktopShell, pickBackgroundPath, playbackUrlForPath } from "../lib/desktopMedia";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn } from "../lib/utils";
 import { Clock } from "./Clock";
@@ -88,18 +94,37 @@ export function HomePage({
     return () => window.clearTimeout(timer);
   }, []);
 
-  /* ---------- Arka plan: IndexedDB'deki blob'u nesne adresine çevir ---------- */
+  /* ---------- Arka plan: oynatma adresi ---------- */
   useEffect(() => {
     let cancelled = false;
     let revoke: (() => void) | null = null;
 
-    if (background.source !== "local" || background.kind === "none") {
+    // Adres zaten kayıtta duruyorsa ek iş yok.
+    if (background.kind === "none" || background.source === "none" || background.source === "url") {
       setMediaUrl(null);
       return;
     }
 
+    // Masaüstü: yol `asset://` kapsamına eklenir ve dosya diskten okunur.
+    if (background.source === "path") {
+      setMediaUrl(null);
+      void (async () => {
+        const url = await playbackUrlForPath(background.path);
+        if (cancelled) return;
+        if (!url) {
+          setMediaError("Dosya bulunamadı ya da okunamıyor; yeniden seç.");
+          return;
+        }
+        setMediaUrl(url);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // Tarayıcı önizlemesi: IndexedDB'deki ham blob → nesne adresi.
     void (async () => {
-      const blob = await backgroundStore.load();
+      const blob = await loadWebBackground();
       if (!blob || cancelled) return;
       const handle = blobUrl(blob);
       revoke = handle.revoke;
@@ -110,7 +135,7 @@ export function HomePage({
       cancelled = true;
       revoke?.();
     };
-  }, [background.source, background.kind, background.revision]);
+  }, [background.source, background.kind, background.path, background.revision]);
 
   /* ---------- Sürükleme: imleç sahnenin dışına çıksa da takip edilir ---------- */
   useEffect(() => {
@@ -149,11 +174,22 @@ export function HomePage({
   };
 
   /* ---------- Arka plan seçimi ---------- */
+
+  /**
+   * Tarayıcı önizlemesi: dosyayı **ham blob** olarak IndexedDB'ye yazar.
+   *
+   * Base64/DataURL'e çeviri kaldırıldı; medya metni `localStorage`'a hiç
+   * girmediği için açılışta donma olmaz.
+   */
   const pickFile = async (file: File) => {
     setMediaError(null);
     const kind = kindFromFile(file.name, file.type);
     if (!kind) {
       setMediaError("Yalnızca video (.mp4, .webm), GIF veya fotoğraf seçebilirsin");
+      return;
+    }
+    if (browserMediaTooLarge(file.size)) {
+      setMediaError("Dosya çok büyük (üst sınır 200 MB). Masaüstü uygulamasında sınır yok.");
       return;
     }
 
@@ -164,12 +200,61 @@ export function HomePage({
         kind,
         source: "local",
         url: "",
+        path: "",
         name: file.name,
         revision: background.revision + 1,
       });
       setPanelOpen(false);
     } catch (error) {
       setMediaError(error instanceof Error ? error.message : "Dosya kaydedilemedi");
+    } finally {
+      setMediaBusy(false);
+    }
+  };
+
+  /**
+   * “Bilgisayardan seç” düğmesi.
+   *
+   * Masaüstünde **Tauri dialog** açılır ve yalnızca dosyanın **yolu** saklanır;
+   * video `convertFileSrc` (`asset://`) ile doğrudan diskten oynar. Tarayıcı
+   * önizlemesinde klasik `<input type="file">` akışı kullanılır.
+   */
+  const chooseBackgroundFile = async () => {
+    setMediaError(null);
+    if (!isDesktopShell()) {
+      fileRef.current?.click();
+      return;
+    }
+
+    setMediaBusy(true);
+    try {
+      const outcome = await pickBackgroundPath();
+      if (outcome.status === "cancelled") return;
+      if (outcome.status === "unavailable") {
+        // Seçici açılamadı (eski paket/izin): tarayıcı akışına düş.
+        fileRef.current?.click();
+        return;
+      }
+
+      const kind = kindFromFile(outcome.path);
+      if (!kind) {
+        setMediaError("Yalnızca video (.mp4, .webm), GIF veya fotoğraf seçebilirsin");
+        return;
+      }
+      if (!isFilePath(outcome.path)) {
+        setMediaError("Seçilen dosyanın yolu okunamadı");
+        return;
+      }
+
+      onBackground({
+        kind,
+        source: "path",
+        url: "",
+        path: outcome.path,
+        name: outcome.name,
+        revision: background.revision + 1,
+      });
+      setPanelOpen(false);
     } finally {
       setMediaBusy(false);
     }
@@ -187,6 +272,7 @@ export function HomePage({
       kind,
       source: "url",
       url: clean,
+      path: "",
       name: clean.split("/").pop() ?? clean,
       revision: background.revision + 1,
     });
@@ -197,13 +283,25 @@ export function HomePage({
   const clearBackground = () => {
     void backgroundStore.clear();
     setMediaUrl(null);
-    onBackground({ kind: "none", source: "none", url: "", name: "", revision: background.revision + 1 });
+    onBackground({
+      kind: "none",
+      source: "none",
+      url: "",
+      path: "",
+      name: "",
+      revision: background.revision + 1,
+    });
     setPanelOpen(false);
   };
 
   const shortcuts = useMemo(() => SHORTCUTS.slice(0, 5), []);
   const styles = backgroundStyles(background);
-  const mediaSource = background.source === "url" ? background.url : mediaUrl;
+  const mediaSource =
+    background.source === "url"
+      ? videoPlaybackSource(background)
+      : background.source === "none"
+        ? null
+        : mediaUrl;
 
   const blocks: Record<HomeStageItemId, ReactNode> = {
     logo: (
@@ -297,10 +395,16 @@ export function HomePage({
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden" data-home-stage>
+    // `isolate`: negatif z-index'li arka plan katmanı yalnızca bu sahnenin
+    // içinde kalır, üstteki kabuğun zemininin arkasına düşüp kaybolmaz.
+    <div className="relative isolate h-full w-full overflow-hidden" data-home-stage>
       {/* Canlı arka plan */}
       {background.kind !== "none" && mediaSource && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden data-home-background>
+        <div
+          className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+          aria-hidden
+          data-home-background
+        >
           {background.kind === "video" ? (
             <video
               key={mediaSource}
@@ -310,8 +414,10 @@ export function HomePage({
               muted
               playsInline
               preload="auto"
-              className="h-full w-full scale-[1.04] object-cover"
-              style={{ filter: styles.filter }}
+              // Ekranın ortasına sıkışmış küçük kutu değil: tüm arka planı kaplar.
+              className="fixed inset-0 h-full w-full object-cover -z-10"
+              // Bulanıklık kenarlarda saydamlık bırakmasın diye hafif büyütme.
+              style={{ filter: styles.filter, transform: "scale(1.04)" }}
             />
           ) : (
             <img
@@ -319,8 +425,8 @@ export function HomePage({
               src={mediaSource}
               alt=""
               draggable={false}
-              className="h-full w-full scale-[1.04] object-cover"
-              style={{ filter: styles.filter }}
+              className="absolute inset-0 h-full w-full object-cover"
+              style={{ filter: styles.filter, transform: "scale(1.04)" }}
             />
           )}
           <div className="absolute inset-0" style={{ background: styles.overlay }} />
@@ -411,7 +517,7 @@ export function HomePage({
 
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
+            onClick={() => void chooseBackgroundFile()}
             disabled={mediaBusy}
             className={cn(
               "flex w-full items-center gap-2 rounded-lg bg-accent/10 px-2.5 py-2 text-left text-[calc(11.5px*var(--cn-text))] font-medium text-accent transition",
@@ -503,7 +609,12 @@ export function HomePage({
             <div className="mt-2 flex items-center gap-2 rounded-lg bg-ink/5 px-2 py-1.5">
               <span className="min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] text-inkmuted">
                 {background.kind === "video" ? "Video" : "Görsel"} ·{" "}
-                {background.source === "local" ? "bu cihazda saklı" : "bağlantıdan"} ·{" "}
+                {background.source === "path"
+                  ? "dosyadan"
+                  : background.source === "local"
+                    ? "bu cihazda saklı"
+                    : "bağlantıdan"}{" "}
+                ·{" "}
                 {background.name || "adsız"}
               </span>
               <button
@@ -525,8 +636,10 @@ export function HomePage({
           )}
 
           <p className="mt-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/60">
-            Video sessiz ve döngüde oynar. Yerel dosya bu cihazda (IndexedDB) saklanır; uygulama
-            kapanıp açıldığında arka plan ve öğe konumları aynen geri gelir.
+            Video sessiz ve döngüde oynar. Masaüstünde dosya kopyalanmaz, yalnızca yolu saklanır ve
+            diskten oynatılır (base64 yok). Tarayıcı önizlemesinde dosya bu cihazda (IndexedDB)
+            ham blob olarak durur. Uygulama kapanıp açıldığında arka plan ve öğe konumları geri
+            gelir.
           </p>
         </div>
       )}

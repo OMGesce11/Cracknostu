@@ -1,10 +1,13 @@
 /**
  * Ana sayfa arka planı için kalıcı medya deposu.
  *
- * Kullanıcı kendi bilgisayarından video/GIF/fotoğraf seçtiğinde dosya
- * **IndexedDB**'ye blob olarak yazılır; böylece uygulama kapanıp açıldığında
- * arka plan aynen geri gelir. `URL.createObjectURL` geçicidir, bu yüzden
- * dosya yolu yerine blob saklanır.
+ * **Masaüstünde** dosya hiç kopyalanmaz: `dialog` ile seçilen yol saklanır ve
+ * `<video>` doğrudan `asset://` üzerinden diskten okur (bkz. `desktopMedia`).
+ *
+ * **Tarayıcı önizlemesinde** (Tauri yok) dosya yolu kullanılamadığı için ham
+ * `File/Blob` **IndexedDB**'ye yazılır ve `URL.createObjectURL` ile oynatılır.
+ * Base64/DataURL'e **asla** çevrilmez: gömülü metin `localStorage`'ı şişirip
+ * uygulamayı donduruyordu.
  *
  * Depolama katmanı enjekte edilebilir (`BlobBackend`); böylece Node testleri
  * gerçek IndexedDB olmadan aynı sözleşmeyi doğrulayabilir.
@@ -15,6 +18,8 @@ export type BlobBackend = {
   get(key: string): Promise<Blob | null>;
   delete(key: string): Promise<void>;
 };
+
+import { MAX_BROWSER_MEDIA_BYTES } from "./backgroundMedia.ts";
 
 export const BACKGROUND_KEY = "home-background";
 
@@ -121,6 +126,22 @@ export function createBackgroundStore(backend: BlobBackend = defaultBackend()): 
 }
 
 export const backgroundStore = createBackgroundStore();
+
+/**
+ * Tarayıcı önizlemesi için blob'u okur.
+ *
+ * Bozuk/eski kayıt (ör. 200 MB'lık bir video ya da yarıda kalmış yazma) varsa
+ * depo temizlenir ve `null` döner: açılışta bellek şişmez.
+ */
+export async function loadWebBackground(): Promise<Blob | null> {
+  const blob = await backgroundStore.load();
+  if (!blob) return null;
+  if (blob.size === 0 || blob.size > MAX_BROWSER_MEDIA_BYTES) {
+    await backgroundStore.clear();
+    return null;
+  }
+  return blob;
+}
 
 /** Blob'u gösterilebilir bir nesne adresine çevirir (temizleme çağrısı döner). */
 export function blobUrl(blob: Blob): { url: string; revoke: () => void } {

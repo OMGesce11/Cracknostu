@@ -171,9 +171,16 @@
   `.webm`), **animasyonlu GIF** veya **fotoğraf** (`jpg/png/webp/avif`) ya da bir
   **adres** seçilir. Video `autoPlay loop muted playsInline` ile sessiz ve
   döngüde oynar; **bulanıklık 0–30 px** ve **karartma %0–85** kaydırıcıları
-  canlı çalışır. Yerel dosya `URL.createObjectURL` gibi geçici bir yol yerine
-  **IndexedDB'ye blob** olarak yazılır (`src/lib/mediaStore.ts`), bu yüzden
-  uygulama kapanıp açıldığında arka plan aynen geri gelir.
+  canlı çalışır. **Medya asla base64/DataURL olarak saklanmaz.** Masaüstünde
+  dosya seçici Tauri `dialog` eklentisiyle açılır ve yalnızca **dosya yolu**
+  saklanır; video `convertFileSrc` (`asset://`) ile doğrudan diskten okunur
+  (`src/lib/desktopMedia.ts`, `src-tauri/src/background.rs`). Tarayıcı
+  önizlemesinde dosya **IndexedDB'ye ham blob** olarak yazılır ve
+  `URL.createObjectURL` ile oynar (`src/lib/mediaStore.ts`). Açılışta arka plan
+  kaydı `try-catch` + boyut kontrolünden geçer: **2 MB üstü** ya da `data:`
+  içeren eski kayıt otomatik **silinir** (`src/lib/backgroundMedia.ts`), böylece
+  bozuk kayıttan donan kullanıcı uygulamayı yine de açar. Video katmanı
+  `fixed inset-0 h-full w-full object-cover -z-10` ile ekranı kaplar.
 - [x] **Sürükle-bırak yerleşim** — beş öğenin (Korsan Logosu, Dijital Saat,
   Arama Çubuğu, Kısayollar, Konsol Yazısı) her biri sahne üzerinde **fareyle
   taşınır**. Konum sahne yüzdesi (`x`, `y`) olarak saklandığı için pencere
@@ -270,12 +277,12 @@ npm run dev            # http://localhost:1420
 ### Testler
 
 ```bash
-npm run test:logic     # geometri, menü kaydırması, tema, görünüm 53 ayar, ana sayfa sahnesi, userscript, katman, mağaza adresleri (71)
+npm run test:logic     # geometri, menü kaydırması, tema, görünüm 53 ayar, ana sayfa sahnesi, base64 kurtarma koruması, userscript, katman, mağaza adresleri (78)
 npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
 npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 doğrulama)
 npm run test:panel     # Eklenti Mağazası paneli gerçek render (17 doğrulama)
 npm run test:appearance # Görünüm Stüdyosu gerçek render — 53 ayarın arayüzde olduğu (44 doğrulama)
-npm run test:home      # Yeni sekme sahnesi + canlı arka plan render (25 doğrulama)
+npm run test:home      # Yeni sekme sahnesi + canlı arka plan render (36 doğrulama)
 npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 doğrulama)
 npm test               # yedisi birlikte
 npx tsc -p tsconfig.json --noEmit
@@ -587,6 +594,8 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   │   ├── theme.ts          # eski 3 renkli tema (göç için korunur)
 │   │   ├── appearance.ts     # 53 ayar: 20 tema paketi + renk/tipografi/şekil
 │   │   ├── homeLayout.ts     # sahne konumları + arka plan doğrulama
+│   │   ├── backgroundMedia.ts # 2 MB/base64 kurtarma koruması + oynatma kaynağı
+│   │   ├── desktopMedia.ts   # Tauri dialog + convertFileSrc (asset://)
 │   │   ├── mediaStore.ts     # arka plan blob'u (IndexedDB, test edilebilir)
 │   │   ├── split.ts          # panel geometrisi (DOM + webview)
 │   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
@@ -605,7 +614,7 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │       ├── shortcuts.ts      # kısayol listesi (alan adı tabanlı)
 │       └── brandIcons.ts     # çevrimdışı marka logo yolları
 └── src-tauri/
-    ├── Cargo.toml            # tauri = { features = ["unstable"] }, reqwest, base64
+    ├── Cargo.toml            # tauri = { features = ["unstable","protocol-asset"] }, dialog, reqwest, base64
     ├── build.rs
     ├── tauri.conf.json
     ├── tauri.linux.conf.json # Linux paket hedefleri (deb + appimage)
@@ -621,6 +630,7 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
     └── src/
         ├── main.rs
         ├── lib.rs            # Builder, durum, protokol kaydı, komut listesi
+        ├── background.rs     # arka plan dosyasını asset:// kapsamına ekler
         ├── browser.rs        # panel/sekme motoru + pencereye bağlı webview'ler
         ├── windows.rs        # pencere ayırma, birleştirme, başlangıç bilgisi
         ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
@@ -731,11 +741,19 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
 
 **Ana sayfa (canlı arka plan / yerleşim)**
 
-- Arka plan dosyası tarayıcı deposunda (IndexedDB) tutulur; uygulama verisi
-  temizlenirse ya da profil klasörü silinirse seçim kaybolur. Çok büyük
-  videolar (yüz MB'lar) diskte yer kaplar.
-- IndexedDB'ye erişilemeyen kısıtlı ortamlarda oturumluk belleğe düşer: arka
-  plan o oturum boyunca çalışır, yeniden başlatmada ister.
+- Masaüstünde arka plan videosu **kopyalanmaz**: yalnızca dosya yolu saklanır,
+  video diskten `asset://` ile okunur. Dosya taşınır/silinirse arka plan
+  sessizce boş kalır; panelden yeniden seçilir.
+- `asset://` izni (Tauri fs scope) kalıcı değildir; saklanan yol açılışta
+  `background_asset_allow` komutuyla yeniden izinlenir. Kapsam başlangıçta
+  **boştur** (`scope: []`); yalnızca doğrulanmış (var olan, izinli uzantılı)
+  yollar eklenir, tüm disk açılmaz. Dosya seçici için `dialog:default` yetkisi
+  `capabilities/default.json` içinde tanımlıdır.
+- Tarayıcı önizlemesinde dosya **IndexedDB'de ham blob** olarak durur (üst sınır
+  200 MB); base64/DataURL kullanılmaz. IndexedDB'ye erişilemeyen ortamlarda
+  oturumluk belleğe düşer.
+- Eski sürümlerden kalan 2 MB üstü ya da `data:` içeren bozuk arka plan kaydı
+  açılışta silinir ve arayüz “bozuk kayıt temizlendi” bildirimi gösterir.
 - Öğe konumları sahne yüzdesidir; çok küçük pencerelerde öğeler üst üste
   binebilir (“Varsayılan Konuma Sıfırla” ile geri alınır).
 - Uzak (URL) arka planlar sitenin CORS/`Referer` politikasına tabidir.

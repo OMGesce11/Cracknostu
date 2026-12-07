@@ -3,5 +3,8 @@
   "identifier": "default",
   "description": "Cracknostu arayüzünün (ana pencere ve ayrı pencereler w*) varsayılan yetkileri.",
   "windows": ["main", "w*"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "dialog:default"
+  ]
 }

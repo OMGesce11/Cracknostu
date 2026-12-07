@@ -1,3 +1,4 @@
+mod background;
 mod browser;
 mod editor;
 mod finder;
@@ -20,6 +21,8 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        // Yerel dosya seçici: arka plan videosu için yalnızca dosya yolu alınır.
+        .plugin(tauri_plugin_dialog::init())
         // Çevrimdışı kasa sayfaları `vault://localhost/<id>/…` adresinden sunulur.
         .register_uri_scheme_protocol(vault::SCHEME, |context, request| {
             vault::serve(context, request)
@@ -81,6 +84,8 @@ pub fn run() {
             page::window_fullscreen,
             page::app_quit,
             page::browser_data_clear,
+            // Arka plan: seçilen dosya `asset://` kapsamına eklenir (base64 yok).
+            background::background_asset_allow,
         ])
         // Gizli pencere kapanırken çerez/önbellek verisi silinir.
         .on_window_event(|window, event| {
