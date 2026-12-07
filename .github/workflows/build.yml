@@ -1,11 +1,15 @@
 name: Paketler
 
-# Tek tıkla bulut derlemesi:
+# Tek tıkla bulut derlemesi ve otomatik yayın:
 #   GitHub → Actions → "Paketler" → Run workflow
-# Bittiğinde sayfanın altındaki "Artifacts" bölümünden indir:
-#   Cracknostu-Linux    → .AppImage + .deb
-#   Cracknostu-Windows  → .msi + -setup.exe
-#   Cracknostu-Android  → imzalı, kurulabilir evrensel .apk
+#
+# 1. Üç iş paralel derlenir:
+#      Linux   (ubuntu-22.04)  → .AppImage + .deb      → artifact "Cracknostu-Linux"
+#      Windows (windows-latest)→ .msi + -setup.exe     → artifact "Cracknostu-Windows"
+#      Android (ubuntu-latest) → imzalı evrensel .apk  → artifact "Cracknostu-Android"
+# 2. Üçü de başarılı olursa "release" işi çalışır ve paketler doğrudan
+#    GitHub Releases sayfasına yüklenir (elle indirme/yükleme gerekmez):
+#      https://github.com/<sahip>/<depo>/releases/tag/latest
 #
 # Hiçbir adım kullanıcıdan onay beklemez (apt -y, sdkmanager lisansları
 # otomatik kabul, keytool -noprompt); iş akışı yalnız elle başlatılır.
@@ -237,3 +241,71 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           path: Cracknostu-*-universal.apk
+
+  # ---------------------------------------------------------------- Release
+  # Üç derleme de başarılı olduktan sonra çalışır. Paketleri tek klasörde
+  # toplayıp "latest" etiketli GitHub Releases kaydını oluşturur/günceller;
+  # aynı adlı dosyalar her çalıştırmada üzerine yazılır.
+  release:
+    name: GitHub Releases (latest)
+    runs-on: ubuntu-latest
+    needs: [linux, windows, android]
+    permissions:
+      contents: write
+    steps:
+      - name: Paketleri topla
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Yayınlanacak dosyaları doğrula
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          count="$(find dist -maxdepth 1 -type f | wc -l)"
+          echo "Toplam paket dosyası: $count"
+          # .AppImage, .deb, .exe, .msi, .apk → en az 5 dosya beklenir.
+          if [ "$count" -lt 5 ]; then
+            echo "::error::Beklenen paket sayısı bulunamadı (bulunan: $count)"
+            exit 1
+          fi
+
+      - name: SHA-256 özetleri
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Releases'e yükle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Cracknostu Güncel Sürüm"
+          make_latest: true
+          target_commitish: ${{ github.sha }}
+          fail_on_unmatched_files: true
+          body: |
+            Cracknostu'nun en güncel paketleri bu sürümde toplanır.
+            Her başarılı "Paketler" çalıştırmasında dosyalar yenilenir.
+
+            | Platform | Dosya | Kurulum |
+            | --- | --- | --- |
+            | Linux | `*.AppImage` · `*.deb` | `chmod +x Cracknostu_*.AppImage` · `sudo apt install ./Cracknostu_*.deb` |
+            | Windows | `*.msi` · `*-setup.exe` | Çift tıkla; yönetici izni gerekmez |
+            | Android | `Cracknostu-*-universal.apk` | Telefona kopyala, "bilinmeyen kaynak" onayıyla kur |
+
+            Paketler CI içinde tek kullanımlık bir anahtarla imzalanır; `SHA256SUMS.txt`
+            dosyasıyla bütünlüğünü doğrulayabilirsin: `sha256sum -c SHA256SUMS.txt`.
+
+            Ayrıntılı derleme adımları: `BUILD.md`.
+          files: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.exe
+            dist/*.msi
+            dist/*.apk
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

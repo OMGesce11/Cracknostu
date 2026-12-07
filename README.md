@@ -161,7 +161,8 @@ npm run android:apk    # Android: .apk
 > adım komutlar, imzalama, telefona kurma, sık hatalar) → [`BUILD.md`](BUILD.md).
 > Windows paketleri Linux'ta derlenemez; `.github/workflows/build.yml` (Actions →
 > Paketler → Run workflow) Linux `.deb`/`.AppImage`, Windows `.msi`/`.exe` ve
-> Android `.apk` dosyalarını tek seferde üretip Artifacts'a yükler.
+> Android `.apk` dosyalarını tek seferde üretir, ardından **GitHub Releases**
+> sayfasına (`releases/tag/latest`) otomatik yayınlar.
 
 Yalnızca arayüzü tarayıcıda görmek için:
 
@@ -430,7 +431,7 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 .
 ├── BUILD.md                  # Linux + Android + Windows paketleme kılavuzu
 ├── .github/workflows/
-│   └── build.yml             # CI: Linux + Windows + Android (elle başlatılır)
+│   └── build.yml             # CI: 3 platform derle + GitHub Releases'e yayınla
 ├── scripts/
 │   ├── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
 │   └── test-extensions.mjs   # hazır eklenti betiklerini jsdom'da dener

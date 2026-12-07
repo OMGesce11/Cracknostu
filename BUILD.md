@@ -334,13 +334,25 @@ araçlarıdır); Linux'ta `.exe` çapraz derlemesi resmî olarak desteklenmez.
 derler. Yalnız elle başlatılır (etikete/push'a bağlı değil):
 
 1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal seç) → **Run**.
-2. ~15–25 dakika sonra iş sayfasının altındaki **Artifacts** bölümünden indir:
+2. ~15–25 dakika sonra paketler **kendiliğinden GitHub Releases sayfasına**
+   yayınlanır — indirme/yükleme yapman gerekmez:
 
-   | Artifact | İçerik |
+   ```
+   https://github.com/<kullanıcı>/Cracknostu/releases/tag/latest
+   ```
+
+   | Platform | Yayınlanan dosyalar |
    | --- | --- |
-   | `Cracknostu-Linux` | `.deb` + `.AppImage` |
-   | `Cracknostu-Windows` | `.msi` + `-setup.exe` |
-   | `Cracknostu-Android` | `Cracknostu-1.0.0-universal.apk` (imzalı, kurulabilir) |
+   | Linux | `Cracknostu_1.0.0_amd64.AppImage` + `.deb` |
+   | Windows | `Cracknostu_1.0.0_x64_en-US.msi` + `Cracknostu_1.0.0_x64-setup.exe` |
+   | Android | `Cracknostu-1.0.0-universal.apk` (imzalı, kurulabilir) |
+   | Doğrulama | `SHA256SUMS.txt` → `sha256sum -c SHA256SUMS.txt` |
+
+   `release` işi yalnız **üç derleme de başarılı olursa** (`needs: [linux,
+   windows, android]`) çalışır; aynı `latest` etiketini her seferinde günceller,
+   aynı adlı dosyaların üzerine yazar. Ara çıktılar ayrıca iş sayfasının
+   altındaki **Artifacts** bölümünde de durur (`Cracknostu-Linux`,
+   `Cracknostu-Windows`, `Cracknostu-Android`).
 
 Hiçbir adım onay beklemez: `apt -y`, `sdkmanager --licenses` otomatik kabul,
 `keytool -noprompt`. Android işi APK'yı CI içinde tek kullanımlık bir anahtarla
