@@ -2,6 +2,10 @@
 
 > Hesapsız, sakin ve hızlı masaüstü tarayıcı.
 > **Tauri v2** + Rust + React + TypeScript + Tailwind CSS v4 + Lucide ikonları.
+>
+> İnsan eliyle çizilmiş gibi sade bir arayüz: çerçeve yok, gölge yok, gereksiz
+> açıklama yok. Her parça taşınabilir, renkler canlı değişebilir, ekran
+> bölünebilir.
 
 ![Cracknostu ana sayfa](docs/screenshot-home.jpg)
 
@@ -12,11 +16,11 @@
 ### ADIM 1 — iskelet ve arayüz
 
 - [x] **Tauri v2 iskeleti** — Rust arka uç, Vite/React ön yüz, `tauri.conf.json`, capability tanımı.
-- [x] **Orta tonlu açık mavi tema** — zemin `#D4E6F8`, yarı saydam buzlu cam yüzeyler `#EEF5FC`, vurgu `#2563EB`.
-- [x] **Açılıp kapanabilen sade kenar çubuğu** — hesap/giriş kutusu yok; daraltma düğmesi sol üstte yalnızca ikon, etkin öğe ince vurgu çizgili yumuşak kapsül.
+- [x] **Orta tonlu gök mavisi tema** — pencere `#9EC5EC`, içerik `#B6D5F4`, yüzey `#DDF0FF`, metin `#0F2942`; saf beyaz yok.
+- [x] **Açılıp kapanabilen sade kenar çubuğu** — hesap/giriş kutusu yok; etkin öğe ince bir zemin tonuyla işaretlenir, 1.5px çizgi ikonlar kullanılır.
 - [x] **Sol altta sadece Ayarlar ve Gizlilik ikonları.**
-- [x] **Logo** — `public/logo-ink.png` (saydam mürekkep silueti) dairesel buzlu rozet içinde; siyah kutu ve yıldız rozeti kaldırıldı. `src-tauri/icons/*` uygulama ikonları.
-- [x] **Ana sayfa** — logo, canlı saat + tarih, akıllı URL/arama çubuğu, 5 site kısayolu.
+- [x] **Logo** — `public/logo-ink.png` (saydam mürekkep silueti) doğrudan zeminin üzerinde durur; rozet, daire ve çerçeve yok. `src-tauri/icons/*` uygulama ikonları.
+- [x] **Ana sayfa** — logo, canlı saat + tarih, akıllı URL/arama çubuğu ve kutuların içinde değil, doğrudan zeminde duran 5 gerçek site logosu.
 - [x] **Çoklu sekme** — `+` ile açma, `x` ile kapatma, geri, ileri, yenile ve adres çubuğu; Tauri v2'nin gerçek çoklu webview API'si ile.
 
 ### ADIM 2 — yeni süper güçler
@@ -24,13 +28,36 @@
 - [x] **Çevrimdışı Kasa** — adres çubuğunun sağındaki kasa düğmesi sayfanın HTML'ini, stillerini ve görsellerini tek pakete indirir; kenar çubuğundaki **Çevrimdışı Kasa** kitaplığından kart olarak açılır, silinebilir. Kasa sayfası açıldığında en üstte ince **⚡ Çevrimdışı Kasa Modu** şeridi görünür ve sayfa tamamen yerel diskten (`vault://`) yüklenir.
 - [x] **Gizlilik Kalkanı** — Rust tarafında küratörlü reklam/izleyici/zararlı alan adı listesi (~130 kural) + sayfa bağlamına enjekte edilen hafif filtre. Kalkan simgesinin yanında canlı engelleme sayacı, tıklanınca kategori/alan adı özeti ve **bu site için tek tıkla aç/kapat** anahtarı.
 
+### ADIM 3 — düzen, tema, bölünmüş ekran
+
+- [x] **Ultra sade arayüz** — kalın gölgeler, yapay kart kutuları, çerçeveler ve
+  alt açıklamalar kaldırıldı; tüm ikonlar 1.5px çizgi (Lucide) oldu.
+- [x] **Kısayollarda gerçek logolar** — Google favicon servisi; ağ yoksa markanın
+  kendi vektör logosu (simple-icons), o da yoksa sade harf. Kutu/çerçeve yok.
+- [x] **Her yöne ayarlanabilir yerleşim** — sekme çubuğu üst/alt/sol/sağ, araç
+  çubuğu üst/alt, yan menü sol/sağ/gizli; araç çubuğundaki **Düzen** düğmesi ve
+  Ayarlar → Görünüm'den anında değişir.
+- [x] **Ana sayfa öğeleri** — saat, arama ve kısayollar tek tek gizlenip
+  sıralanabilir.
+- [x] **Canlı tema** — arka plan, kutu ve vurgu rengi seçilir; içerik tonu,
+  çizgiler, ikincil metin ve okunabilir metin rengi bu üç renkten türetilir
+  (`src/lib/theme.ts`). Varsayılan orta mavi korunur.
+- [x] **Sınırsız bölünmüş ekran** — sağa/sola (dikey), üste/alta (yatay) ve 4'lü
+  ızgara; ayırıcı fareyle sürüklenir. Sekme sağ tık menüsünden de bölünebilir.
+- [x] **Pencere ayırma ve birleştirme** — sekmeyi ayrı bir Tauri penceresine
+  çıkar; "Tüm pencereleri tek pencerede birleştir" ile geri topla.
+
 | Ana sayfa | Çevrimdışı Kasa | Kalkan özeti |
 | --- | --- | --- |
 | ![Ana sayfa](docs/screenshot-home.jpg) | ![Kasa](docs/screenshot-vault.jpg) | ![Kalkan](docs/screenshot-shield.jpg) |
 
-| Çevrimdışı kasa modu | Web görünümü | Daraltılmış kenar çubuğu |
+| Bölünmüş ekran | Ayarlanabilir yerleşim | Görünüm ve canlı tema |
 | --- | --- | --- |
-| ![Çevrimdışı](docs/screenshot-offline.jpg) | ![Web görünümü](docs/screenshot-web.jpg) | ![Daraltılmış](docs/screenshot-collapsed.jpg) |
+| ![Bölünmüş ekran](docs/screenshot-split.jpg) | ![Yerleşim](docs/screenshot-layout.jpg) | ![Görünüm](docs/screenshot-appearance.jpg) |
+
+| Çevrimdışı kasa modu | Daraltılmış kenar çubuğu |
+| --- | --- |
+| ![Çevrimdışı](docs/screenshot-offline.jpg) | ![Daraltılmış](docs/screenshot-collapsed.jpg) |
 
 ---
 
@@ -139,19 +166,23 @@ Her sekmenin sayfası ise Rust tarafında `Window::add_child` ile oluşturulan
 **ayrı bir alt webview** içinde açılır ve içerik alanının tam üstüne yerleştirilir.
 
 ```
-┌─────────────────────────────────────────────────────┐
-│ pencere (Tauri)                                      │
-│ ┌─────────────────────────────────────────────────┐ │
-│ │ webview "main"  → React arayüzü                  │ │
-│ │  kenar çubuğu · sekmeler · adres çubuğu          │ │
-│ │  ┌───────────────────────────────────────────┐   │ │
-│ │  │ webview "cracknostu-tab-N"                │   │ │
-│ │  │ → gerçek sayfa (https://…) veya           │   │ │
-│ │  │   kasa sayfası (vault://localhost/<id>/…) │   │ │
-│ │  └───────────────────────────────────────────┘   │ │
-│ └─────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│ pencere (Tauri)                                           │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ webview "main"  → React arayüzü                       │ │
+│ │  kenar çubuğu · sekmeler · adres çubuğu               │ │
+│ │  ┌──────────────────────┐ ┌──────────────────────┐    │ │
+│ │  │ webview "tab-…-3"    │ │ webview "tab-…-5"    │    │ │
+│ │  │ → https://…          │ │ → vault://localhost… │    │ │
+│ │  └──────────────────────┘ └──────────────────────┘    │ │
+│ │        ↑ bölünmüş ekran: aynı anda iki/dört panel     │ │
+│ └──────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
 ```
+
+Ayrı pencereler aynı yapıyı tekrarlar: `w1`, `w2` … pencerelerinin kendi
+arayüz webview'ü ve kendi alt webview'leri olur. Sekme etiketleri oturum başına
+rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 
 - `X-Frame-Options` / `frame-ancestors` engelleri yok — iframe ile gezilemeyen siteler açılır.
 - Her sekme kendi oturum/çerez bağlamında çalışır.
@@ -162,10 +193,15 @@ Her sekmenin sayfası ise Rust tarafında `Window::add_child` ile oluşturulan
 
 | Komut | Parametreler | Görev |
 | --- | --- | --- |
-| `tab_sync` | `active, url, navigate, visible, focus, x, y, width, height` | Aktif sekmeyi oluşturur/gösterir, ölçülerini günceller, diğerlerini gizler. `visible=false` iken (panel veya kasa görünümü açık) tümü gizlenir. |
+| `tab_sync` | `request: { panes[], visible, focus }` | Görünen **panelleri** (bölünmüş ekran) oluşturur, konumlandırır, gösterir; bu pencerenin diğer sekmelerini gizler. `visible=false` iken (ayarlar/kasa açık) tümü gizlenir. `panes[]` her biri için `label, url, navigate, x, y, width, height` taşır. |
 | `tab_close` | `label` | Sekmenin alt webview'ünü kapatır. |
-| `tab_reload` | `label` | Sekmeyi yeniler. |
-| `tabs_close_all` | — | Tüm sekme webview'lerini kapatır. |
+| `tab_reload` | `label` | Sekmeyi yeniler (yalnızca çağıran pencerenin sekmesi). |
+| `tabs_close_all` | — | Çağıran pencerenin tüm sekme webview'lerini kapatır. |
+| `window_boot` | — | Bu pencerenin etiketi ve (ayrı pencereyse) açılış adresi. |
+| `window_report_tabs` | `urls` | Penceredeki açık sekmeleri birleştirme için kaydeder. |
+| `window_detach` | `url, title` | Sekmeyi yeni bir Tauri penceresinde (`w1`, `w2` …) açar. |
+| `window_merge_all` | — | Ayrı pencereleri kapatır, sekmelerini ana pencereye taşır. |
+| `window_list` | — | Açık ayrı pencerelerin etiketleri. |
 | `vault_save` | `label` | Sayfayı yakalar, arşivi diske yazar, `VaultEntry` döndürür. |
 | `vault_list` | — | Kayıtları yeniden eskiye listeler. |
 | `vault_delete` | `id` | Kayıt klasörünü siler. |
@@ -191,7 +227,12 @@ Alt webview'lerden arayüze giden `tab-event` kanalı:
 | `new-window` | `target="_blank"` bağlantısı — arayüz yeni sekme açar. |
 
 Kasaya kaydetme ilerlemesi ayrı bir `vault-progress` olayıyla bildirilir
-(`{ label, running }`).
+(`{ label, running }`). Pencere birleştirmede ana pencereye `merge-tabs`
+olayı gider (`{ urls: string[] }`) ve gelen adresler yeni sekmeler olarak açılır.
+
+Komutlarda `Webview` parametresi enjekte edilir: böylece her komut **hangi
+pencereden** çağrıldığını bilir ve yalnızca o pencerenin sekmelerine dokunur.
+Alt webview olayları da `emit_to(<arayüz etiketi>)` ile doğru pencereye gönderilir.
 
 ### Sekme geçmişi
 
@@ -203,9 +244,12 @@ tıklamaları da yığına eklenir.
 ### Yerleşim senkronizasyonu
 
 `ResizeObserver` + `getBoundingClientRect()` ile içerik alanının mantıksal
-piksel ölçüleri ölçülür, 90 ms debounce ile `tab_sync`'e gönderilir. Kenar
-çubuğu daraltıldığında, pencere yeniden boyutlandırıldığında, çevrimdışı şerit
-göründüğünde veya bir panel açıldığında alt webview'ler yeni konuma taşınır/gizlenir.
+piksel ölçüleri ölçülür, 90 ms debounce ile `tab_sync`'e gönderilir. Panel
+dörtgenleri `src/lib/split.ts` içindeki `computePaneRects()` ile hesaplanır ve
+**hem DOM hem de alt webview'ler için tek kaynak** olur; böylece sürüklenen
+ayırıcı ile gerçek sayfa birbirinden kopmaz. Kenar çubuğu daraltıldığında,
+sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında veya
+çevrimdışı şerit göründüğünde paneller yeni konuma taşınır/gizlenir.
 
 ---
 
@@ -226,27 +270,39 @@ göründüğünde veya bir panel açıldığında alt webview'ler yeni konuma ta
 │   ├── App.tsx               # yerleşim + köprü + kasa/kalkan eylemleri + kısayollar
 │   ├── index.css             # Tailwind v4 teması (renk paleti, animasyonlar)
 │   ├── components/
-│   │   ├── Sidebar.tsx       # daraltılabilir kenar çubuğu (Kasa girişi + rozet)
-│   │   ├── TabStrip.tsx      # sekmeler + yeni sekme (kasa sekmelerinde ⚡)
-│   │   ├── Toolbar.tsx       # gezinme, adres çubuğu, kasaya kaydet, kalkan sayacı
+│   │   ├── Sidebar.tsx       # daraltılabilir yan menü (sol/sağ)
+│   │   ├── TabStrip.tsx      # yatay/dikey sekmeler + sağ tık menüsü
+│   │   ├── TabContextMenu.tsx# bölme / pencereye taşıma menüsü
+│   │   ├── Toolbar.tsx       # gezinme, adres, bölme, kalkan, Düzen
+│   │   ├── SplitStage.tsx    # bölünmüş ekran panelleri + sürüklenen ayırıcı
+│   │   ├── LayoutPopover.tsx # hızlı yerleşim paneli
+│   │   ├── AppearancePanel.tsx# Ayarlar → Görünüm (yerleşim + renkler)
+│   │   ├── Favicon.tsx       # gerçek favicon + marka yedeği
+│   │   ├── Segmented.tsx     # küçük segment düğmeleri
 │   │   ├── ShieldPopover.tsx # kalkan özeti + site bazlı anahtar
-│   │   ├── VaultPage.tsx     # çevrimdışı kasa kitaplığı
+│   │   ├── VaultPage.tsx     # çevrimdışı kasa listesi
 │   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
-│   │   ├── HomePage.tsx      # logo, saat, arama, kısayollar
-│   │   ├── WebStage.tsx      # sayfa katmanı / önizleme kartı
+│   │   ├── HomePage.tsx      # logo, saat, arama, kısayollar (sıralanabilir)
+│   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
 │   │   ├── PreferencesDialog.tsx · Clock.tsx · IconButton.tsx
 │   ├── hooks/
-│   │   ├── useBrowser.ts     # sekme durumu (reducer) ve gezinme
+│   │   ├── useBrowser.ts     # sekme + panel (bölme) durumu
 │   │   ├── useContentRect.ts # içerik alanı ölçümü
 │   │   └── useShieldStats.ts # kalkan sayaç yoklaması
 │   ├── lib/
 │   │   ├── bridge.ts         # Tauri komut/olay köprüsü (tarayıcıda sessiz)
+│   │   ├── layout.ts         # yerleşim tipleri ve doğrulama
+│   │   ├── theme.ts          # canlı tema: 3 renkten tüm palet
+│   │   ├── split.ts          # panel geometrisi (DOM + webview)
 │   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
 │   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
 │   │   ├── smartUrl.ts       # akıllı adres/arama çözümleyici
-│   │   ├── preferences.ts    # kalıcı tercihler
+│   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
+│   │   ├── *.test.ts         # saf mantık testleri (node --test)
 │   │   └── utils.ts
-│   └── data/shortcuts.ts
+│   └── data/
+│       ├── shortcuts.ts      # kısayol listesi (alan adı tabanlı)
+│       └── brandIcons.ts     # çevrimdışı marka logo yolları
 └── src-tauri/
     ├── Cargo.toml            # tauri = { features = ["unstable"] }, reqwest, base64
     ├── build.rs
@@ -258,8 +314,10 @@ göründüğünde veya bir panel açıldığında alt webview'ler yeni konuma ta
     ├── icons/
     └── src/
         ├── main.rs
-        ├── lib.rs            # Builder, protokol kaydı, komut listesi
-        ├── browser.rs        # çoklu sekme motoru + gezinme filtresi
+        ├── lib.rs            # Builder, durum, protokol kaydı, komut listesi
+        ├── browser.rs        # panel/sekme motoru + pencereye bağlı webview'ler
+        ├── windows.rs        # pencere ayırma, birleştirme, başlangıç bilgisi
+        ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
         ├── jsbridge.rs       # eval_with_callback yardımcıları
         ├── vault.rs          # çevrimdışı kasa + vault:// protokolü
         └── shield.rs         # kural listesi + kalkan komutları
@@ -275,6 +333,7 @@ göründüğünde veya bir panel açıldığında alt webview'ler yeni konuma ta
 | `Ctrl/Cmd + W` | Aktif sekmeyi kapat |
 | `Ctrl/Cmd + L` | Adres çubuğuna odaklan |
 | `Ctrl/Cmd + R` | Yenile |
+| `Ctrl/Cmd + Shift + E` | Ekranı böl (dikey) |
 | `Alt + ← / →` | Geri / ileri |
 | `Esc` | Paneli/popover'ı kapat, kasa görünümünden çık, adres düzenlemesini iptal et |
 | `Enter` | Adrese git veya ara |
@@ -304,9 +363,16 @@ Tailwind jetonları: `bg-canvas`, `bg-content`, `bg-surface`, `bg-badge`,
 `border-line`, `text-ink`, `text-inkmuted`, `bg-accent`. Saf beyaz katman
 kullanılmaz; yarı saydam yüzeyler de bu mavi jetondan türetilir.
 
-Tipografi: **Inter Variable** (npm ile yerel olarak paketlenir, ağ isteği yok).
-Yuvarlaklık: kartlar `24–32px`, düğmeler `12px`. Gölgeler düşük opasiteli ve
-mavi-lacivert tonludur; `prefers-reduced-motion` desteklenir.
+**Canlı tema** (Ayarlar → Görünüm) yalnızca üç rengi değiştirir: arka plan,
+kutular ve vurgu. `src/lib/theme.ts` bunlardan içerik zeminini, rozeti, çizgiyi,
+ikincil metni ve gerekiyorsa açık/koyu metin rengini türetir; ardından CSS
+değişkenleri köke yazılır ve tüm arayüz anında güncellenir. Koyu bir arka plan
+seçilirse metin otomatik olarak aydınlanır.
+
+Sadelik ilkeleri: çerçeve ve kalın gölge yok, **1.5px** çizgi ikonlar, kart
+yerine ince ayırıcılı satırlar, süsleyici alt yazı yok. Tipografi **Inter
+Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
+`prefers-reduced-motion` desteklenir.
 
 ---
 
@@ -335,7 +401,12 @@ mavi-lacivert tonludur; `prefers-reduced-motion` desteklenir.
 
 **Genel**
 
-- Site simgeleri gerçek favicon yerine alan adından üretilen monogramdır.
+- Gerçek favicon'lar Google'ın favicon servisinden gelir; ağ yoksa bilinen
+  markalar için yerleşik vektör logo, diğerleri için sade harf gösterilir.
+- Bölünmüş ekran panelleri aynı pencerenin alt webview'leridir: aynı anda en
+  fazla 4 panel desteklenir ve pane içinde sekme sürükle-bırak yoktur.
+- Ayrı pencereler kendi sekme listesini tutar; pencere kapatıldığında sekmeleri
+  de kapanır (birleştirme komutu bunu engellemek için vardır).
 - Sekme sıralama (sürükle-bırak), oturum geri yükleme ve indirme yöneticisi yok.
 - Sayfa odağındayken kabuk kısayolları çalışmaz (global kısayollar henüz yok).
 - Linux'ta alt webview'ler için `webkit2gtk 4.1` gerekir.

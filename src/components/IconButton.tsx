@@ -12,6 +12,10 @@ type IconButtonProps = {
   className?: string;
 };
 
+/**
+ * Zarif, ince çizgili ikon düğmesi.
+ * Çerçeve ve gölge yoktur: yalnızca 1.5px çizgi ve sakin bir hover tonu.
+ */
 export function IconButton({
   icon: Icon,
   label,
@@ -31,17 +35,17 @@ export function IconButton({
       aria-pressed={active}
       title={label}
       className={cn(
-        "grid shrink-0 place-items-center rounded-xl transition-all duration-150",
+        "grid shrink-0 place-items-center rounded-lg transition-colors duration-150",
         size === "md" ? "h-9 w-9" : "h-8 w-8",
         tone === "accent"
-          ? "bg-accent text-surface shadow-glow hover:brightness-105 active:scale-95"
-          : "text-inkmuted hover:bg-surface/70 hover:text-ink active:scale-95",
-        active && tone === "ghost" && "bg-surface text-accent shadow-sm ring-1 ring-ink/10",
-        disabled && "pointer-events-none opacity-35",
+          ? "bg-accent text-surface hover:brightness-110 active:scale-95"
+          : "text-inkmuted hover:bg-ink/8 hover:text-ink active:scale-95",
+        active && tone === "ghost" && "bg-ink/10 text-ink",
+        disabled && "pointer-events-none opacity-30",
         className,
       )}
     >
-      <Icon size={size === "md" ? 17 : 15} strokeWidth={2} />
+      <Icon size={size === "md" ? 17 : 15} strokeWidth={1.5} aria-hidden />
     </button>
   );
 }

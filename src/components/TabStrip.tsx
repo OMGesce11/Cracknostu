@@ -1,33 +1,62 @@
-import { LoaderCircle, Plus, X, Zap } from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
+import { useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
-import { cn, hostOf, monogramOf, tintOf } from "../lib/utils";
-import { isVaultUrl } from "../lib/vault";
+import { cn } from "../lib/utils";
+import { Favicon } from "./Favicon";
+import { TabContextMenu, type TabMenuState } from "./TabContextMenu";
 
 type TabStripProps = {
   tabs: Tab[];
   activeId: string;
+  /** Panel içinde gösterilen sekmeler (bölünmüş görünüm göstergesi). */
+  paneIds: string[];
+  orientation: "horizontal" | "vertical";
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onNewTab: () => void;
+  onMenuAction?: (action: "split-v" | "split-h" | "grid" | "detach" | "close", id: string) => void;
 };
 
-export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStripProps) {
+/** Sekme şeridi — yatay (üst/alt) veya dikey (sol/sağ) yerleşir. */
+export function TabStrip({
+  tabs,
+  activeId,
+  paneIds,
+  orientation,
+  onSelect,
+  onClose,
+  onNewTab,
+  onMenuAction,
+}: TabStripProps) {
+  const vertical = orientation === "vertical";
+  const [menu, setMenu] = useState<TabMenuState | null>(null);
+
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <div
-          role="tablist"
-          aria-label="Sekmeler"
-          className="no-scrollbar flex min-w-0 shrink items-center gap-1.5 overflow-x-auto pb-0.5"
-        >
+    <div
+      className={cn(
+        "flex min-h-0",
+        vertical ? "h-full w-[178px] flex-col gap-1" : "w-full min-w-0 items-center gap-1",
+      )}
+    >
+      <div
+        role="tablist"
+        aria-label="Sekmeler"
+        aria-orientation={vertical ? "vertical" : "horizontal"}
+        className={cn(
+          "no-scrollbar flex min-h-0 min-w-0 gap-1",
+          vertical ? "flex-1 flex-col overflow-y-auto" : "items-center overflow-x-auto",
+        )}
+      >
         {tabs.map((tab) => {
           const active = tab.id === activeId;
+          const inPane = paneIds.includes(tab.id);
           return (
             <div
               key={tab.id}
               role="tab"
               aria-selected={active}
               tabIndex={0}
+              title={tab.title}
               onClick={() => onSelect(tab.id)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -35,97 +64,107 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStr
                   onSelect(tab.id);
                 }
               }}
-              onAuxClick={(event) => {
-                if (event.button === 1) {
-                  event.preventDefault();
-                  onClose(tab.id);
-                }
+              onContextMenu={(event) => {
+                event.preventDefault();
+                if (!onMenuAction) return;
+                setMenu({ tabId: tab.id, x: event.clientX, y: event.clientY });
               }}
               className={cn(
-                "group relative flex h-9 min-w-[136px] max-w-[220px] shrink-0 cursor-default items-center gap-2 rounded-xl pl-2.5 pr-1.5",
-                "text-[13px] transition-all duration-150 outline-none",
-                active
-                  ? "bg-surface text-ink shadow-[0_8px_18px_-14px_rgba(11,32,51,0.85)] ring-1 ring-ink/10"
-                  : "text-inkmuted hover:bg-surface/45 hover:text-ink",
+                "group relative flex h-8 cursor-default items-center gap-2 rounded-lg px-2.5 transition-colors duration-150",
+                vertical ? "w-full shrink-0" : "w-[176px] shrink-0",
+                active ? "bg-surface text-ink" : "text-inkmuted hover:bg-ink/7",
               )}
             >
-              <TabMark tab={tab} />
-              <span className="min-w-0 flex-1 truncate font-medium">{tab.title}</span>
+              <span className="grid h-4 w-4 shrink-0 place-items-center">
+                {tab.loading ? (
+                  <LoaderCircle size={13} strokeWidth={1.5} className="animate-spin text-accent" />
+                ) : tab.url ? (
+                  <Favicon url={tab.url} size={14} />
+                ) : (
+                  <img
+                    src="/logo-ink.png"
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    className="h-[13px] w-[13px] object-contain opacity-80"
+                  />
+                )}
+              </span>
+
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-[12px]",
+                  active ? "font-medium text-ink" : "font-normal",
+                )}
+              >
+                {tab.title}
+              </span>
+
+              {inPane && paneIds.length > 1 && (
+                <span
+                  aria-label="Panelde açık"
+                  title="Panelde açık"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70"
+                />
+              )}
+
               <button
                 type="button"
-                aria-label="Sekmeyi kapat"
-                title="Kapat"
                 onClick={(event) => {
                   event.stopPropagation();
                   onClose(tab.id);
                 }}
-                onKeyDown={(event) => event.stopPropagation()}
+                aria-label={`${tab.title} sekmesini kapat`}
+                title="Sekmeyi kapat"
                 className={cn(
-                  "grid h-6 w-6 shrink-0 place-items-center rounded-lg text-inkmuted transition",
-                  "hover:bg-ink/10 hover:text-ink",
-                  active ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover:opacity-70",
+                  "grid h-4 w-4 shrink-0 place-items-center rounded text-inkmuted transition",
+                  "opacity-0 hover:bg-ink/12 hover:text-ink group-hover:opacity-100",
+                  active && "opacity-60",
                 )}
               >
-                <X size={13} strokeWidth={2.4} />
+                <X size={11} strokeWidth={1.5} />
               </button>
-              {active && (
-                <span className="pointer-events-none absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-accent/85" />
-              )}
             </div>
           );
         })}
-
-        </div>
-        <button
-          type="button"
-          onClick={onNewTab}
-          aria-label="Yeni sekme"
-          title="Yeni sekme (Ctrl+T)"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-inkmuted transition-all duration-150 hover:bg-surface/60 hover:text-ink active:scale-95"
-        >
-          <Plus size={16} strokeWidth={2.4} />
-        </button>
       </div>
 
-      <span className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-surface/45 px-2 py-1 text-[11px] font-medium text-inkmuted md:flex">
-        {tabs.length} sekme
-      </span>
-    </div>
-  );
-}
-
-function TabMark({ tab }: { tab: Tab }) {
-  if (tab.loading) {
-    return <LoaderCircle size={13} className="shrink-0 animate-spin text-accent" />;
-  }
-
-  if (!tab.url) {
-    return (
-      <span className="grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-[6px] bg-ink">
-        <img src="/logo-mark.png" alt="" className="h-full w-full object-cover" draggable={false} />
-      </span>
-    );
-  }
-
-  if (isVaultUrl(tab.url)) {
-    return (
-      <span
-        className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-accent/12 text-accent"
-        title="Çevrimdışı kasa kaydı"
+      <button
+        type="button"
+        onClick={onNewTab}
+        aria-label="Yeni sekme"
+        title="Yeni sekme (Ctrl+T)"
+        className={cn(
+          "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-inkmuted transition-colors",
+          "hover:bg-ink/8 hover:text-ink active:scale-95",
+          vertical && "mb-0.5",
+        )}
       >
-        <Zap size={11} strokeWidth={2.6} />
-      </span>
-    );
-  }
+        <Plus size={16} strokeWidth={1.5} />
+      </button>
 
-  const host = hostOf(tab.url);
-  return (
-    <span
-      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] text-[9px] font-bold text-surface"
-      style={{ background: tintOf(host) }}
-      aria-hidden
-    >
-      {monogramOf(tab.url)}
-    </span>
+      {menu && onMenuAction && (
+        <TabContextMenu
+          state={menu}
+          onSplit={(id, mode) => {
+            setMenu(null);
+            onMenuAction(mode === "vertical" ? "split-v" : "split-h", id);
+          }}
+          onGrid={(id) => {
+            setMenu(null);
+            onMenuAction("grid", id);
+          }}
+          onDetach={(id) => {
+            setMenu(null);
+            onMenuAction("detach", id);
+          }}
+          onClose={(id) => {
+            setMenu(null);
+            onMenuAction("close", id);
+          }}
+          onDismiss={() => setMenu(null)}
+        />
+      )}
+    </div>
   );
 }

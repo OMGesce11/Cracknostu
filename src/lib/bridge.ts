@@ -13,6 +13,7 @@ export const isTauriRuntime: boolean =
 
 export const MAIN_WINDOW_LABEL = "main";
 export const TAB_EVENT = "tab-event";
+export const MERGE_EVENT = "merge-tabs";
 
 export type TabBridgeEvent = {
   label: string;
@@ -22,24 +23,34 @@ export type TabBridgeEvent = {
   title: string;
 };
 
-export type TabLayout = {
+export type PaneLayout = {
+  /** Sekme webview etiketi. */
+  label: string;
+  /** Pane içinde yüklenecek adres. */
+  url: string | null;
+  /** true ise adrese yeniden gidilir. */
+  navigate: boolean;
+  /** Pane'in pencere içi konumu (mantıksal px). */
   x: number;
   y: number;
   width: number;
   height: number;
 };
 
-export type TabSyncRequest = TabLayout & {
-  /** Görünür olacak sekme webview etiketi (yoksa tümü gizlenir). */
-  active: string | null;
-  /** Yüklenecek adres. */
-  url: string | null;
-  /** true ise adrese yeniden gidilir (yeni gezinme). */
-  navigate: boolean;
-  /** Modal/panel açıkken alt webview gizlenir. */
+export type TabSyncRequest = {
+  /** Aynı anda görünen paneller (bölünmüş ekran). Boşsa tümü gizlenir. */
+  panes: PaneLayout[];
+  /** Modal/panel açıkken alt webview'ler gizlenir. */
   visible: boolean;
-  /** Sayfaya klavye odağı verilsin mi. */
-  focus: boolean;
+  /** Klavye odağı verilecek panel etiketi. */
+  focus: string | null;
+};
+
+export type WindowBoot = {
+  label: string;
+  /** Ayrı pencereye taşınan sekmenin başlangıç adresi. */
+  initialUrl: string | null;
+  detached: boolean;
 };
 
 function warn(scope: string, error: unknown) {
@@ -79,14 +90,63 @@ export function onEvent<T>(name: string, handler: (payload: T) => void): () => v
   };
 }
 
-/** Aktif sekmeyi senkronize eder: oluşturur, boyutlandırır, gösterir/gizler. */
+/** Görünen panelleri senkronize eder: oluşturur, boyutlandırır, gösterir/gizler. */
 export async function syncTab(request: TabSyncRequest): Promise<void> {
   if (!isTauriRuntime) return;
   try {
-    await invoke("tab_sync", request);
+    await invoke("tab_sync", { request });
   } catch (error) {
     warn("tab_sync", error);
   }
+}
+
+/** Bu pencerenin kimliğini ve (varsa) başlangıç sekmesini döndürür. */
+export async function windowBoot(): Promise<WindowBoot | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<WindowBoot>("window_boot");
+  } catch (error) {
+    warn("window_boot", error);
+    return null;
+  }
+}
+
+/** Açık sekmelerin adreslerini Rust'a bildirir (pencere birleştirme için). */
+export async function reportWindowTabs(urls: string[]): Promise<void> {
+  if (!isTauriRuntime) return;
+  try {
+    await invoke("window_report_tabs", { urls });
+  } catch (error) {
+    warn("window_report_tabs", error);
+  }
+}
+
+/** Sekmeyi ayrı bir Tauri penceresinde açar. */
+export async function detachTabToWindow(url: string, title: string): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    await invoke("window_detach", { url, title });
+    return true;
+  } catch (error) {
+    warn("window_detach", error);
+    return false;
+  }
+}
+
+/** Ayrı pencerelerdeki tüm sekmeleri ana pencereye toplar. */
+export async function mergeAllWindows(): Promise<string[]> {
+  if (!isTauriRuntime) return [];
+  try {
+    return await invoke<string[]>("window_merge_all");
+  } catch (error) {
+    warn("window_merge_all", error);
+    return [];
+  }
+}
+
+/** Ana pencereye taşınan sekme adreslerini dinler. */
+export function onMergeTabs(handler: (urls: string[]) => void): () => void {
+  return onEvent<{ urls: string[] }>(MERGE_EVENT, (payload) => handler(payload.urls ?? []));
 }
 
 /** Sekmenin alt webview'ini kapatır. */

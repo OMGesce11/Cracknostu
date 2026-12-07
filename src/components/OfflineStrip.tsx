@@ -16,7 +16,7 @@ export function OfflineStrip({ title, liveUrl, onOpenLive }: OfflineStripProps) 
   return (
     <div className="mx-2 mb-2 flex h-8 items-center gap-2 overflow-hidden rounded-xl border border-ink/10 bg-[linear-gradient(90deg,#c7e3fb_0%,#ddf0ff_62%,#cfe8fb_100%)] px-2.5">
       <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-badge/55 text-ink">
-        <Zap size={11} strokeWidth={2.6} />
+        <Zap size={11} strokeWidth={1.5} />
       </span>
       <span className="shrink-0 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-accent">
         Çevrimdışı Kasa Modu

@@ -69,6 +69,11 @@
   button {
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* Tüm Lucide ikonları tek kalınlıkta: ince, zarif 1.5px çizgi. */
+  .lucide {
+    stroke-width: 1.5;
+  }
 }
 
 /* İnce, sakin kaydırma çubukları */

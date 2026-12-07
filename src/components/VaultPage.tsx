@@ -1,7 +1,8 @@
-import { HardDriveDownload, LoaderCircle, RefreshCw, Trash2, Vault, WifiOff } from "lucide-react";
+import { LoaderCircle, RefreshCw, Trash2, Vault } from "lucide-react";
 import { useState } from "react";
 import { formatBytes, formatSavedAt, type VaultEntry } from "../lib/vault";
-import { cn, monogramOf, tintOf } from "../lib/utils";
+import { cn } from "../lib/utils";
+import { Favicon } from "./Favicon";
 
 type VaultPageProps = {
   entries: VaultEntry[];
@@ -14,163 +15,106 @@ type VaultPageProps = {
 /**
  * Çevrimdışı Kasa kitaplığı.
  *
- * Kasaya kaydedilen sayfalar burada kart olarak listelenir; karta tıklamak
- * sayfayı yerel diskten açar, çöp kutusu simgesi iki adımlı onayla siler.
+ * Kart yok: kayıtlar ince ayırıcılarla ayrılmış sade satırlardır. Her satırda
+ * sitenin gerçek favicon'u, başlığı ve kısa künyesi bulunur.
  */
 export function VaultPage({ entries, loading, onOpen, onDelete, onRefresh }: VaultPageProps) {
   const [confirming, setConfirming] = useState<string | null>(null);
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-6">
-      <header className="mx-auto flex w-full max-w-[880px] items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-surface text-accent ring-1 ring-ink/10 shadow-[0_14px_30px_-22px_rgba(11,32,51,0.7)]">
-            <Vault size={20} strokeWidth={1.9} />
-          </span>
-          <div>
-            <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-ink">
-              Çevrimdışı Kasa
-            </h1>
-            <p className="mt-0.5 max-w-[420px] text-[12px] leading-relaxed text-inkmuted">
-              Kaydettiğin sayfalar; HTML, stiller ve görselleriyle birlikte bu bilgisayarda
-              saklanır. İnternet olmadan da açılır.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full bg-surface/80 px-2.5 py-1 text-[11px] font-semibold text-inkmuted ring-1 ring-ink/10">
-            {entries.length} kayıt
-          </span>
-          <button
-            type="button"
-            onClick={onRefresh}
-            title="Kasayı yenile"
-            aria-label="Kasayı yenile"
-            className="grid h-9 w-9 place-items-center rounded-xl text-inkmuted transition hover:bg-surface/70 hover:text-ink active:scale-95"
-          >
-            <RefreshCw size={15} className={cn(loading && "animate-spin")} />
-          </button>
-        </div>
+    <div className="scroll-quiet h-full overflow-y-auto px-7 py-6">
+      <header className="mx-auto flex w-full max-w-[760px] items-center gap-2.5">
+        <Vault size={16} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+        <h1 className="text-[15px] font-medium tracking-[-0.01em] text-ink">Çevrimdışı Kasa</h1>
+        <span className="text-[11.5px] text-inkmuted/70">{entries.length} kayıt</span>
+        <button
+          type="button"
+          onClick={onRefresh}
+          title="Kasayı yenile"
+          aria-label="Kasayı yenile"
+          className="ml-auto grid h-7 w-7 place-items-center rounded-md text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
+        >
+          <RefreshCw size={14} strokeWidth={1.5} className={cn(loading && "animate-spin")} />
+        </button>
       </header>
 
       {entries.length === 0 ? (
-        <div className="mx-auto mt-14 flex w-full max-w-[440px] flex-col items-center rounded-3xl border border-ink/10 bg-surface/90 px-8 py-10 text-center shadow-[0_30px_60px_-42px_rgba(11,32,51,0.6)]">
-          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-badge/50 text-accent ring-1 ring-ink/10">
-            {loading ? (
-              <LoaderCircle size={22} className="animate-spin" />
-            ) : (
-              <HardDriveDownload size={22} strokeWidth={1.7} />
-            )}
-          </span>
-          <h2 className="mt-4 text-[14px] font-semibold text-ink">
+        <div className="mx-auto mt-20 flex w-full max-w-[380px] flex-col items-center text-center">
+          {loading ? (
+            <LoaderCircle size={20} strokeWidth={1.5} className="animate-spin text-inkmuted" />
+          ) : (
+            <Vault size={20} strokeWidth={1.5} className="text-inkmuted/60" />
+          )}
+          <p className="mt-3 text-[13px] font-medium text-ink">
             {loading ? "Kasa okunuyor…" : "Henüz kayıt yok"}
-          </h2>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-inkmuted">
-            Bir sayfa açıkken adres çubuğunun sağındaki kasa simgesine bas; sayfa olduğu gibi
-            kasaya alınır.
+          </p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-inkmuted/80">
+            Bir sayfa açıkken adres çubuğundaki kasa simgesine bas.
           </p>
         </div>
       ) : (
-        <div className="mx-auto mt-6 grid w-full max-w-[880px] grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mx-auto mt-5 w-full max-w-[760px]">
           {entries.map((entry) => {
             const isConfirming = confirming === entry.id;
             return (
               <article
                 key={entry.id}
-                className={cn(
-                  "group flex flex-col gap-3 rounded-2xl border border-ink/10 bg-surface p-3.5",
-                  "shadow-[0_22px_44px_-34px_rgba(11,32,51,0.7)] transition-all duration-150",
-                  "hover:-translate-y-0.5 hover:bg-surface hover:shadow-[0_26px_46px_-30px_rgba(11,32,51,0.65)]",
-                )}
+                className="group flex items-center gap-3 border-b border-ink/8 py-2.5 last:border-0"
               >
+                <Favicon url={entry.url} size={18} />
+
                 <button
                   type="button"
                   onClick={() => onOpen(entry)}
                   title={`${entry.title} — çevrimdışı aç`}
-                  className="flex items-start gap-2.5 text-left"
+                  className="min-w-0 flex-1 text-left"
                 >
-                  <span
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[13px] font-bold text-surface shadow-[0_10px_20px_-14px_rgba(11,32,51,0.95)]"
-                    style={{ backgroundImage: tintOf(entry.host || entry.title) }}
-                    aria-hidden
-                  >
-                    {monogramOf(entry.url) || "K"}
+                  <span className="block truncate text-[12.5px] font-medium text-ink">
+                    {entry.title}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12.5px] font-semibold leading-snug text-ink">
-                      {entry.title}
-                    </span>
-                    <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-inkmuted">
-                      <WifiOff size={10.5} className="shrink-0 text-accent/70" />
-                      {entry.host}
-                    </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-inkmuted/75">
+                    {entry.host} · {formatSavedAt(entry.savedAt)} · {formatBytes(entry.bytes)}
+                    {entry.images > 0 ? ` · ${entry.images} görsel` : ""}
                   </span>
                 </button>
 
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] font-medium text-inkmuted">
-                  <span>{formatSavedAt(entry.savedAt)}</span>
-                  <span className="h-[3px] w-[3px] rounded-full bg-inkmuted/35" />
-                  <span>{formatBytes(entry.bytes)}</span>
-                  {entry.images > 0 && (
-                    <>
-                      <span className="h-[3px] w-[3px] rounded-full bg-inkmuted/35" />
-                      <span>{entry.images} görsel</span>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpen(entry)}
-                    className="flex-1 rounded-xl bg-canvas/35 px-2.5 py-1.5 text-[11.5px] font-semibold text-ink ring-1 ring-ink/10 transition hover:bg-canvas/55 hover:text-accent active:scale-[0.99]"
-                  >
-                    Kasada aç
-                  </button>
-
-                  {isConfirming ? (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirming(null);
-                          onDelete(entry);
-                        }}
-                        className="rounded-lg bg-rose-600 px-2 py-1.5 text-[11px] font-semibold text-[#ffe4e6] transition hover:bg-rose-700 active:scale-95"
-                      >
-                        Sil
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirming(null)}
-                        className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-inkmuted transition hover:bg-ink/10 hover:text-ink active:scale-95"
-                      >
-                        Vazgeç
-                      </button>
-                    </div>
-                  ) : (
+                {isConfirming ? (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirming(null);
+                        onDelete(entry);
+                      }}
+                      className="rounded-md bg-rose-600 px-2 py-1 text-[11px] font-medium text-[#ffe4e6] transition hover:bg-rose-700"
+                    >
+                      Sil
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(null)}
+                      className="rounded-md px-2 py-1 text-[11px] font-medium text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex shrink-0 items-center">
                     <button
                       type="button"
                       onClick={() => setConfirming(entry.id)}
                       title="Kaydı sil"
                       aria-label="Kaydı sil"
-                      className="grid h-8 w-8 place-items-center rounded-xl text-inkmuted/80 transition hover:bg-rose-50 hover:text-rose-600 active:scale-95"
+                      className="grid h-7 w-7 place-items-center rounded-md text-inkmuted/60 opacity-0 transition hover:bg-rose-500/12 hover:text-rose-700 group-hover:opacity-100"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} strokeWidth={1.5} />
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </article>
             );
           })}
         </div>
-      )}
-
-      {entries.length > 0 && (
-        <p className="mx-auto mt-5 w-full max-w-[880px] text-center text-[10.5px] text-inkmuted/70">
-          Arşivler statiktir: kaydedilen andaki görünüm korunur, sayfa betikleri çalışmaz.
-        </p>
       )}
     </div>
   );

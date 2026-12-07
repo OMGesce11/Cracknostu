@@ -1,24 +1,27 @@
 //! Çoklu sekme motoru.
 //!
-//! Mimari: pencerenin kendi webview'ü (`main`) yalnızca arayüzü (kenar çubuğu,
-//! sekme şeridi, adres çubuğu, ana sayfa) çizer. Her sekmenin sayfası ise
-//! `Window::add_child` ile oluşturulan **ayrı bir alt webview** içinde açılır ve
-//! arayüzün içerik alanına tam oturacak şekilde konumlandırılır.
+//! Mimari: pencerenin kendi webview'ü (`main` ya da `w1`, `w2` …) yalnızca
+//! arayüzü (kenar çubuğu, sekme şeridi, adres çubuğu, ana sayfa) çizer. Her
+//! sekmenin sayfası ise `Window::add_child` ile oluşturulan **ayrı bir alt
+//! webview** içinde açılır ve arayüzün ilgili panel dikdörtgenine oturacak
+//! şekilde konumlandırılır.
+//!
+//! Bölünmüş ekran bu yüzden doğal olarak desteklenir: aynı anda birden çok
+//! panel gönderilir, her biri kendi dikdörtgenine yerleşir.
 //!
 //! Bu yaklaşım sayesinde sayfalar gerçek bir tarayıcı gibi çalışır:
 //! X-Frame-Options / CSP engelleri yoktur, çerezler ve oturumlar korunur.
-//! Sekme yönetimi tamamen arayüzdedir; Rust tarafı yalnızca webview yaşam
-//! döngüsünü ve ölçülerini yönetir.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{
     webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, Url, Webview, WebviewUrl,
 };
 
+use crate::state::AppState;
 use crate::{shield, vault};
 
-/// Arayüzü çizen ana webview / pencere etiketi.
+/// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
 
 /// Alt webview olaylarının arayüze gönderildiği kanal.
@@ -35,8 +38,34 @@ struct TabEvent {
     title: String,
 }
 
-fn emit(app: &AppHandle, payload: TabEvent) {
-    let _ = app.emit_to(MAIN_LABEL, TAB_EVENT, payload);
+/// Görünür bir panelin isteği (bölünmüş ekran desteği).
+#[derive(Clone, Deserialize)]
+pub struct PaneRequest {
+    /// Sekme webview etiketi (uygulama genelinde benzersiz).
+    pub label: String,
+    /// Panelde gösterilecek adres.
+    pub url: Option<String>,
+    /// `true` ise adrese yeniden gidilir.
+    pub navigate: bool,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Arayüzün gönderdiği senkronizasyon isteği.
+#[derive(Deserialize)]
+pub struct TabSyncRequest {
+    /// Aynı anda görünen paneller. Boşsa bu pencerenin tüm sekmeleri gizlenir.
+    pub panes: Vec<PaneRequest>,
+    /// Modal/panel açıkken `false`; alt webview'ler gizlenir.
+    pub visible: bool,
+    /// Klavye odağı verilecek panel etiketi.
+    pub focus: Option<String>,
+}
+
+fn emit(app: &AppHandle, ui_label: &str, payload: TabEvent) {
+    let _ = app.emit_to(ui_label.to_string(), TAB_EVENT, payload);
 }
 
 fn to_string_err(error: impl std::fmt::Display) -> String {
@@ -71,20 +100,22 @@ fn parse_url(raw: &str) -> Result<Url, String> {
 /// Yeni bir sekme webview'i oluşturur ve verilen dikdörtgene yerleştirir.
 fn create_tab_webview(
     app: &AppHandle,
+    ui_label: &str,
+    window: &tauri::Window,
     label: &str,
     url: Url,
     area: (f64, f64, f64, f64),
 ) -> Result<(), String> {
-    let window = app
-        .get_window(MAIN_LABEL)
-        .ok_or_else(|| "Ana pencere bulunamadı".to_string())?;
-
     let (x, y, width, height) = area;
 
     let nav_app = app.clone();
     let nav_label = label.to_string();
+    let nav_ui = ui_label.to_string();
 
     let window_app = app.clone();
+    let new_ui = ui_label.to_string();
+    let load_ui = ui_label.to_string();
+    let title_ui = ui_label.to_string();
 
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
@@ -111,6 +142,7 @@ fn create_tab_webview(
 
             emit(
                 &nav_app,
+                &nav_ui,
                 TabEvent {
                     label: nav_label.clone(),
                     kind,
@@ -122,7 +154,7 @@ fn create_tab_webview(
             allowed
         })
         // Yükleme durumu arayüzde ilerleme çubuğunu besler.
-        .on_page_load(|webview, payload| {
+        .on_page_load(move |webview, payload| {
             let kind = match payload.event() {
                 PageLoadEvent::Started => "loading",
                 PageLoadEvent::Finished => "loaded",
@@ -130,6 +162,7 @@ fn create_tab_webview(
 
             emit(
                 webview.app_handle(),
+                &load_ui,
                 TabEvent {
                     label: webview.label().to_string(),
                     kind,
@@ -139,9 +172,10 @@ fn create_tab_webview(
             );
         })
         // Gerçek sayfa başlığı sekme başlığına yansır.
-        .on_document_title_changed(|webview, title| {
+        .on_document_title_changed(move |webview, title| {
             emit(
                 webview.app_handle(),
+                &title_ui,
                 TabEvent {
                     label: webview.label().to_string(),
                     kind: "title",
@@ -154,6 +188,7 @@ fn create_tab_webview(
         .on_new_window(move |target, _features| {
             emit(
                 &window_app,
+                &new_ui,
                 TabEvent {
                     label: String::new(),
                     kind: "new-window",
@@ -176,126 +211,188 @@ fn create_tab_webview(
     Ok(())
 }
 
-fn hide_all(app: &AppHandle) {
-    for (label, webview) in app.webviews() {
-        if label == MAIN_LABEL {
-            continue;
+/// Bu arayüz penceresine ait, o an görünmeyen sekmeleri gizler.
+fn hide_tabs(app: &AppHandle, state: &AppState, ui_label: &str, keep: &[String]) {
+    let mut alive: Vec<String> = Vec::new();
+
+    for label in state.owned_webviews(ui_label) {
+        match app.get_webview(&label) {
+            // Kapanmış webview'ler kayıttan düşer.
+            None => continue,
+            Some(webview) => {
+                if !keep.iter().any(|item| item == &label) {
+                    let _ = webview.hide();
+                }
+                alive.push(label);
+            }
         }
-        let _ = webview.hide();
     }
+
+    for label in keep {
+        if !alive.iter().any(|item| item == label) {
+            alive.push(label.clone());
+        }
+    }
+
+    state.set_owned_webviews(ui_label, alive);
 }
 
-fn hide_others(app: &AppHandle, keep: &str) {
-    for (label, webview) in app.webviews() {
-        if label == MAIN_LABEL || label == keep {
-            continue;
-        }
-        let _ = webview.hide();
-    }
-}
-
-/// Aktif sekmeyi senkronize eder.
+/// Görünen panelleri senkronize eder.
 ///
-/// * `active` — görünür olacak sekme webview etiketi (`None` ise tümü gizlenir)
-/// * `url` — sekmenin adresi
-/// * `navigate` — `true` ise adrese yeniden gidilir
-/// * `visible` — panel/modal açıkken `false` gönderilir
-/// * `x, y, width, height` — içerik alanının mantıksal piksel ölçüleri
+/// * `request.panes` — aynı anda görünecek paneller ve dikdörtgenleri
+/// * `request.visible` — `false` ise bu pencerenin tüm sekmeleri gizlenir
+/// * `request.focus` — klavye odağı verilecek panel
 #[tauri::command]
 pub async fn tab_sync(
     app: AppHandle,
-    active: Option<String>,
-    url: Option<String>,
-    navigate: bool,
-    visible: bool,
-    focus: bool,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: TabSyncRequest,
 ) -> Result<(), String> {
-    if !visible {
-        hide_all(&app);
-        return Ok(());
-    }
+    let ui_label = webview.label().to_string();
+    let window = webview.window();
 
-    if width < 2.0 || height < 2.0 {
-        return Ok(());
-    }
-
-    let Some(label) = active else {
-        hide_all(&app);
-        return Ok(());
-    };
-
-    if let Some(webview) = app.get_webview(&label) {
-        if navigate {
-            if let Some(raw) = url.as_deref() {
-                let parsed = parse_url(raw)?;
-                webview.navigate(parsed).map_err(to_string_err)?;
+    if !request.visible {
+        let all: Vec<String> = state.owned_webviews(&ui_label);
+        for label in &all {
+            if let Some(child) = app.get_webview(label) {
+                let _ = child.hide();
             }
         }
+        return Ok(());
+    }
 
-        webview
-            .set_position(LogicalPosition::new(x, y))
-            .map_err(to_string_err)?;
-        webview
-            .set_size(LogicalSize::new(width, height))
-            .map_err(to_string_err)?;
-        webview.show().map_err(to_string_err)?;
+    let mut keep: Vec<String> = Vec::with_capacity(request.panes.len());
 
-        if focus {
-            let _ = webview.set_focus();
+    for pane in request.panes.iter() {
+        if pane.width < 2.0 || pane.height < 2.0 {
+            continue;
         }
-    } else {
-        let raw = url.ok_or_else(|| "Adres belirtilmedi".to_string())?;
-        let parsed = parse_url(&raw)?;
-        create_tab_webview(&app, &label, parsed, (x, y, width, height))?;
 
-        if focus {
-            if let Some(created) = app.get_webview(&label) {
-                let _ = created.set_focus();
+        if let Some(existing) = app.get_webview(&pane.label) {
+            if pane.navigate {
+                if let Some(raw) = pane.url.as_deref() {
+                    let parsed = parse_url(raw)?;
+                    existing.navigate(parsed).map_err(to_string_err)?;
+                }
+            }
+            existing
+                .set_position(LogicalPosition::new(pane.x, pane.y))
+                .map_err(to_string_err)?;
+            existing
+                .set_size(LogicalSize::new(pane.width, pane.height))
+                .map_err(to_string_err)?;
+            existing.show().map_err(to_string_err)?;
+        } else {
+            let raw = pane
+                .url
+                .clone()
+                .ok_or_else(|| "Adres belirtilmedi".to_string())?;
+            let parsed = parse_url(&raw)?;
+            create_tab_webview(
+                &app,
+                &ui_label,
+                &window,
+                &pane.label,
+                parsed,
+                (pane.x, pane.y, pane.width, pane.height),
+            )?;
+        }
+
+        keep.push(pane.label.clone());
+    }
+
+    hide_tabs(&app, &state, &ui_label, &keep);
+
+    if let Some(label) = request.focus {
+        if keep.iter().any(|item| item == &label) {
+            if let Some(child) = app.get_webview(&label) {
+                let _ = child.set_focus();
             }
         }
     }
 
-    hide_others(&app, &label);
     Ok(())
 }
 
 /// Sekmeyi (alt webview'i) kapatır.
 #[tauri::command]
-pub async fn tab_close(app: AppHandle, label: String) -> Result<(), String> {
-    if let Some(webview) = app.get_webview(&label) {
-        webview.close().map_err(to_string_err)?;
+pub async fn tab_close(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    label: String,
+) -> Result<(), String> {
+    if let Some(child) = app.get_webview(&label) {
+        child.close().map_err(to_string_err)?;
     }
+    state.remove_owned_webview(webview.label(), &label);
     Ok(())
 }
 
 /// Sekmeyi yeniden yükler.
 #[tauri::command]
-pub async fn tab_reload(app: AppHandle, label: String) -> Result<(), String> {
-    if let Some(webview) = app.get_webview(&label) {
-        webview.reload().map_err(to_string_err)?;
+pub async fn tab_reload(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    label: String,
+) -> Result<(), String> {
+    // Yalnızca bu pencerenin sekmeleri yenilenebilir.
+    if !state
+        .owned_webviews(webview.label())
+        .iter()
+        .any(|item| item == &label)
+    {
+        return Ok(());
+    }
+    if let Some(child) = app.get_webview(&label) {
+        child.reload().map_err(to_string_err)?;
     }
     Ok(())
 }
 
-/// Tüm sekme webview'lerini kapatır.
+/// Bu pencerenin tüm sekme webview'lerini kapatır.
 #[tauri::command]
-pub async fn tabs_close_all(app: AppHandle) -> Result<(), String> {
-    let labels: Vec<String> = app
-        .webviews()
-        .keys()
-        .filter(|label| label.as_str() != MAIN_LABEL)
-        .cloned()
-        .collect();
-
+pub async fn tabs_close_all(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let labels = state.owned_webviews(webview.label());
     for label in labels {
-        if let Some(webview) = app.get_webview(&label) {
-            let _ = webview.close();
+        if let Some(child) = app.get_webview(&label) {
+            let _ = child.close();
         }
     }
-
+    state.set_owned_webviews(webview.label(), Vec::new());
     Ok(())
+}
+
+/// Arayüz penceresinin ilk açılışta hangi adresi göstereceğini (`window_boot`)
+/// ve ayrı pencerelerin yönetimini sağlayan yardımcı.
+pub fn open_detached_window(
+    app: &AppHandle,
+    state: &AppState,
+    url: &str,
+    title: &str,
+) -> Result<String, String> {
+    let label = state.next_window_label();
+    state.set_boot(&label, url.to_string());
+
+    let window_title = if title.trim().is_empty() {
+        "Cracknostu".to_string()
+    } else {
+        format!("{} — Cracknostu", title.trim())
+    };
+
+    tauri::WebviewWindowBuilder::new(app, label.as_str(), WebviewUrl::App("index.html".into()))
+        .title(window_title)
+        .inner_size(1180.0, 800.0)
+        .min_inner_size(760.0, 520.0)
+        .background_color(tauri::window::Color(158, 197, 236, 255))
+        .build()
+        .map_err(to_string_err)?;
+
+    Ok(label)
 }

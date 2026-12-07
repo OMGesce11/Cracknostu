@@ -1,48 +1,16 @@
-import { BookOpenText, GitBranch, Mail, Play, X } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-
 export type Shortcut = {
   id: string;
   label: string;
   url: string;
-  icon: LucideIcon;
-  tint: string;
+  /** Favicon kaynağı için alan adı. */
+  domain: string;
 };
 
+/** Ana sayfadaki sade kısayollar — gerçek logo, kutu yok. */
 export const SHORTCUTS: Shortcut[] = [
-  {
-    id: "youtube",
-    label: "YouTube",
-    url: "https://www.youtube.com",
-    icon: Play,
-    tint: "#FF1F3D",
-  },
-  {
-    id: "github",
-    label: "GitHub",
-    url: "https://github.com",
-    icon: GitBranch,
-    tint: "#0F172A",
-  },
-  {
-    id: "x",
-    label: "X",
-    url: "https://x.com",
-    icon: X,
-    tint: "#1F2937",
-  },
-  {
-    id: "wikipedia",
-    label: "Wikipedia",
-    url: "https://tr.wikipedia.org",
-    icon: BookOpenText,
-    tint: "#4B5563",
-  },
-  {
-    id: "gmail",
-    label: "Gmail",
-    url: "https://mail.google.com",
-    icon: Mail,
-    tint: "#EA4335",
-  },
+  { id: "youtube", label: "YouTube", url: "https://www.youtube.com", domain: "youtube.com" },
+  { id: "github", label: "GitHub", url: "https://github.com", domain: "github.com" },
+  { id: "x", label: "X", url: "https://x.com", domain: "x.com" },
+  { id: "wikipedia", label: "Wikipedia", url: "https://tr.wikipedia.org", domain: "wikipedia.org" },
+  { id: "gmail", label: "Gmail", url: "https://mail.google.com", domain: "gmail.com" },
 ];

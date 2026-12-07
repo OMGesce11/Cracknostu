@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Cracknostu arayüzünün (ana pencere) varsayılan yetkileri.",
-  "windows": ["main"],
+  "description": "Cracknostu arayüzünün (ana pencere ve ayrı pencereler w*) varsayılan yetkileri.",
+  "windows": ["main", "w*"],
   "permissions": ["core:default"]
 }

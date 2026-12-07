@@ -74,7 +74,7 @@ export function ShieldPopover({
             title="Kapat"
             className="grid h-6 w-6 place-items-center rounded-full text-inkmuted transition hover:bg-ink/10 hover:text-ink"
           >
-            <X size={12} strokeWidth={2.6} />
+            <X size={12} strokeWidth={1.5} />
           </button>
         </div>
 

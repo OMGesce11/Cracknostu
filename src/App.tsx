@@ -1,24 +1,33 @@
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomePage } from "./components/HomePage";
 import { OfflineStrip } from "./components/OfflineStrip";
 import { PreferencesDialog, type PreferenceSection } from "./components/PreferencesDialog";
 import { Sidebar } from "./components/Sidebar";
+import { SplitStage } from "./components/SplitStage";
 import { TabStrip } from "./components/TabStrip";
 import { Toolbar } from "./components/Toolbar";
 import { VaultPage } from "./components/VaultPage";
 import { WebStage } from "./components/WebStage";
-import { useBrowser } from "./hooks/useBrowser";
+import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { useContentRect } from "./hooks/useContentRect";
 import { useShieldStats } from "./hooks/useShieldStats";
 import {
   closeTabWebview,
+  detachTabToWindow,
   isTauriRuntime,
+  mergeAllWindows,
+  onMergeTabs,
   onTabEvent,
   reloadTabWebview,
+  reportWindowTabs,
   syncTab,
+  windowBoot,
 } from "./lib/bridge";
+import { isVerticalTabBar } from "./lib/layout";
 import { usePersistentFlag, usePreferences } from "./lib/preferences";
+import { computePaneRects } from "./lib/split";
+import { applyTheme } from "./lib/theme";
 import { cn, hostOf } from "./lib/utils";
 import {
   deleteVaultEntry,
@@ -34,13 +43,20 @@ import {
 type Notice = { text: string; tone: "info" | "error" };
 
 export default function App() {
-  const { preferences, update } = usePreferences();
+  const { preferences, update, updateLayout, updateHome, updateTheme, resetTheme } = usePreferences();
   const browser = useBrowser(preferences.engine);
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
     "cracknostu.sidebar.collapsed",
     false,
   );
   const [section, setSection] = useState<PreferenceSection | null>(null);
+
+  const { layout, theme } = preferences;
+
+  /* ---------- Canlı tema ---------- */
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   /* ---------- Kasa durumu ---------- */
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -122,6 +138,32 @@ export default function App() {
     !vaultOpen && Boolean(activeUrl) && !offline,
   );
 
+  /* ---------- Pencere kimliği / ayrı pencereden gelen sekme ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    void windowBoot().then((boot) => {
+      if (boot?.detached && boot.initialUrl) newTab(boot.initialUrl);
+    });
+  }, [newTab]);
+
+  /* ---------- Pencere birleştirme: gelen sekmeler ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    return onMergeTabs((urls) => {
+      if (urls.length === 0) return;
+      urls.forEach((url) => newTab(url));
+      notify(`${urls.length} sekme bu pencereye taşındı`);
+    });
+  }, [newTab, notify]);
+
+  /* ---------- Bu penceredeki sekmeleri Rust'a bildir ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    const urls = browser.tabs.map((tab) => tab.url).filter((url): url is string => Boolean(url));
+    const timer = window.setTimeout(() => void reportWindowTabs(urls), 350);
+    return () => window.clearTimeout(timer);
+  }, [browser.tabs]);
+
   /* ---------- Tauri olayları ---------- */
   const handleTabEvent = useCallback(
     (event: { label: string; kind: string; url: string; title: string }) => {
@@ -178,35 +220,59 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [browser.tabs, setLoading]);
 
+  /* ---------- Bölünmüş panel geometrisi ---------- */
+  // Bölme yokken de tek panel vardır: aktif sekme.
+  const paneTabs = browser.panes.length > 0 ? browser.panes : [activeTab];
+  const paneRects = useMemo(
+    () =>
+      computePaneRects(
+        Math.max(1, paneTabs.length),
+        browser.splitOrientation,
+        browser.splitRatio,
+        browser.splitRowRatio,
+        { width: rect.width, height: rect.height },
+      ),
+    [paneTabs.length, browser.splitOrientation, browser.splitRatio, browser.splitRowRatio, rect.width, rect.height],
+  );
+
   /* ---------- Sekme webview senkronizasyonu ---------- */
   useEffect(() => {
     if (!isTauriRuntime) return;
     if (rect.width < 2 || rect.height < 2) return;
+    if (vaultOpen) return;
 
     const timer = window.setTimeout(() => {
-      let shouldNavigate = false;
-      if (activeUrl) {
-        if (renderedUrl.current[activeLabel] !== activeUrl) {
-          shouldNavigate = true;
-          renderedUrl.current[activeLabel] = activeUrl;
-        }
-      }
+      let focusLabel: string | null = null;
+      const panes = paneTabs
+        .map((tab, index) => {
+          const paneRect = paneRects[index];
+          if (!paneRect || !tab.url) return null;
+          const navigate = renderedUrl.current[tab.label] !== tab.url;
+          if (navigate) {
+            renderedUrl.current[tab.label] = tab.url;
+            focusLabel = tab.label;
+          }
+          return {
+            label: tab.label,
+            url: tab.url,
+            navigate,
+            x: rect.x + paneRect.x,
+            y: rect.y + paneRect.y,
+            width: paneRect.width,
+            height: paneRect.height,
+          };
+        })
+        .filter((pane): pane is NonNullable<typeof pane> => Boolean(pane));
 
       void syncTab({
-        active: activeUrl && !vaultOpen ? activeLabel : null,
-        url: activeUrl,
-        navigate: shouldNavigate,
-        visible: section === null && !vaultOpen,
-        focus: shouldNavigate && section === null && !vaultOpen,
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
+        panes,
+        visible: section === null,
+        focus: focusLabel ?? (panes.length === 1 ? panes[0].label : null),
       });
     }, 90);
 
     return () => window.clearTimeout(timer);
-  }, [activeLabel, activeUrl, rect, section, vaultOpen]);
+  }, [paneTabs, paneRects, rect, section, vaultOpen, activeLabel]);
 
   /* ---------- Eylemler ---------- */
   const handleCloseTab = useCallback(
@@ -255,6 +321,83 @@ export default function App() {
     setVaultOpen(false);
     goHome();
   }, [goHome]);
+
+  /* ---------- Bölme / pencere eylemleri ---------- */
+  const handleSplit = useCallback(
+    (mode: Orientation | "grid") => {
+      setVaultOpen(false);
+      if (mode === "grid") {
+        if (browser.tabs.length < 2) {
+          notify("Izgara için en az iki sekme gerekli", "error");
+          return;
+        }
+        browser.splitGrid();
+        return;
+      }
+      if (browser.tabs.length < 2) {
+        notify("Bölmek için ikinci bir sekme açın", "error");
+        return;
+      }
+      browser.splitWith(browser.activeId, mode);
+    },
+    [browser, notify],
+  );
+
+  const handleTabMenuAction = useCallback(
+    async (action: "split-v" | "split-h" | "grid" | "detach" | "close", id: string) => {
+      if (action === "close") {
+        handleCloseTab(id);
+        return;
+      }
+      if (action === "split-v" || action === "split-h") {
+        setVaultOpen(false);
+        if (browser.tabs.length < 2) {
+          notify("Bölmek için ikinci bir sekme açın", "error");
+          return;
+        }
+        browser.splitWith(id, action === "split-v" ? "vertical" : "horizontal");
+        return;
+      }
+      if (action === "grid") {
+        setVaultOpen(false);
+        if (browser.tabs.length < 2) {
+          notify("Izgara için en az iki sekme gerekli", "error");
+          return;
+        }
+        browser.splitGrid(id);
+        return;
+      }
+
+      // Ayrı pencereye taşı
+      const tab = tabsRef.current.find((item) => item.id === id);
+      if (!tab?.url) {
+        notify("Yalnızca açık bir sayfa yeni pencereye taşınabilir", "error");
+        return;
+      }
+      const ok = await detachTabToWindow(tab.url, tab.title);
+      if (!ok) {
+        notify("Ayrı pencere yalnızca masaüstü uygulamasında açılır", "error");
+        return;
+      }
+      handleCloseTab(id);
+      notify(`Sekme ayrı pencerede açıldı: ${tab.title}`);
+    },
+    [browser, handleCloseTab, notify],
+  );
+
+  const handleMergeWindows = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Pencere birleştirme yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    const urls = await mergeAllWindows();
+    if (urls.length === 0) {
+      notify("Birleştirilecek ayrı pencere yok");
+      return;
+    }
+    // Sekmeler `merge-tabs` olayıyla açılır; burada yalnızca bilgi verilir.
+    notify(`${urls.length} sekme tek pencerede birleştirildi`);
+  }, [notify]);
 
   /* ---------- Kasa eylemleri ---------- */
   const handleSavePage = useCallback(async () => {
@@ -335,6 +478,11 @@ export default function App() {
         handleReload();
         return;
       }
+      if (meta && event.shiftKey && key === "e") {
+        event.preventDefault();
+        handleSplit("vertical");
+        return;
+      }
       if (event.altKey && event.key === "ArrowLeft") {
         event.preventDefault();
         goBack();
@@ -360,54 +508,91 @@ export default function App() {
     handleCloseTab,
     handleNewTab,
     handleReload,
+    handleSplit,
     section,
     vaultOpen,
   ]);
 
-  return (
-    <div className="flex h-full w-full select-none gap-3 p-3">
-      <Sidebar
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        onHome={handleHome}
+  /* ---------- Yerleşim ---------- */
+  const verticalTabs = isVerticalTabBar(layout.tabBar);
+  const sidebarVisible = layout.sidebar !== "hidden";
+  const sidebarSide = layout.sidebar === "right" ? "right" : "left";
+  const tabBarFirst = layout.tabBar === "top" || layout.tabBar === "left";
+  const toolbarTop = layout.toolbar === "top";
+
+  const splitActive = browser.panes.length > 1;
+
+  const tabStrip = (
+    <div className={cn("shrink-0", verticalTabs ? "py-0" : "px-1 pt-0.5")}>
+      <TabStrip
+        tabs={browser.tabs}
+        activeId={browser.activeId}
+        paneIds={paneTabs.map((tab) => tab.id)}
+        orientation={verticalTabs ? "vertical" : "horizontal"}
+        onSelect={handleSelectTab}
+        onClose={handleCloseTab}
         onNewTab={() => handleNewTab()}
-        onOpenVault={() => setVaultOpen(true)}
-        onOpenPreferences={setSection}
-        homeActive={!activeUrl && !vaultOpen}
-        vaultActive={vaultOpen}
-        vaultCount={vaultEntries.length}
+        onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
       />
+    </div>
+  );
 
-      <main className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <TabStrip
-          tabs={browser.tabs}
-          activeId={browser.activeId}
-          onSelect={handleSelectTab}
-          onClose={handleCloseTab}
+  const toolbar = (
+    <Toolbar
+      tab={activeTab}
+      engine={preferences.engine}
+      canGoBack={browser.canGoBack}
+      canGoForward={browser.canGoForward}
+      onBack={goBack}
+      onForward={goForward}
+      onReload={handleReload}
+      onDraftChange={(value) => browser.setDraft(activeTab.id, value)}
+      onSubmit={handleSubmitAddress}
+      onOpenPrivacy={() => setSection("privacy")}
+      onSavePage={handleSavePage}
+      saving={saving}
+      canSave={Boolean(activeUrl) && !offline && !vaultOpen}
+      shield={shield}
+      shieldBusy={shieldBusy}
+      onToggleShield={(enabled) => void setShield(enabled)}
+      layout={layout}
+      onLayout={updateLayout}
+      onHomeLayout={updateHome}
+      onMergeWindows={() => void handleMergeWindows()}
+      splitActive={splitActive}
+      onSplit={handleSplit}
+      onUnsplit={() => browser.unsplit()}
+    />
+  );
+
+  return (
+    <div
+      className="flex h-full w-full select-none gap-2 p-2"
+      style={{ flexDirection: sidebarSide === "right" ? "row-reverse" : "row" }}
+    >
+      {sidebarVisible && (
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          side={sidebarSide}
+          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+          onHome={handleHome}
           onNewTab={() => handleNewTab()}
+          onOpenVault={() => setVaultOpen(true)}
+          onOpenPreferences={setSection}
+          homeActive={!activeUrl && !vaultOpen}
+          vaultActive={vaultOpen}
+          vaultCount={vaultEntries.length}
         />
+      )}
 
-        <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-ink/10 bg-content shadow-[0_30px_60px_-34px_rgba(11,32,51,0.8)]">
-          <div className="pt-1.5">
-            <Toolbar
-              tab={activeTab}
-              engine={preferences.engine}
-              canGoBack={browser.canGoBack}
-              canGoForward={browser.canGoForward}
-              onBack={goBack}
-              onForward={goForward}
-              onReload={handleReload}
-              onDraftChange={(value) => browser.setDraft(activeTab.id, value)}
-              onSubmit={handleSubmitAddress}
-              onOpenPrivacy={() => setSection("privacy")}
-              onSavePage={handleSavePage}
-              saving={saving}
-              canSave={Boolean(activeUrl) && !offline && !vaultOpen}
-              shield={shield}
-              shieldBusy={shieldBusy}
-              onToggleShield={(enabled) => void setShield(enabled)}
-            />
-          </div>
+      <div
+        className="flex min-h-0 min-w-0 flex-1 gap-2"
+        style={{ flexDirection: verticalTabs ? "row" : "column" }}
+      >
+        {tabBarFirst && tabStrip}
+
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
+          {toolbarTop && toolbar}
 
           {offline && (
             <OfflineStrip
@@ -422,17 +607,15 @@ export default function App() {
           {notice && (
             <div
               className={cn(
-                "mx-2 mb-2 flex h-8 items-center gap-2 rounded-xl border px-2.5 text-[11px] font-semibold",
-                notice.tone === "error"
-                  ? "border-rose-800/25 bg-rose-500/20 text-[#6d1220]"
-                  : "border-emerald-800/25 bg-emerald-500/20 text-[#0d4a34]",
+                "mx-3 mb-1.5 flex items-center gap-2 text-[11.5px] font-medium",
+                notice.tone === "error" ? "text-[#7a1d24]" : "text-[#14503a]",
               )}
               role="status"
             >
               {notice.tone === "error" ? (
-                <TriangleAlert size={12} className="shrink-0" />
+                <TriangleAlert size={12} strokeWidth={1.5} className="shrink-0" />
               ) : (
-                <CircleCheck size={12} className="shrink-0" />
+                <CircleCheck size={12} strokeWidth={1.5} className="shrink-0" />
               )}
               <span className="truncate">{notice.text}</span>
               <button
@@ -440,14 +623,14 @@ export default function App() {
                 onClick={() => setNotice(null)}
                 aria-label="Bildirimi kapat"
                 title="Kapat"
-                className="ml-auto grid h-5 w-5 shrink-0 place-items-center rounded-full transition hover:bg-black/5"
+                className="ml-auto grid h-5 w-5 shrink-0 place-items-center rounded-md transition hover:bg-ink/8"
               >
-                <X size={11} strokeWidth={2.6} />
+                <X size={11} strokeWidth={1.5} />
               </button>
             </div>
           )}
 
-          <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden bg-content">
+          <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden">
             {vaultOpen ? (
               <VaultPage
                 entries={vaultEntries}
@@ -456,19 +639,44 @@ export default function App() {
                 onDelete={(entry) => void handleDeleteVaultEntry(entry)}
                 onRefresh={() => void refreshVault()}
               />
+            ) : splitActive ? (
+              <SplitStage
+                tabs={paneTabs}
+                activeId={browser.activeId}
+                rects={paneRects}
+                orientation={browser.splitOrientation}
+                size={rect}
+                onFocus={handleSelectTab}
+                onRatio={browser.setRatio}
+                onRowRatio={browser.setRowRatio}
+                renderPane={(tab) => (
+                  <WebStage
+                    tab={tab}
+                    compact={paneTabs.length > 1}
+                    onHome={() => {
+                      handleSelectTab(tab.id);
+                      handleHome();
+                    }}
+                  />
+                )}
+              />
             ) : activeUrl ? (
               <WebStage tab={activeTab} onHome={handleHome} />
             ) : (
               <HomePage
                 key={activeTab.id}
                 engine={preferences.engine}
-                showShortcuts={preferences.showShortcuts}
+                home={layout.home}
                 onNavigate={handleSubmitAddress}
               />
             )}
           </div>
-        </section>
-      </main>
+
+          {!toolbarTop && toolbar}
+        </main>
+
+        {!tabBarFirst && tabStrip}
+      </div>
 
       {section && (
         <PreferencesDialog
@@ -476,6 +684,11 @@ export default function App() {
           preferences={preferences}
           onSectionChange={setSection}
           onUpdate={update}
+          onLayout={updateLayout}
+          onHome={updateHome}
+          onTheme={updateTheme}
+          onResetTheme={resetTheme}
+          onMergeWindows={() => void handleMergeWindows()}
           onClose={() => setSection(null)}
         />
       )}

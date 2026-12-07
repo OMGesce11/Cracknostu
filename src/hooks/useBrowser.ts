@@ -17,9 +17,18 @@ export type Tab = {
   loading: boolean;
 };
 
+export type Orientation = "vertical" | "horizontal";
+
 type BrowserState = {
   tabs: Tab[];
   activeId: string;
+  /** Bölünmüş ekrandaki panellerin sekme kimlikleri (ilk eleman odaklıdır). */
+  panes: string[];
+  orientation: Orientation;
+  /** Dikey bölmede sol panelin oranı. */
+  ratio: number;
+  /** Yatay bölmede üst panelin oranı. */
+  rowRatio: number;
 };
 
 type Action =
@@ -34,15 +43,33 @@ type Action =
   | { type: "forward"; id: string }
   | { type: "reload"; id: string }
   | { type: "loading"; id: string; loading: boolean }
-  | { type: "title"; id: string; title: string };
+  | { type: "title"; id: string; title: string }
+  | { type: "split"; id: string; orientation: Orientation }
+  | { type: "split-grid"; primaryId?: string }
+  | { type: "unsplit" }
+  | { type: "orientation"; value: Orientation }
+  | { type: "ratio"; value: number }
+  | { type: "row-ratio"; value: number };
 
 let sequence = 0;
+
+/**
+ * Aynı uygulamada birden çok pencere olabildiği için sekme webview etiketleri
+ * oturum başına rastgele bir ön ek taşır; etiketler uygulama genelinde benzersiz
+ * kalır (Tauri aynı etiketi ikinci kez kabul etmez).
+ */
+const SESSION = Math.random().toString(36).slice(2, 8);
+
+const CLAMP_MIN = 0.2;
+const CLAMP_MAX = 0.8;
+
+const clamp = (value: number) => Math.min(CLAMP_MAX, Math.max(CLAMP_MIN, value));
 
 function createTab(): Tab {
   sequence += 1;
   return {
     id: `t${sequence}`,
-    label: `cracknostu-tab-${sequence}`,
+    label: `tab-${SESSION}-${sequence}`,
     title: "Yeni Sekme",
     url: null,
     draft: "",
@@ -84,22 +111,28 @@ function reducer(state: BrowserState, action: Action): BrowserState {
     case "new-tab": {
       const fresh = createTab();
       const tab = action.url ? pushUrl(fresh, action.url, action.title) : fresh;
-      return { tabs: [...state.tabs, tab], activeId: tab.id };
+      return { ...state, tabs: [...state.tabs, tab], activeId: tab.id };
     }
 
     case "close-tab": {
       const index = state.tabs.findIndex((tab) => tab.id === action.id);
       if (index === -1) return state;
       const tabs = state.tabs.filter((tab) => tab.id !== action.id);
+      const panes = state.panes.filter((id) => id !== action.id);
       if (tabs.length === 0) {
         const tab = createTab();
-        return { tabs: [tab], activeId: tab.id };
+        return { ...state, tabs: [tab], activeId: tab.id, panes: [] };
       }
       const activeId =
         state.activeId === action.id
-          ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? tabs[0].id)
+          ? (panes[0] ?? tabs[Math.min(index, tabs.length - 1)]?.id ?? tabs[0].id)
           : state.activeId;
-      return { tabs, activeId };
+      return {
+        ...state,
+        tabs,
+        activeId,
+        panes: panes.length >= 2 ? panes : [],
+      };
     }
 
     case "home":
@@ -113,8 +146,15 @@ function reducer(state: BrowserState, action: Action): BrowserState {
         title: "Yeni Sekme",
       }));
 
-    case "activate":
-      return state.activeId === action.id ? state : { ...state, activeId: action.id };
+    case "activate": {
+      if (state.activeId === action.id) return state;
+      // Bölünmüş görünümde odaklanan panel tıklanan sekmeyi gösterir.
+      if (state.panes.length >= 2 && !state.panes.includes(action.id)) {
+        const panes = state.panes.map((id) => (id === state.activeId ? action.id : id));
+        return { ...state, activeId: action.id, panes };
+      }
+      return { ...state, activeId: action.id };
+    }
 
     case "set-draft":
       return updateTab(state, action.id, (tab) => ({ ...tab, draft: action.value }));
@@ -157,6 +197,43 @@ function reducer(state: BrowserState, action: Action): BrowserState {
         tab.title === action.title || !action.title ? tab : { ...tab, title: action.title },
       );
 
+    case "split": {
+      // Aynı sekme seçildiyse sıradaki sekmeyle bölünür.
+      const primary = state.activeId;
+      const secondary =
+        action.id === primary
+          ? (state.tabs.find((tab) => tab.id !== primary)?.id ?? "")
+          : action.id;
+      if (!secondary) return state;
+      return {
+        ...state,
+        panes: [primary, secondary],
+        orientation: action.orientation,
+      };
+    }
+
+    case "split-grid": {
+      const primary = action.primaryId ?? state.activeId;
+      const others = state.tabs
+        .map((tab) => tab.id)
+        .filter((id) => id !== primary)
+        .slice(0, 3);
+      if (others.length === 0) return state;
+      return { ...state, activeId: primary, panes: [primary, ...others] };
+    }
+
+    case "unsplit":
+      return state.panes.length === 0 ? state : { ...state, panes: [] };
+
+    case "orientation":
+      return { ...state, orientation: action.value };
+
+    case "ratio":
+      return { ...state, ratio: clamp(action.value) };
+
+    case "row-ratio":
+      return { ...state, rowRatio: clamp(action.value) };
+
     default:
       return state;
   }
@@ -164,16 +241,31 @@ function reducer(state: BrowserState, action: Action): BrowserState {
 
 function initialState(): BrowserState {
   const tab = createTab();
-  return { tabs: [tab], activeId: tab.id };
+  return {
+    tabs: [tab],
+    activeId: tab.id,
+    panes: [],
+    orientation: "vertical",
+    ratio: 0.5,
+    rowRatio: 0.5,
+  };
 }
 
 export function useBrowser(engine: SearchEngineId) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
-  const { tabs, activeId } = state;
+  const { tabs, activeId, panes, orientation, ratio, rowRatio } = state;
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeId) ?? tabs[0],
     [tabs, activeId],
+  );
+
+  const paneTabs = useMemo(
+    () =>
+      panes
+        .map((id) => tabs.find((tab) => tab.id === id))
+        .filter((tab): tab is Tab => Boolean(tab)),
+    [panes, tabs],
   );
 
   const newTab = useCallback(
@@ -223,6 +315,22 @@ export function useBrowser(engine: SearchEngineId) {
     [],
   );
 
+  const splitWith = useCallback(
+    (id: string, mode: Orientation) => dispatch({ type: "split", id, orientation: mode }),
+    [],
+  );
+  const splitGrid = useCallback(
+    (primaryId?: string) => dispatch({ type: "split-grid", primaryId }),
+    [],
+  );
+  const unsplit = useCallback(() => dispatch({ type: "unsplit" }), []);
+  const setOrientation = useCallback(
+    (value: Orientation) => dispatch({ type: "orientation", value }),
+    [],
+  );
+  const setRatio = useCallback((value: number) => dispatch({ type: "ratio", value }), []);
+  const setRowRatio = useCallback((value: number) => dispatch({ type: "row-ratio", value }), []);
+
   const findTabByLabel = useCallback(
     (label: string) => tabs.find((tab) => tab.label === label),
     [tabs],
@@ -237,6 +345,10 @@ export function useBrowser(engine: SearchEngineId) {
     activeId,
     canGoBack,
     canGoForward,
+    panes: paneTabs,
+    splitOrientation: orientation,
+    splitRatio: ratio,
+    splitRowRatio: rowRatio,
     newTab,
     closeTab,
     goHome,
@@ -251,6 +363,12 @@ export function useBrowser(engine: SearchEngineId) {
     setLoading,
     setTitle,
     findTabByLabel,
+    splitWith,
+    splitGrid,
+    unsplit,
+    setOrientation,
+    setRatio,
+    setRowRatio,
   };
 }
 
