@@ -1,0 +1,928 @@
+import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { HomePage } from "./components/HomePage";
+import { OfflineStrip } from "./components/OfflineStrip";
+import { PreferencesDialog, type PreferenceSection } from "./components/PreferencesDialog";
+import { Sidebar } from "./components/Sidebar";
+import { SplitStage } from "./components/SplitStage";
+import { TabStrip } from "./components/TabStrip";
+import { Toolbar } from "./components/Toolbar";
+import { VaultPage } from "./components/VaultPage";
+import { WebStage } from "./components/WebStage";
+import { useBrowser, type Orientation } from "./hooks/useBrowser";
+import { useContentRect } from "./hooks/useContentRect";
+import { useShieldStats } from "./hooks/useShieldStats";
+import {
+  closeTabWebview,
+  detachTabToWindow,
+  isTauriRuntime,
+  mergeAllWindows,
+  onMergeTabs,
+  onTabEvent,
+  reloadTabWebview,
+  reportWindowTabs,
+  syncTab,
+  windowBoot,
+  zapperArm,
+  zapperClear,
+  zapperDisarm,
+  zapperForget,
+  zapperPoll,
+  type ZapRule,
+} from "./lib/bridge";
+import { isVerticalTabBar } from "./lib/layout";
+import { isMobileShell } from "./lib/platform";
+import { usePersistentFlag, usePreferences } from "./lib/preferences";
+import { fileNameOf, saveCleanPdf } from "./lib/reader";
+import { computePaneRects } from "./lib/split";
+import { applyTheme } from "./lib/theme";
+import { cn, hostOf } from "./lib/utils";
+import {
+  deleteVaultEntry,
+  isVaultUrl,
+  listVaultEntries,
+  onVaultProgress,
+  savePageToVault,
+  vaultIdFromUrl,
+  vaultPageUrl,
+  type VaultEntry,
+} from "./lib/vault";
+
+type Notice = { text: string; tone: "info" | "error" };
+
+export default function App() {
+  const { preferences, update, updateLayout, updateHome, updateTheme, resetTheme } = usePreferences();
+  const browser = useBrowser(preferences.engine);
+  // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
+  const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
+    "cracknostu.sidebar.collapsed",
+    isMobileShell,
+  );
+  const [section, setSection] = useState<PreferenceSection | null>(null);
+
+  const { layout, theme } = preferences;
+
+  /* ---------- Canlı tema ---------- */
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  /* ---------- Kasa durumu ---------- */
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [vaultEntries, setVaultEntries] = useState<VaultEntry[]>([]);
+  const [vaultLoading, setVaultLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const noticeTimer = useRef<number | null>(null);
+
+  /* ---------- Element zapper ---------- */
+  const [zapperSite, setZapperSite] = useState("");
+  const [zapperRules, setZapperRules] = useState<ZapRule[]>([]);
+  const [zapperArmed, setZapperArmed] = useState(false);
+  const [zapperBusy, setZapperBusy] = useState(false);
+  const [zapperPending, setZapperPending] = useState<string | null>(null);
+  /** Seçim modunun hangi sekmeye ait olduğu (sekme değişince kapatılır). */
+  const zapperLabel = useRef<string | null>(null);
+
+  /* ---------- Temiz PDF ---------- */
+  const [savingPdf, setSavingPdf] = useState(false);
+
+  const contentRef = useRef<HTMLDivElement>(null);
+  const rect = useContentRect(contentRef);
+
+  /** Rust tarafına en son gönderilen adres — gereksiz yeniden yüklemeyi önler. */
+  const renderedUrl = useRef<Record<string, string>>({});
+  const tabsRef = useRef(browser.tabs);
+
+  useEffect(() => {
+    tabsRef.current = browser.tabs;
+  }, [browser.tabs]);
+
+  const {
+    activeTab,
+    newTab,
+    closeTab,
+    goHome,
+    goBack,
+    goForward,
+    reload,
+    navigate,
+    pageUrl,
+    setLoading,
+    setTitle,
+  } = browser;
+  const activeLabel = activeTab.label;
+  const activeUrl = activeTab.url;
+
+  const offline = isVaultUrl(activeUrl);
+  const vaultId = vaultIdFromUrl(activeUrl);
+  const vaultEntry = vaultId ? vaultEntries.find((entry) => entry.id === vaultId) : undefined;
+
+  /* ---------- Bildirimler ---------- */
+  const notify = useCallback((text: string, tone: Notice["tone"] = "info") => {
+    setNotice({ text, tone });
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 4600);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+
+  /* ---------- Element zapper akışı ---------- */
+  const startZapper = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Element zapper yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline) {
+      notify("Önce bir sayfa açın", "error");
+      return;
+    }
+
+    setZapperBusy(true);
+    const state = await zapperArm(activeLabel);
+    setZapperBusy(false);
+
+    if (!state) {
+      notify("Zapper bu sayfada açılamadı", "error");
+      return;
+    }
+
+    setZapperSite(state.site);
+    setZapperRules(state.rules);
+    zapperLabel.current = activeLabel;
+    setZapperArmed(true);
+  }, [activeLabel, activeUrl, notify, offline]);
+
+  const stopZapper = useCallback(async () => {
+    const label = zapperLabel.current ?? activeLabel;
+    zapperLabel.current = null;
+    setZapperArmed(false);
+    await zapperDisarm(label);
+  }, [activeLabel]);
+
+  // Sekme değişirse seçim modu eski sekmede açık kalmasın.
+  useEffect(() => {
+    if (!zapperArmed) return;
+    if (zapperLabel.current && zapperLabel.current !== activeLabel) {
+      void zapperDisarm(zapperLabel.current);
+      zapperLabel.current = null;
+      setZapperArmed(false);
+    }
+  }, [activeLabel, zapperArmed]);
+
+  // Seçim modu açıkken sayfa düzenli aralıklarla yoklanır; yeni seçimler
+  // alan adı bazında kalıcı kural olarak yazılır.
+  useEffect(() => {
+    if (!zapperArmed) return;
+
+    let stopped = false;
+    let inFlight = false;
+
+    const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const state = await zapperPoll(activeLabel);
+        if (stopped || !state) return;
+
+        setZapperSite(state.site);
+        setZapperRules(state.rules);
+
+        if (state.saved.length > 0) {
+          notify(
+            `${state.saved.length} kutu kalıcı olarak gizlendi · bu sitede ${state.rules.length} kural`,
+          );
+        }
+        if (!state.armed) setZapperArmed(false);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 750);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [activeLabel, notify, zapperArmed]);
+
+  // Sekme/adres değiştiğinde bu alan adının kayıtlı kuralları tazelenir.
+  useEffect(() => {
+    if (!isTauriRuntime || zapperArmed) return;
+
+    let cancelled = false;
+    void (async () => {
+      const state = await zapperPoll(activeLabel);
+      if (cancelled || !state) return;
+      setZapperSite(state.site);
+      setZapperRules(state.rules);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLabel, activeUrl, zapperArmed]);
+
+  const forgetZapperRule = useCallback(
+    async (selector: string) => {
+      setZapperPending(selector);
+      const removed = await zapperForget(zapperSite, selector);
+      setZapperPending(null);
+
+      if (!removed) {
+        notify("Kural geri alınamadı", "error");
+        return;
+      }
+      setZapperRules((previous) => previous.filter((rule) => rule.selector !== selector));
+      notify("Kural geri alındı · sayfa yenilenince kutu geri gelir");
+    },
+    [notify, zapperSite],
+  );
+
+  const clearZapperRules = useCallback(async () => {
+    const removed = await zapperClear(zapperSite);
+    setZapperRules([]);
+    notify(
+      removed > 0
+        ? `${removed} kural silindi · sayfayı yenileyince kutular geri gelir`
+        : "Silinecek kural yok",
+    );
+  }, [notify, zapperSite]);
+
+  const handleCopyAddress = useCallback(async () => {
+    if (!activeUrl) {
+      notify("Kopyalanacak adres yok", "error");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(activeUrl);
+      notify("Adres kopyalandı");
+    } catch {
+      notify("Adres kopyalanamadı", "error");
+    }
+  }, [activeUrl, notify]);
+
+  /* ---------- Temiz PDF ---------- */
+  const handleCleanPdf = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Temiz PDF yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline) {
+      notify("Önce bir sayfa açın", "error");
+      return;
+    }
+
+    setSavingPdf(true);
+    try {
+      const saved = await saveCleanPdf(activeLabel);
+      notify(`Temiz PDF kaydedildi: ${fileNameOf(saved.path)}`);
+    } catch (error) {
+      // Rust komutları düz metin hata döndürür; ikisini de göster.
+      const message =
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "PDF oluşturulamadı";
+      notify(message, "error");
+    } finally {
+      setSavingPdf(false);
+    }
+  }, [activeLabel, activeUrl, notify, offline]);
+
+  /* ---------- Kasa kaydetme ilerlemesi ---------- */
+  useEffect(
+    () =>
+      onVaultProgress((progress) => {
+        if (progress.running && progress.label) notify(progress.label);
+      }),
+    [notify],
+  );
+
+  /* ---------- Kasa listesi ---------- */
+  const refreshVault = useCallback(async () => {
+    setVaultLoading(true);
+    const entries = await listVaultEntries();
+    setVaultEntries(entries);
+    setVaultLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refreshVault();
+  }, [refreshVault]);
+
+  /* ---------- Gizlilik kalkanı sayaçları ---------- */
+  const { snapshot: shield, busy: shieldBusy, setShield } = useShieldStats(
+    activeLabel,
+    !vaultOpen && Boolean(activeUrl) && !offline,
+  );
+
+  /* ---------- Pencere kimliği / ayrı pencereden gelen sekme ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    void windowBoot().then((boot) => {
+      if (boot?.detached && boot.initialUrl) newTab(boot.initialUrl);
+    });
+  }, [newTab]);
+
+  /* ---------- Pencere birleştirme: gelen sekmeler ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    return onMergeTabs((urls) => {
+      if (urls.length === 0) return;
+      urls.forEach((url) => newTab(url));
+      notify(`${urls.length} sekme bu pencereye taşındı`);
+    });
+  }, [newTab, notify]);
+
+  /* ---------- Bu penceredeki sekmeleri Rust'a bildir ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    const urls = browser.tabs.map((tab) => tab.url).filter((url): url is string => Boolean(url));
+    const timer = window.setTimeout(() => void reportWindowTabs(urls), 350);
+    return () => window.clearTimeout(timer);
+  }, [browser.tabs]);
+
+  /* ---------- Tauri olayları ---------- */
+  const handleTabEvent = useCallback(
+    (event: { label: string; kind: string; url: string; title: string }) => {
+      if (event.kind === "new-window") {
+        if (event.url) {
+          setVaultOpen(false);
+          newTab(event.url);
+        }
+        return;
+      }
+
+      if (event.kind === "shield") {
+        const target = hostOf(event.url);
+        notify(`Kalkan zararlı bir yönlendirmeyi engelledi: ${target || event.url}`);
+        return;
+      }
+
+      const tab = tabsRef.current.find((item) => item.label === event.label);
+      if (!tab) return;
+
+      switch (event.kind) {
+        case "navigate":
+          if (event.url && event.url !== tab.url) {
+            renderedUrl.current[event.label] = event.url;
+            pageUrl(tab.id, event.url);
+          }
+          break;
+        case "loading":
+          setLoading(tab.id, true);
+          break;
+        case "loaded":
+          setLoading(tab.id, false);
+          break;
+        case "title":
+          setTitle(tab.id, event.title);
+          break;
+        default:
+          break;
+      }
+    },
+    [pageUrl, setLoading, setTitle, newTab, notify],
+  );
+
+  useEffect(() => onTabEvent(handleTabEvent), [handleTabEvent]);
+
+  /* ---------- Tarayıcı önizlemesi: yükleme durumunu kapat ---------- */
+  useEffect(() => {
+    if (isTauriRuntime) return;
+    const pending = browser.tabs.filter((tab) => tab.loading);
+    if (pending.length === 0) return;
+    const timer = window.setTimeout(() => {
+      pending.forEach((tab) => setLoading(tab.id, false));
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [browser.tabs, setLoading]);
+
+  /* ---------- Bölünmüş panel geometrisi ---------- */
+  // Bölme yokken de tek panel vardır: aktif sekme.
+  const paneTabs = browser.panes.length > 0 ? browser.panes : [activeTab];
+  const paneRects = useMemo(
+    () =>
+      computePaneRects(
+        Math.max(1, paneTabs.length),
+        browser.splitOrientation,
+        browser.splitRatio,
+        browser.splitRowRatio,
+        { width: rect.width, height: rect.height },
+      ),
+    [paneTabs.length, browser.splitOrientation, browser.splitRatio, browser.splitRowRatio, rect.width, rect.height],
+  );
+
+  /* ---------- Sekme webview senkronizasyonu ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    if (rect.width < 2 || rect.height < 2) return;
+    if (vaultOpen) return;
+
+    const timer = window.setTimeout(() => {
+      let focusLabel: string | null = null;
+      const panes = paneTabs
+        .map((tab, index) => {
+          const paneRect = paneRects[index];
+          if (!paneRect || !tab.url) return null;
+          const navigate = renderedUrl.current[tab.label] !== tab.url;
+          if (navigate) {
+            renderedUrl.current[tab.label] = tab.url;
+            focusLabel = tab.label;
+          }
+          return {
+            label: tab.label,
+            url: tab.url,
+            navigate,
+            x: rect.x + paneRect.x,
+            y: rect.y + paneRect.y,
+            width: paneRect.width,
+            height: paneRect.height,
+          };
+        })
+        .filter((pane): pane is NonNullable<typeof pane> => Boolean(pane));
+
+      void syncTab({
+        panes,
+        visible: section === null,
+        focus: focusLabel ?? (panes.length === 1 ? panes[0].label : null),
+      });
+    }, 90);
+
+    return () => window.clearTimeout(timer);
+  }, [paneTabs, paneRects, rect, section, vaultOpen, activeLabel]);
+
+  /* ---------- Eylemler ---------- */
+  const handleCloseTab = useCallback(
+    (id: string) => {
+      const tab = tabsRef.current.find((item) => item.id === id);
+      if (tab) {
+        delete renderedUrl.current[tab.label];
+        void closeTabWebview(tab.label);
+      }
+      closeTab(id);
+    },
+    [closeTab],
+  );
+
+  const handleReload = useCallback(() => {
+    if (activeUrl) void reloadTabWebview(activeLabel);
+    reload();
+  }, [activeLabel, activeUrl, reload]);
+
+  const handleSubmitAddress = useCallback(
+    (value: string) => {
+      if (!value.trim()) return;
+      setVaultOpen(false);
+      navigate(value);
+    },
+    [navigate],
+  );
+
+  const handleNewTab = useCallback(
+    (url?: string) => {
+      setVaultOpen(false);
+      newTab(url);
+    },
+    [newTab],
+  );
+
+  const handleSelectTab = useCallback(
+    (id: string) => {
+      setVaultOpen(false);
+      browser.activate(id);
+    },
+    [browser],
+  );
+
+  const handleHome = useCallback(() => {
+    setVaultOpen(false);
+    goHome();
+  }, [goHome]);
+
+  /* ---------- Bölme / pencere eylemleri ---------- */
+  const handleSplit = useCallback(
+    (mode: Orientation | "grid") => {
+      setVaultOpen(false);
+      if (mode === "grid") {
+        if (browser.tabs.length < 2) {
+          notify("Izgara için en az iki sekme gerekli", "error");
+          return;
+        }
+        browser.splitGrid();
+        return;
+      }
+      if (browser.tabs.length < 2) {
+        notify("Bölmek için ikinci bir sekme açın", "error");
+        return;
+      }
+      browser.splitWith(browser.activeId, mode);
+    },
+    [browser, notify],
+  );
+
+  const handleTabMenuAction = useCallback(
+    async (action: "split-v" | "split-h" | "grid" | "detach" | "close", id: string) => {
+      if (action === "close") {
+        handleCloseTab(id);
+        return;
+      }
+      if (action === "split-v" || action === "split-h") {
+        setVaultOpen(false);
+        if (browser.tabs.length < 2) {
+          notify("Bölmek için ikinci bir sekme açın", "error");
+          return;
+        }
+        browser.splitWith(id, action === "split-v" ? "vertical" : "horizontal");
+        return;
+      }
+      if (action === "grid") {
+        setVaultOpen(false);
+        if (browser.tabs.length < 2) {
+          notify("Izgara için en az iki sekme gerekli", "error");
+          return;
+        }
+        browser.splitGrid(id);
+        return;
+      }
+
+      // Ayrı pencereye taşı
+      const tab = tabsRef.current.find((item) => item.id === id);
+      if (!tab?.url) {
+        notify("Yalnızca açık bir sayfa yeni pencereye taşınabilir", "error");
+        return;
+      }
+      const ok = await detachTabToWindow(tab.url, tab.title);
+      if (!ok) {
+        notify("Ayrı pencere yalnızca masaüstü uygulamasında açılır", "error");
+        return;
+      }
+      handleCloseTab(id);
+      notify(`Sekme ayrı pencerede açıldı: ${tab.title}`);
+    },
+    [browser, handleCloseTab, notify],
+  );
+
+  const handleMergeWindows = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Pencere birleştirme yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    const urls = await mergeAllWindows();
+    if (urls.length === 0) {
+      notify("Birleştirilecek ayrı pencere yok");
+      return;
+    }
+    // Sekmeler `merge-tabs` olayıyla açılır; burada yalnızca bilgi verilir.
+    notify(`${urls.length} sekme tek pencerede birleştirildi`);
+  }, [notify]);
+
+  /* ---------- Kasa eylemleri ---------- */
+  const handleSavePage = useCallback(async () => {
+    if (saving) return;
+
+    if (!isTauriRuntime) {
+      notify("Çevrimdışı kasa yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline || !/^https?:/i.test(activeUrl)) {
+      notify("Kasaya kaydetmek için Dünya'ya açık bir sayfa gerekir", "error");
+      return;
+    }
+
+    setSaving(true);
+    const { entry, error } = await savePageToVault(activeLabel);
+    setSaving(false);
+
+    if (entry) {
+      notify(`Kasaya kaydedildi: ${entry.title}`);
+      void refreshVault();
+    } else {
+      notify(error ?? "Sayfa kasaya kaydedilemedi", "error");
+    }
+  }, [activeLabel, activeUrl, notify, offline, refreshVault, saving]);
+
+  const handleOpenVaultEntry = useCallback(
+    async (entry: VaultEntry) => {
+      const url = await vaultPageUrl(entry.id);
+      if (!url) {
+        notify("Kasa kaydı açılamadı, liste yenileniyor", "error");
+        void refreshVault();
+        return;
+      }
+      setVaultOpen(false);
+      newTab(url, entry.title);
+    },
+    [newTab, notify, refreshVault],
+  );
+
+  const handleDeleteVaultEntry = useCallback(
+    async (entry: VaultEntry) => {
+      const { ok, error } = await deleteVaultEntry(entry.id);
+      if (!ok) {
+        notify(error ?? "Kayıt silinemedi", "error");
+        return;
+      }
+      setVaultEntries((previous) => previous.filter((item) => item.id !== entry.id));
+      notify(`Kasa kaydı silindi: ${entry.title}`);
+    },
+    [notify],
+  );
+
+  /* ---------- Klavye kısayolları ---------- */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const meta = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (meta && key === "t") {
+        event.preventDefault();
+        handleNewTab();
+        return;
+      }
+      if (meta && key === "w") {
+        event.preventDefault();
+        const current = tabsRef.current.find((item) => item.id === browser.activeId);
+        if (current) handleCloseTab(current.id);
+        return;
+      }
+      if (meta && key === "l") {
+        event.preventDefault();
+        window.dispatchEvent(new Event("cracknostu:focus-address"));
+        return;
+      }
+      if (meta && key === "r") {
+        event.preventDefault();
+        handleReload();
+        return;
+      }
+      if (meta && event.shiftKey && key === "x") {
+        event.preventDefault();
+        if (zapperArmed) void stopZapper();
+        else void startZapper();
+        return;
+      }
+      if (meta && event.shiftKey && key === "d") {
+        event.preventDefault();
+        void handleCleanPdf();
+        return;
+      }
+      if (meta && event.shiftKey && key === "e") {
+        event.preventDefault();
+        handleSplit("vertical");
+        return;
+      }
+      if (event.altKey && event.key === "ArrowLeft") {
+        event.preventDefault();
+        goBack();
+        return;
+      }
+      if (event.altKey && event.key === "ArrowRight") {
+        event.preventDefault();
+        goForward();
+        return;
+      }
+      if (event.key === "Escape") {
+        if (section) setSection(null);
+        else if (vaultOpen) setVaultOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    browser.activeId,
+    goBack,
+    goForward,
+    handleCloseTab,
+    handleNewTab,
+    handleReload,
+    handleSplit,
+    handleCleanPdf,
+    startZapper,
+    stopZapper,
+    zapperArmed,
+    section,
+    vaultOpen,
+  ]);
+
+  /* ---------- Yerleşim ---------- */
+  const verticalTabs = isVerticalTabBar(layout.tabBar);
+  const sidebarVisible = layout.sidebar !== "hidden";
+  const sidebarSide = layout.sidebar === "right" ? "right" : "left";
+  const tabBarFirst = layout.tabBar === "top" || layout.tabBar === "left";
+  const toolbarTop = layout.toolbar === "top";
+
+  const splitActive = browser.panes.length > 1;
+
+  const tabStrip = (
+    <div className={cn("shrink-0", verticalTabs ? "py-0" : "px-1 pt-0.5")}>
+      <TabStrip
+        tabs={browser.tabs}
+        activeId={browser.activeId}
+        paneIds={paneTabs.map((tab) => tab.id)}
+        orientation={verticalTabs ? "vertical" : "horizontal"}
+        onSelect={handleSelectTab}
+        onClose={handleCloseTab}
+        onNewTab={() => handleNewTab()}
+        onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
+      />
+    </div>
+  );
+
+  const toolbar = (
+    <Toolbar
+      tab={activeTab}
+      engine={preferences.engine}
+      canGoBack={browser.canGoBack}
+      canGoForward={browser.canGoForward}
+      onBack={goBack}
+      onForward={goForward}
+      onReload={handleReload}
+      onDraftChange={(value) => browser.setDraft(activeTab.id, value)}
+      onSubmit={handleSubmitAddress}
+      onOpenPrivacy={() => setSection("privacy")}
+      onSavePage={handleSavePage}
+      saving={saving}
+      canSave={Boolean(activeUrl) && !offline && !vaultOpen}
+      shield={shield}
+      shieldBusy={shieldBusy}
+      onToggleShield={(enabled) => void setShield(enabled)}
+      layout={layout}
+      onLayout={updateLayout}
+      onHomeLayout={updateHome}
+      onMergeWindows={() => void handleMergeWindows()}
+      splitActive={splitActive}
+      onSplit={handleSplit}
+      onUnsplit={() => browser.unsplit()}
+      zapperSite={zapperSite}
+      zapperRules={zapperRules}
+      zapperArmed={zapperArmed}
+      zapperBusy={zapperBusy}
+      zapperPending={zapperPending}
+      onZapperStart={() => void startZapper()}
+      onZapperStop={() => void stopZapper()}
+      onZapperForget={(selector) => void forgetZapperRule(selector)}
+      onZapperClear={() => void clearZapperRules()}
+      onSavePdf={() => void handleCleanPdf()}
+      savingPdf={savingPdf}
+      onCopyAddress={() => void handleCopyAddress()}
+    />
+  );
+
+  return (
+    <div
+      className="flex h-full w-full select-none gap-2 p-2"
+      style={{ flexDirection: sidebarSide === "right" ? "row-reverse" : "row" }}
+    >
+      {sidebarVisible && (
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          side={sidebarSide}
+          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+          onHome={handleHome}
+          onNewTab={() => handleNewTab()}
+          onOpenVault={() => setVaultOpen(true)}
+          onOpenPreferences={setSection}
+          homeActive={!activeUrl && !vaultOpen}
+          vaultActive={vaultOpen}
+          vaultCount={vaultEntries.length}
+        />
+      )}
+
+      <div
+        className="flex min-h-0 min-w-0 flex-1 gap-2"
+        style={{ flexDirection: verticalTabs ? "row" : "column" }}
+      >
+        {tabBarFirst && tabStrip}
+
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
+          {toolbarTop && toolbar}
+
+          {offline && (
+            <OfflineStrip
+              title={activeTab.title || "Kasa kaydı"}
+              liveUrl={vaultEntry?.url ?? ""}
+              onOpenLive={() => {
+                if (vaultEntry?.url) handleNewTab(vaultEntry.url);
+              }}
+            />
+          )}
+
+          {zapperArmed && (
+            <div
+              data-zapper-banner
+              className="mx-3 mb-1.5 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-1.5 text-[11.5px] font-medium text-accent animate-fade"
+            >
+              <Zap size={12} strokeWidth={1.5} className="shrink-0 animate-pulse-soft" />
+              <span className="truncate">
+                Kutu seç modu · sayfada rahatsız eden kutuyu tıklayın
+              </span>
+              <button
+                type="button"
+                onClick={() => void stopZapper()}
+                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-accent/15"
+              >
+                Bitir
+              </button>
+            </div>
+          )}
+
+          {notice && (
+            <div
+              className={cn(
+                "mx-3 mb-1.5 flex items-center gap-2 text-[11.5px] font-medium",
+                notice.tone === "error" ? "text-[#7a1d24]" : "text-[#14503a]",
+              )}
+              role="status"
+            >
+              {notice.tone === "error" ? (
+                <TriangleAlert size={12} strokeWidth={1.5} className="shrink-0" />
+              ) : (
+                <CircleCheck size={12} strokeWidth={1.5} className="shrink-0" />
+              )}
+              <span className="truncate">{notice.text}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                aria-label="Bildirimi kapat"
+                title="Kapat"
+                className="ml-auto grid h-5 w-5 shrink-0 place-items-center rounded-md transition hover:bg-ink/8"
+              >
+                <X size={11} strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
+
+          <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden">
+            {vaultOpen ? (
+              <VaultPage
+                entries={vaultEntries}
+                loading={vaultLoading}
+                onOpen={(entry) => void handleOpenVaultEntry(entry)}
+                onDelete={(entry) => void handleDeleteVaultEntry(entry)}
+                onRefresh={() => void refreshVault()}
+              />
+            ) : splitActive ? (
+              <SplitStage
+                tabs={paneTabs}
+                activeId={browser.activeId}
+                rects={paneRects}
+                orientation={browser.splitOrientation}
+                size={rect}
+                onFocus={handleSelectTab}
+                onRatio={browser.setRatio}
+                onRowRatio={browser.setRowRatio}
+                renderPane={(tab) => (
+                  <WebStage
+                    tab={tab}
+                    compact={paneTabs.length > 1}
+                    onHome={() => {
+                      handleSelectTab(tab.id);
+                      handleHome();
+                    }}
+                  />
+                )}
+              />
+            ) : activeUrl ? (
+              <WebStage tab={activeTab} onHome={handleHome} />
+            ) : (
+              <HomePage
+                key={activeTab.id}
+                engine={preferences.engine}
+                home={layout.home}
+                onNavigate={handleSubmitAddress}
+              />
+            )}
+          </div>
+
+          {!toolbarTop && toolbar}
+        </main>
+
+        {!tabBarFirst && tabStrip}
+      </div>
+
+      {section && (
+        <PreferencesDialog
+          section={section}
+          preferences={preferences}
+          onSectionChange={setSection}
+          onUpdate={update}
+          onLayout={updateLayout}
+          onHome={updateHome}
+          onTheme={updateTheme}
+          onResetTheme={resetTheme}
+          onMergeWindows={() => void handleMergeWindows()}
+          onClose={() => setSection(null)}
+        />
+      )}
+    </div>
+  );
+}

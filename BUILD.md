@@ -1,0 +1,431 @@
+# Cracknostu — kurulum paketleri (Linux + Android)
+
+Proje **Linux** üzerinde geliştiriliyor; bu yüzden kılavuz Linux merkezli:
+`.deb` / `.rpm` / `.AppImage` ve **Android `.apk`** doğrudan Linux'ta üretilir.
+Windows `.msi` / `-setup.exe` Linux'ta derlenemez (bkz. §3) — onlar için hazır
+GitHub Actions iş akışı var.
+
+- Sürüm: **1.0.0**
+- Uygulama kimliği: `com.cracknostu.browser`
+- Teknoloji: Tauri v2 · Rust · React + Vite · Tailwind v4
+- İkonlar: `src-tauri/icons/` — kaynak `app-icon.png` (1024×1024, korsan logosu);
+  `.ico`, `.icns`, Windows Mağaza boyutları, Android mipmap'leri ve iOS seti üretilir.
+
+---
+
+## 0. Projeyi alma
+
+```bash
+git clone https://github.com/OMGesce11/Cracknostu.git
+cd Cracknostu
+
+# dal henüz main'e birleşmediyse:
+git checkout arena/f99ce913-cracknostu
+```
+
+Diğer yollar:
+
+```bash
+# GitHub arayüzü: Code → Download ZIP
+# veya yerelde arşiv:
+git archive --format=zip -o Cracknostu-1.0.0.zip HEAD
+```
+
+> `node_modules`, `dist`, `src-tauri/target`, `src-tauri/gen` arşive/repoya girmez;
+> ilk derlemede üretilir. `npm install` ve ilk `cargo build` internet ister,
+> sonrası önbellekten çevrimdışı çalışır.
+
+---
+
+## 1. Linux masaüstü: `.deb` + `.rpm` + `.AppImage`
+
+### 1.1 Sistem bağımlılıkları (tek seferlik)
+
+**Debian / Ubuntu / Mint / Pop!_OS**
+
+```bash
+sudo apt update
+sudo apt install -y build-essential curl wget file libssl-dev \
+  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+  librsvg2-dev patchelf libfuse2
+```
+
+**Fedora**
+
+```bash
+sudo dnf install -y gcc gcc-c++ make curl wget file openssl-devel \
+  webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel patchelf
+```
+
+**Arch / Manjaro**
+
+```bash
+sudo pacman -S --needed base-devel curl wget file openssl \
+  webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg patchelf fuse2
+```
+
+> `libwebkit2gtk-4.1-dev` bulunamıyorsa eski Ubuntu sürümlerinde paket adı
+> `libwebkit2gtk-4.0-dev`'dir; Tauri v2 **4.1** ister (Ubuntu 22.04+).
+
+**Rust** (rustup ile, sistem depolarındaki eski sürüm yerine):
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+source "$HOME/.cargo/env"
+rustc -V && cargo -V      # 1.92 veya üzeri olmalı
+```
+
+**Node.js 20+** (nvm ile):
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+source ~/.bashrc
+nvm install 20 && nvm use 20
+node -v
+```
+
+### 1.2 Derleme
+
+```bash
+cd Cracknostu
+npm install
+npm run tauri build
+```
+
+İlk derleme 5–15 dakika sürer (Rust bağımlılıkları derlenir). Çıktı paketleri:
+
+| Paket | Yol |
+| --- | --- |
+| Debian | `src-tauri/target/release/bundle/deb/Cracknostu_1.0.0_amd64.deb` |
+| RPM | `src-tauri/target/release/bundle/rpm/Cracknostu-1.0.0-1.x86_64.rpm` |
+| AppImage (taşınabilir) | `src-tauri/target/release/bundle/appimage/Cracknostu_1.0.0_amd64.AppImage` |
+| Ham ikili | `src-tauri/target/release/cracknostu` |
+
+Yalnızca belirli bir biçim istiyorsan:
+
+```bash
+npm run tauri -- build --bundles deb        # sadece .deb
+npm run tauri -- build --bundles appimage   # sadece AppImage
+npm run tauri -- build --no-bundle          # paketlemeden ikili üret
+```
+
+> RPM paketi için `rpmbuild` gerekir (`sudo apt install rpm` veya Fedora'da hazır).
+> AppImage için CLI `linuxdeploy`/`appimagetool` araçlarını ilk derlemede indirir;
+> çevrimdışıysan `--bundles deb` kullan.
+
+### 1.3 Kurma ve çalıştırma
+
+```bash
+# Debian/Ubuntu
+sudo apt install ./src-tauri/target/release/bundle/deb/Cracknostu_1.0.0_amd64.deb
+
+# Fedora
+sudo dnf install ./src-tauri/target/release/bundle/rpm/Cracknostu-1.0.0-1.x86_64.rpm
+
+# AppImage (kurulum gerekmez)
+chmod +x src-tauri/target/release/bundle/appimage/Cracknostu_1.0.0_amd64.AppImage
+./src-tauri/target/release/bundle/appimage/Cracknostu_1.0.0_amd64.AppImage
+```
+
+Kurulumdan sonra uygulama menüsünde **Cracknostu** olarak görünür
+(`/usr/bin/cracknostu`, `.desktop` dosyası paketle birlikte gelir).
+
+> **AppImage çalışmıyorsa:** Ubuntu 22.04+ sistemlerde FUSE 2 eksiktir →
+> `sudo apt install libfuse2`, ya da AppImage'ı şöyle çalıştır:
+> `./Cracknostu_1.0.0_amd64.AppImage --appimage-extract-and-run`
+
+### 1.4 Geliştirme modu
+
+```bash
+npm run tauri dev      # masaüstü uygulaması (Rust + arayüz, sıcak yenileme)
+npm run dev            # yalnızca arayüz → http://localhost:1420
+```
+
+---
+
+## 2. Android `.apk` (Linux'tan)
+
+### 2.1 JDK 17
+
+```bash
+sudo apt install -y openjdk-17-jdk          # Debian/Ubuntu
+# sudo dnf install -y java-17-openjdk-devel # Fedora
+
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export PATH="$JAVA_HOME/bin:$PATH"
+java -version
+```
+
+### 2.2 Android SDK + NDK
+
+**A) Android Studio ile (en kolay):** *SDK Manager* → *SDK Platforms*: **Android 15 (API 35)**,
+*SDK Tools*: **Build-Tools**, **Platform-Tools**, **NDK (Side by side) 27.x**, **Command-line Tools**.
+
+**B) Komut satırından:**
+
+```bash
+mkdir -p ~/Android/Sdk/cmdline-tools
+cd /tmp
+# https://developer.android.com/studio#command-line-tools-only adresinden indir:
+unzip commandlinetools-linux-*.zip
+mv cmdline-tools ~/Android/Sdk/cmdline-tools/latest
+
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+yes | sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+```
+
+### 2.3 Ortam değişkenleri (kalıcı)
+
+`~/.bashrc` sonuna ekle:
+
+```bash
+# --- Cracknostu / Android ---
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export ANDROID_HOME="$HOME/Android/Sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+```
+
+```bash
+source ~/.bashrc
+echo "$ANDROID_HOME" && echo "$NDK_HOME" && java -version
+ls "$NDK_HOME" | head        # NDK klasörü gerçekten var mı?
+```
+
+> `NDK_HOME` altındaki sürüm klasörünü `ls ~/Android/Sdk/ndk` ile doğrula;
+> farklıysa yolu güncelle. NDK yoksa: `sdkmanager "ndk;27.2.12479018"`.
+
+### 2.4 Telefonu tanıma (udev)
+
+```bash
+sudo usermod -aG plugdev $USER
+echo 'SUBSYSTEM=="usb", MODE="0666", GROUP="plugdev"' | \
+  sudo tee /etc/udev/rules.d/51-android.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+# oturumu kapat-aç (grup üyeliği için), telefonu USB'ye tak:
+adb devices      # cihaz "device" olarak görünmeli
+```
+
+Telefonda **Geliştirici seçenekleri → USB hata ayıklama** açık olmalı ve
+“Bu bilgisayara izin ver” onaylanmalı.
+
+### 2.5 Rust mobil hedefleri
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi \
+                  i686-linux-android x86_64-linux-android
+rustup target list --installed
+```
+
+### 2.6 Projeyi üret, çalıştır, paketle
+
+```bash
+cd Cracknostu
+npm install
+npm run android:init     # src-tauri/gen/android (Gradle projesi) üretir — tek seferlik
+npm run android:dev      # cihazda/emülatörde geliştirme derlemesi
+npm run android:apk      # .apk üret
+```
+
+Çıktı:
+
+```
+src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+```
+
+Tek mimari (daha küçük dosya, çoğu telefon arm64):
+
+```bash
+npm run tauri -- android build --apk --target aarch64
+# → .../apk/aarch64/release/app-aarch64-release.apk
+```
+
+Play Store için `.aab`:
+
+```bash
+npm run tauri -- android build --aab
+```
+
+> `src-tauri/gen/android` üretilen bir klasördür, git'e girmez.
+> Silinirse `npm run android:init` ile yeniden oluşturulur.
+
+### 2.7 İmzalama (sürüm APK'sı)
+
+Tauri, `keystore.properties` yoksa **debug anahtarıyla** imzalar: telefona kurulur,
+Play Store'a yüklenemez. Kendi anahtarınla imzalamak için:
+
+```bash
+keytool -genkey -v -keystore ~/cracknostu.keystore \
+  -alias cracknostu -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`src-tauri/gen/android/keystore.properties`:
+
+```properties
+password=ANAHTAR_SIFREN
+keyAlias=cracknostu
+storeFile=/home/KULLANICI/cracknostu.keystore
+```
+
+`src-tauri/gen/android/app/build.gradle.kts` içindeki `android { ... }` bloğunun
+başına ekle (dosyada `java.util.Properties` import'u zaten var):
+
+```kotlin
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+android {
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String
+            keyPassword = keystoreProperties["password"] as String
+            storeFile = file(keystoreProperties["storeFile"] as String)
+            storePassword = keystoreProperties["password"] as String
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+```
+
+Sonra `npm run android:apk` komutunu tekrar çalıştır.
+
+### 2.8 Telefona kurma
+
+```bash
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+```
+
+veya APK'yı telefona kopyalayıp dosya yöneticisinden aç (“bilinmeyen kaynak” onayı).
+
+### 2.9 Sürüm numarası
+
+`src-tauri/tauri.conf.json`:
+
+```json
+"version": "1.0.0",
+"bundle": { "android": { "minSdkVersion": 24, "versionCode": 1 } }
+```
+
+Her yeni APK'da `versionCode`'u artır (veya `autoIncrementVersionCode: true`).
+
+---
+
+## 3. Windows `.msi` / `-setup.exe` (Linux'tan üretmek)
+
+Tauri, Windows yükleyicilerini **yalnızca Windows'ta** üretir (WiX/NSIS Windows
+araçlarıdır); Linux'ta `.exe` çapraz derlemesi resmî olarak desteklenmez.
+İki pratik yol var:
+
+### 3.1 GitHub Actions ile (önerilen, ek makine gerekmez)
+
+Depoda `.github/workflows/build.yml` hazır: çalıştırınca hem Linux hem Windows
+paketleri üretilir.
+
+1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal: `arena/f99ce913-cracknostu` veya `main`).
+2. İş bitince sayfanın altındaki **Artifacts** bölümünden indir:
+   - `cracknostu-linux` → `.deb` + `.AppImage`
+   - `cracknostu-windows` → `.msi` + `-setup.exe`
+3. Etiket atarak da tetiklenir:
+
+   ```bash
+   git tag v1.0.0 && git push origin v1.0.0
+   ```
+
+### 3.2 Windows makinede / sanal makinede
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools   # "Desktop development with C++"
+rustup default stable-msvc
+
+git clone https://github.com/OMGesce11/Cracknostu.git
+cd Cracknostu
+npm install
+npm run tauri build
+```
+
+Çıktılar: `src-tauri\target\release\bundle\msi\…msi` ve `…\bundle\nsis\…-setup.exe`.
+NSIS paketi Türkçe/İngilizce kurulum dili sunar, yönetici izni istemez.
+
+---
+
+## 4. Doğrulama (önerilir)
+
+```bash
+npm run test:logic     # panel geometrisi + canlı tema (13 kontrol)
+npm run test:pdf       # PDF üreteci + font alt kümesi (6 kontrol)
+npx tsc -p tsconfig.json --noEmit
+npm run build          # arayüz üretim derlemesi
+npm test               # ilk ikisi birlikte
+```
+
+---
+
+## 5. Platform farkları
+
+| Özellik | Linux / Windows / macOS | Android |
+| --- | --- | --- |
+| Sekmeler | Her sekme ayrı alt webview | Arayüz içinde çerçeve (iframe) |
+| Bölünmüş ekran / ızgara | Var | Arayüzde var (iframe) |
+| “Yeni pencerede aç” | Var | Yok |
+| Gizlilik kalkanı sayaçları | Var | Yok |
+| Element Zapper | Var | Yok (düğme gizlenir) |
+| Çevrimdışı kasa | Var | Yok |
+| Temiz PDF | Var | Yok (çerçeve DOM'una erişilemez) |
+| Adres kopyalama | Menüde yok | Menüde var |
+| Canlı tema / yerleşim | Var | Var |
+
+**Neden?** Tauri'nin çoklu webview API'si (`Window::add_child`) yalnızca masaüstünde
+derlenir. Android sürümü tek webview kullanır ve sayfa, arayüzün içindeki bir
+çerçevede gösterilir (`src/lib/platform.ts`, `src/components/WebStage.tsx`).
+`X-Frame-Options: DENY` gönderen siteler telefonda boş görünür.
+
+---
+
+## 6. Sık karşılaşılan hatalar (Linux)
+
+| Belirti | Çözüm |
+| --- | --- |
+| `webkit2gtk-4.1` bulunamadı / `pkg-config` hatası | `libwebkit2gtk-4.1-dev` (Debian) veya `webkit2gtk4.1-devel` (Fedora) kur |
+| `error: linker cc not found` | `build-essential` / `base-devel` kur |
+| `'cargo' is not recognized` | `source "$HOME/.cargo/env"` ve yeni terminal |
+| AppImage “FUSE yok” hatası | `sudo apt install libfuse2` veya `--appimage-extract-and-run` |
+| `failed to bundle project: rpm` | `rpmbuild` yok → `sudo apt install rpm` ya da `--bundles deb,appimage` |
+| AppImage indirme hatası (çevrimdışı) | `--bundles deb` kullan |
+| `ANDROID_HOME is not set` | `~/.bashrc` bloğunu ekle, `source ~/.bashrc` |
+| `NDK not found` | `NDK_HOME` yolunu `ls ~/Android/Sdk/ndk` çıktısına göre düzelt |
+| `adb: no permissions` | udev kuralı + `plugdev` grubu + oturum yenileme |
+| `Unsupported class file major version` | Gradle'ın desteklemediği JDK: 17 kullan, `JAVA_HOME` ayarla |
+| `ring`/`cc` derleme hatası (Android) | NDK kurulu ve `NDK_HOME` doğru olmalı; `cargo clean` + tekrar |
+| Boş ekran / beyaz pencere | `npm run build` çalışmış mı? `frontendDist` (`../dist`) dolu mu? |
+| Wayland'de bulanık pencere | `WEBKIT_DISABLE_COMPOSITING_MODE=1 ./Cracknostu…AppImage` dene |
+
+---
+
+## 7. Hızlı referans
+
+```bash
+npm install                    # bağımlılıklar
+
+npm run tauri build            # Linux: .deb + .rpm + .AppImage
+npm run tauri -- build --bundles deb,appimage
+
+npm run android:init           # gen/android üret (tek seferlik)
+npm run android:dev            # cihazda dene
+npm run android:apk            # .apk üret
+
+npm run icons                  # ikonları yeniden üret (app-icon.png kaynağından)
+
+npm run tauri dev              # geliştirme (masaüstü)
+npm run dev                    # yalnızca arayüz (tarayıcı)
+```

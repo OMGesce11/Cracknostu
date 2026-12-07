@@ -1,1 +1,598 @@
 # Cracknostu
+
+> Hesapsız, sakin ve hızlı masaüstü tarayıcı.
+> **Tauri v2** + Rust + React + TypeScript + Tailwind CSS v4 + Lucide ikonları.
+>
+> İnsan eliyle çizilmiş gibi sade bir arayüz: çerçeve yok, gölge yok, gereksiz
+> açıklama yok. Her parça taşınabilir, renkler canlı değişebilir, ekran
+> bölünebilir.
+
+![Cracknostu ana sayfa](docs/screenshot-home.jpg)
+
+---
+
+## Neler hazır?
+
+### ADIM 1 — iskelet ve arayüz
+
+- [x] **Tauri v2 iskeleti** — Rust arka uç, Vite/React ön yüz, `tauri.conf.json`, capability tanımı.
+- [x] **Orta tonlu gök mavisi tema** — pencere `#9EC5EC`, içerik `#B6D5F4`, yüzey `#DDF0FF`, metin `#0F2942`; saf beyaz yok.
+- [x] **Açılıp kapanabilen sade kenar çubuğu** — hesap/giriş kutusu yok; etkin öğe ince bir zemin tonuyla işaretlenir, 1.5px çizgi ikonlar kullanılır.
+- [x] **Sol altta sadece Ayarlar ve Gizlilik ikonları.**
+- [x] **Logo** — `public/logo-ink.png` (saydam mürekkep silueti) doğrudan zeminin üzerinde durur; rozet, daire ve çerçeve yok. `src-tauri/icons/*` uygulama ikonları.
+- [x] **Ana sayfa** — logo, canlı saat + tarih, akıllı URL/arama çubuğu ve kutuların içinde değil, doğrudan zeminde duran 5 gerçek site logosu.
+- [x] **Çoklu sekme** — `+` ile açma, `x` ile kapatma, geri, ileri, yenile ve adres çubuğu; Tauri v2'nin gerçek çoklu webview API'si ile.
+
+### ADIM 2 — yeni süper güçler
+
+- [x] **Çevrimdışı Kasa** — adres çubuğunun sağındaki kasa düğmesi sayfanın HTML'ini, stillerini ve görsellerini tek pakete indirir; kenar çubuğundaki **Çevrimdışı Kasa** kitaplığından kart olarak açılır, silinebilir. Kasa sayfası açıldığında en üstte ince **⚡ Çevrimdışı Kasa Modu** şeridi görünür ve sayfa tamamen yerel diskten (`vault://`) yüklenir.
+- [x] **Gizlilik Kalkanı** — Rust tarafında küratörlü reklam/izleyici/zararlı alan adı listesi (~130 kural) + sayfa bağlamına enjekte edilen hafif filtre. Kalkan simgesinin yanında canlı engelleme sayacı, tıklanınca kategori/alan adı özeti ve **bu site için tek tıkla aç/kapat** anahtarı.
+
+### ADIM 3 — düzen, tema, bölünmüş ekran
+
+- [x] **Ultra sade arayüz** — kalın gölgeler, yapay kart kutuları, çerçeveler ve
+  alt açıklamalar kaldırıldı; tüm ikonlar 1.5px çizgi (Lucide) oldu.
+- [x] **Kısayollarda gerçek logolar** — Google favicon servisi; ağ yoksa markanın
+  kendi vektör logosu (simple-icons), o da yoksa sade harf. Kutu/çerçeve yok.
+- [x] **Her yöne ayarlanabilir yerleşim** — sekme çubuğu üst/alt/sol/sağ, araç
+  çubuğu üst/alt, yan menü sol/sağ/gizli; araç çubuğundaki **Düzen** düğmesi ve
+  Ayarlar → Görünüm'den anında değişir.
+- [x] **Ana sayfa öğeleri** — saat, arama ve kısayollar tek tek gizlenip
+  sıralanabilir.
+- [x] **Canlı tema** — arka plan, kutu ve vurgu rengi seçilir; içerik tonu,
+  çizgiler, ikincil metin ve okunabilir metin rengi bu üç renkten türetilir
+  (`src/lib/theme.ts`). Varsayılan orta mavi korunur.
+- [x] **Sınırsız bölünmüş ekran** — sağa/sola (dikey), üste/alta (yatay) ve 4'lü
+  ızgara; ayırıcı fareyle sürüklenir. Sekme sağ tık menüsünden de bölünebilir.
+- [x] **Pencere ayırma ve birleştirme** — sekmeyi ayrı bir Tauri penceresine
+  çıkar; "Tüm pencereleri tek pencerede birleştir" ile geri topla.
+
+| Ana sayfa | Çevrimdışı Kasa | Kalkan özeti |
+| --- | --- | --- |
+| ![Ana sayfa](docs/screenshot-home.jpg) | ![Kasa](docs/screenshot-vault.jpg) | ![Kalkan](docs/screenshot-shield.jpg) |
+
+| Bölünmüş ekran | Ayarlanabilir yerleşim | Görünüm ve canlı tema |
+| --- | --- | --- |
+| ![Bölünmüş ekran](docs/screenshot-split.jpg) | ![Yerleşim](docs/screenshot-layout.jpg) | ![Görünüm](docs/screenshot-appearance.jpg) |
+
+| Çevrimdışı kasa modu | Daraltılmış kenar çubuğu |
+| --- | --- |
+| ![Çevrimdışı](docs/screenshot-offline.jpg) | ![Daraltılmış](docs/screenshot-collapsed.jpg) |
+
+### ADIM 4 — Element Zapper ve Temiz PDF
+
+- [x] **Kalıcı Element Zapper** — araç çubuğundaki 1.5px **yıldırım** simgesi
+  sayfayı seçim moduna alır. Farenin altındaki kutu **ince açık mavi çerçeveyle**
+  (`2px #9EC5EC` + yumuşak hâle) vurgulanır; tıklanan kutu ekrandan kaldırılır ve
+  **alan adı bazında kalıcı kural** olarak yazılır. Haftalar sonra aynı siteye
+  dönüldüğünde çerez bandı, abone ol katmanı veya kayan reklam kendiliğinden
+  gizli gelir. `Esc` moddan çıkar; kaydedilen kurallar aynı menüden tek tek geri
+  alınabilir.
+- [x] **Temiz PDF olarak kaydet** — adres çubuğunun yanındaki **⋯** menüsünden
+  sayfanın yalnızca ana metni çıkarılır (menü, reklam, yan sütun, yorum ve
+  bülten katmanları atılır), sade tek sütunlu bir A4 belgesine dizilir ve
+  bilgisayara iner. Başlık, künye, ara başlıklar, listeler, alıntılar ve
+  fotoğraf altyazıları korunur; Türkçe karakterler gömülü alt küme fontla
+  doğru basılır.
+
+| Element Zapper menüsü | Sayfada seçim modu | Temiz PDF menüsü | Üretilen PDF |
+| --- | --- | --- | --- |
+| ![Zapper](docs/screenshot-zapper.jpg) | ![Seçim](docs/screenshot-zapper-action.jpg) | ![PDF menüsü](docs/screenshot-pdf.jpg) | ![PDF çıktısı](docs/screenshot-pdf-output.jpg) |
+
+Örnek çıktı: [`docs/ornek-temiz-okuma.pdf`](docs/ornek-temiz-okuma.pdf)
+
+### ADIM 5 — kurulum paketleri (Linux + Android + Windows)
+
+- [x] **Linux paketleri** — `npm run tauri build` → `Cracknostu_1.0.0_amd64.deb`
+  ve `Cracknostu_1.0.0_amd64.AppImage` (`src-tauri/tauri.linux.conf.json`).
+  `.rpm` de istenirse `--bundles rpm`.
+- [x] **Windows paketleri** — aynı komut Windows'ta `Cracknostu_1.0.0_x64_en-US.msi`
+  (WiX) ve `Cracknostu_1.0.0_x64-setup.exe` (NSIS, Türkçe/İngilizce, yönetici
+  izni istemez) üretir; Linux'tan üretmek için `.github/workflows/build.yml`.
+- [x] **Android `.apk`** — `npm run android:apk`; paket adı
+  `com.cracknostu.browser`, minSdk 24, imzalama adımları `BUILD.md`'de.
+- [x] **Tek kaynaktan ikon seti** — `src-tauri/icons/app-icon.png` (1024×1024,
+  korsan logosu) → Windows `.ico` + Mağaza boyutları, Android mipmap'leri
+  (`ic_launcher`, `_round`, adaptive `_foreground`, zemin `#0B2033`), macOS `.icns`.
+  Yenilemek için: `npm run icons`.
+- [x] **Mobil kabuk** — telefonda sayfa içeriği arayüz katmanında çerçeve (iframe)
+  ile gösterilir; araç çubuğu iki satıra iner, kenar çubuğu daraltılmış başlar,
+  masaüstüne özgü düğmeler (bölme, düzen, zapper, kalkan) gizlenir.
+
+| Telefon görünümü |
+| --- |
+| ![Mobil](docs/screenshot-mobile.jpg) |
+
+---
+
+## Hızlı başlangıç
+
+### Gereksinimler
+
+| Araç | Sürüm |
+| --- | --- |
+| Node.js | 20+ |
+| Rust | 1.92+ (`rustup` önerilir) |
+| Tauri CLI | `@tauri-apps/cli` (devDependency olarak gelir) |
+
+Platform bağımlılıkları:
+
+- **Windows:** WebView2 (Windows 10/11'de hazır) + MSVC Build Tools.
+- **macOS:** `xcode-select --install`.
+- **Linux:** `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `build-essential`, `curl`, `wget`, `file`.
+
+### Kurulum ve çalıştırma
+
+```bash
+npm install
+npm run tauri dev      # masaüstü uygulaması (Rust + arayüz)
+npm run tauri build    # Linux: .deb + .AppImage   (Windows'da: .msi + -setup.exe)
+npm run android:apk    # Android: .apk
+```
+
+> **Linux, Windows ve Android kurulum paketlerinin tamamı** (ön koşullar, adım
+> adım komutlar, imzalama, telefona kurma, sık hatalar) → [`BUILD.md`](BUILD.md).
+> Windows paketleri Linux'ta derlenemez; `.github/workflows/build.yml` ile
+> GitHub Actions üzerinden üretilir.
+
+Yalnızca arayüzü tarayıcıda görmek için:
+
+```bash
+npm run dev            # http://localhost:1420
+```
+
+> Tarayıcı önizlemesinde gerçek sayfa motoru, kasa dosyaları, kalkan sayaçları,
+> element zapper ve PDF indirme yoktur; arayüzü göstermek için örnek kasa kartları
+> listelenir. Gerçek özellikler `npm run tauri dev` ile çalışır.
+
+### Testler
+
+```bash
+npm run test:logic     # panel geometrisi + canlı tema (13 doğrulama)
+npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
+npx tsc -p tsconfig.json --noEmit
+```
+
+---
+
+## Çevrimdışı Kasa
+
+### Akış
+
+1. **Kasaya Kaydet** (adres çubuğunun sağındaki kasa simgesi) yalnızca `http/https` sayfalarında etkindir.
+2. Rust, sekmenin webview'ünde `src-tauri/scripts/vault_capture.js` betiğini çalıştırır (`eval_with_callback`).
+3. Betik:
+   - DOM'un derin kopyasını alır, `<script>`, `<iframe src>`, `preload/prefetch`, `base` ve `meta CSP` etiketlerini ayıklar (arşiv statik ve güvenli kalır),
+   - **tüm** `<style>` ve `<link rel=stylesheet>` kurallarını tek bloğa toplar (CSSOM okunamazsa dosya `fetch` ile indirilir),
+   - CSS içindeki `url(...)` görsellerini, `<img>`/`currentSrc`/`srcset`/`<picture>`/`poster` ve satır içi `style="…url()"` görsellerini `data:` URI'ye çevirir,
+   - açık gölge köklerini (`shadowRoot`) `<template shadowrootmode="open">` olarak gömer.
+4. Erişilemeyen görseller `__CN_ASSET_n__` işaretçisi olarak bırakılır; Rust bunları kendi HTTP istemcisiyle (`reqwest`, rustls) indirip yerine koyar, okunamayan stil dosyalarını `<head>` sonuna ekler.
+5. Belge, sayfadan **base64 parçalar hâlinde 256 KB'lık dilimlerle** alınır — böylece IPC/betik sonucu boyut sınırlarına takılmaz.
+6. `app_data_dir/vault/<id>/index.html` + `meta.json` yazılır; arayüz ilerlemeyi `vault-progress` olayıyla gösterir.
+
+### Disk düzeni
+
+| Platform | Yol |
+| --- | --- |
+| Windows | `%APPDATA%\com.cracknostu.browser\vault\<id>\` |
+| macOS | `~/Library/Application Support/com.cracknostu.browser/vault/<id>/` |
+| Linux | `~/.local/share/com.cracknostu.browser/vault/<id>/` |
+
+`meta.json` → `{ id, url, title, host, savedAt, bytes, images, styles }`.
+
+### Sunum ve güvenlik
+
+Kasa sayfaları `register_uri_scheme_protocol("vault")` ile **kendi özel protokolümüzden** sunulur
+(Windows/Android'de Tauri bu protokolleri `http://vault.localhost/...` biçiminde çalıştırır):
+
+- Yol doğrulaması: kimlik ve dosya adı yalnızca `[A-Za-z0-9._-]`, ardından `canonicalize` + kök klasör kontrolü.
+- Her yanıt `Content-Security-Policy: script-src 'none'; connect-src 'none'; …` başlığıyla gelir —
+  arşivdeki satır içi betikler, `onclick` öznitelikleri ve dışa istekler çalışamaz.
+- Yanıtlar `Access-Control-Allow-Origin: *` ve `Cache-Control: no-store` ile döner; diskten okunur, ağa çıkılmaz.
+
+### Arayüz
+
+- **Kasa kitaplığı** (`src/components/VaultPage.tsx`): kart ızgarası, kayıt tarihi/boyutu/görsel sayısı, iki adımlı silme onayı, boş durum ve "yenile".
+- **Çevrimdışı şerit** (`src/components/OfflineStrip.tsx`): içerik alanının üstünde ince şerit + "Canlı site" düğmesi (orijinal adresi yeni sekmede açar).
+- Sekme şeridinde kasa sekmeleri ⚡ işaretiyle görünür; adres çubuğu kasa adresini olduğu gibi gösterir.
+
+---
+
+## Gizlilik Kalkanı
+
+İki katman birlikte çalışır:
+
+| Katman | Yer | Ne yapar |
+| --- | --- | --- |
+| Gezinme | `src-tauri/src/browser.rs` (`on_navigation`) | Üst düzey gezinmede **zararlı** olarak işaretlenen alan adına gidişi engeller, arayüze `shield` olayı gönderir (bildirim gösterilir). |
+| Sayfa | `src-tauri/scripts/shield_guard.js` | Her sekme webview'ine **doküman başında** enjekte edilir; `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, `EventSource` çağrılarını ve `script/img/iframe/link/object/embed` kaynaklarını engeller, sayaç tutar. |
+
+- Kural listesi `src-tauri/src/shield.rs` içinde üç kategoride tutulur: `reklam`, `izleyici`, `zararli`. Bir alan adı tüm alt alan adlarını kapsar.
+- Sayaçlar sayfada tutulur: `window.__cnShield.snapshot()` → `{ total, paused, site, byCategory, hosts }`.
+- Arayüz `shield_status` komutunu ~2,6 s'de bir yoklar (`src/hooks/useShieldStats.ts`); adres çubuğunun sağındaki kalkan simgesi engellenen istek sayısını gösterir.
+- Popover (`src/components/ShieldPopover.tsx`): kategori çubukları, en çok engellenen alan adları, kural sayısı ve **bu site için kalkan** anahtarı.
+- Anahtar, tercihi sitenin kendi `localStorage`'ında (`__cn_shield_paused__`) saklar; `shield_toggle` komutu sayfadaki `setPaused()` fonksiyonunu çağırır. Böylece tercih **site bazlı** ve yenilemeler arasında kalıcıdır.
+
+---
+
+## Element Zapper
+
+Rahatsız eden kutuyu bir kez gizle; bir daha karşına çıkmasın.
+
+```
+araç çubuğu ⚡ ─► zapper_arm ─► scripts/zapper.js seçim moduna girer
+                                    │
+        fare bir kutunun üzerinde ──┴─► ince açık mavi çerçeve (outline)
+                                    │
+                       tıklama ─────┴─► kutu DOM'dan kaldırılır
+                                    │      seçici kuyruğa eklenir
+                    zapper_poll (750 ms) ─► app_data_dir/zapper.json
+                                    │
+             sayfa yüklenir ────────┴─► apply_for() kuralları uygular
+```
+
+- **Kutu seçimi:** fare altındaki öğe satır içi ise (`<strong>`, `<span>`, `<a>`…)
+  görsel kapsayıcısına taşınır; böylece çerez bandının içindeki metne tıklamak
+  bandın tamamını gizler. Metin paragrafı içindeki bağlantılarda ise bağlantının
+  kendisi seçilir.
+- **Seçici üretimi:** `#id` → `.sınıf` → `:nth-of-type()` sırasıyla en kısa
+  benzersiz CSS yolu üretilir (en fazla 6 seviye).
+- **Kalıcılık:** kurallar `app_data_dir/zapper.json` içinde alan adı → kural
+  listesi olarak tutulur; site bazlıdır ve uygulama yeniden başlasa da kalır.
+- **Her gezinmede:** `browser.rs` sayfa yüklendiğinde (`PageLoadEvent::Finished`)
+  o alan adının kurallarını yeniden uygular; SPA gezinmelerinde betik `load`
+  olayında kendini tazeler.
+- **Geri alma:** zapper menüsü kayıtlı kuralları listeler; tek tek geri alınır ya
+  da tamamı silinir. Kurallar silindikten sonra kutu bir sonraki yenilemede geri
+  gelir.
+
+## Temiz okuma çıktısı (PDF)
+
+```
+reader_extract ─► scripts/reader.js: aday kutuları puanla → en iyi kökü seç
+                     │  (metin uzunluğu × (1 − bağlantı yoğunluğu), <article> ek puanı)
+                     ▼
+              blok listesi: h1–h3 · p · li · quote · code · caption
+                     ▼
+   src/lib/pdf.ts ─► pdf-lib + gömülü DejaVu alt kümesi
+                     ▼
+              A4, tek sütun, 64 pt kenar boşluğu, alt bilgi: site + 1 / N
+                     ▼
+        pdf_save ─► ~/İndirilenler/<başlık> (temiz okuma <tarih>).pdf
+```
+
+- **Atlananlar:** `nav`, `header`, `footer`, `aside`, `form`, gizli öğeler ve
+  sınıf/kimlik adı reklam–menü–pop-up–çerez–bülten–yorum–ilgili içerik ile
+  eşleşen her şey (`JUNK_RE`).
+- **Korunanlar:** başlık, künye, ara başlıklar, paragraflar, listeler,
+  alıntılar (sol ince çizgi), kod blokları (yumuşak zemin) ve fotoğraf
+  altyazıları. Belge başlığı ile aynı olan ilk başlık ve künye tekrarı
+  bastırılır.
+- **Türkçe:** `public/fonts/reader-*.ttf` DejaVu Sans'tan üretilmiş alt
+  kümelerdir (Latin-1 + Latin Extended-A + tipografik işaretler, ~44 KB).
+  Font alt kümesinde olmayan karakterler (emoji, CJK) düşürülür; `“ ” – — …`
+  gibi işaretler ASCII karşılığına eşlenir.
+- **Tema uyumu:** PDF mürekkebi `#0F2942`, ikincil metin `#5C7793`, çizgiler
+  `#C9DEF2`, vurgu `#1F5EA8`; arayüzdeki paletin kâğıt karşılığıdır.
+- **Bağımsızlık:** PDF üretimi `src/lib/pdf.ts` içinde saf fonksiyondur; DOM'a
+  dokunmaz, bu yüzden düğümde test edilir (`npm run test:pdf`).
+
+---
+
+## Mimari
+
+### Neden alt webview (multiwebview)?
+
+Tarayıcı arayüzü, pencerenin **kendi webview'ünde** (`main` etiketi) çizilir.
+Her sekmenin sayfası ise Rust tarafında `Window::add_child` ile oluşturulan
+**ayrı bir alt webview** içinde açılır ve içerik alanının tam üstüne yerleştirilir.
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ pencere (Tauri)                                           │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ webview "main"  → React arayüzü                       │ │
+│ │  kenar çubuğu · sekmeler · adres çubuğu               │ │
+│ │  ┌──────────────────────┐ ┌──────────────────────┐    │ │
+│ │  │ webview "tab-…-3"    │ │ webview "tab-…-5"    │    │ │
+│ │  │ → https://…          │ │ → vault://localhost… │    │ │
+│ │  └──────────────────────┘ └──────────────────────┘    │ │
+│ │        ↑ bölünmüş ekran: aynı anda iki/dört panel     │ │
+│ └──────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
+```
+
+Ayrı pencereler aynı yapıyı tekrarlar: `w1`, `w2` … pencerelerinin kendi
+arayüz webview'ü ve kendi alt webview'leri olur. Sekme etiketleri oturum başına
+rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
+
+- `X-Frame-Options` / `frame-ancestors` engelleri yok — iframe ile gezilemeyen siteler açılır.
+- Her sekme kendi oturum/çerez bağlamında çalışır.
+- Adres çubuğu gerçek gezinme durumunu gösterir.
+- Arayüz ile motor arasındaki tek bağ, Tauri komutları ve olaylarıdır.
+
+### Rust komutları
+
+| Komut | Parametreler | Görev |
+| --- | --- | --- |
+| `tab_sync` | `request: { panes[], visible, focus }` | Görünen **panelleri** (bölünmüş ekran) oluşturur, konumlandırır, gösterir; bu pencerenin diğer sekmelerini gizler. `visible=false` iken (ayarlar/kasa açık) tümü gizlenir. `panes[]` her biri için `label, url, navigate, x, y, width, height` taşır. |
+| `tab_close` | `label` | Sekmenin alt webview'ünü kapatır. |
+| `tab_reload` | `label` | Sekmeyi yeniler (yalnızca çağıran pencerenin sekmesi). |
+| `tabs_close_all` | — | Çağıran pencerenin tüm sekme webview'lerini kapatır. |
+| `window_boot` | — | Bu pencerenin etiketi ve (ayrı pencereyse) açılış adresi. |
+| `window_report_tabs` | `urls` | Penceredeki açık sekmeleri birleştirme için kaydeder. |
+| `window_detach` | `url, title` | Sekmeyi yeni bir Tauri penceresinde (`w1`, `w2` …) açar. |
+| `window_merge_all` | — | Ayrı pencereleri kapatır, sekmelerini ana pencereye taşır. |
+| `window_list` | — | Açık ayrı pencerelerin etiketleri. |
+| `vault_save` | `label` | Sayfayı yakalar, arşivi diske yazar, `VaultEntry` döndürür. |
+| `vault_list` | — | Kayıtları yeniden eskiye listeler. |
+| `vault_delete` | `id` | Kayıt klasörünü siler. |
+| `vault_page_url` | `id` | Kaydın platforma uygun açılabilir adresini verir. |
+| `shield_status` | `label` | Sekmenin kalkan sayaçlarını okur. |
+| `shield_toggle` | `label, enabled` | Kalkanı bu site için açar/kapatır, güncel özeti döndürür. |
+| `zapper_arm` | `label` | Sekmeyi seçim moduna alır, o alan adının kayıtlı kurallarını uygular ve listesini döndürür. |
+| `zapper_poll` | `label` | Sayfadaki seçimleri yoklar; yeni seçicileri `app_data_dir/zapper.json` dosyasına ekler. |
+| `zapper_disarm` | `label` | Seçim modundan çıkar. |
+| `zapper_rules` / `zapper_forget` / `zapper_clear` | `site[, selector]` | Bir alan adının kurallarını listeler, tek kuralı veya tümünü siler. |
+| `reader_extract` | `label` | Sayfadan ana içeriği çıkarır: başlık, künye, blok listesi, okuma süresi. |
+| `pdf_save` | `filename, data` (base64) | Üretilen PDF'i İndirilenler klasörüne yazar, tam yolu döndürür. |
+
+`tab_sync`, `vault_save`, `shield_status` ve `shield_toggle` **async** komutlardır: webview
+yanıtını beklerken ana iş parçacığını ve async çalışma zamanını kilitlememek için
+`eval_with_callback` + `spawn_blocking` birlikte kullanılır.
+
+### Olaylar
+
+Alt webview'lerden arayüze giden `tab-event` kanalı:
+
+| `kind` | Anlamı |
+| --- | --- |
+| `navigate` | Sayfa (link, form, yönlendirme) yeni bir adrese gitti. |
+| `loading` / `loaded` | Yükleme başladı / bitti. |
+| `title` | Gerçek sayfa başlığı alındı. |
+| `blocked` | `http/https/vault` dışı bir şema engellendi. |
+| `shield` | Kalkan zararlı bir üst düzey yönlendirmeyi engelledi. |
+| `new-window` | `target="_blank"` bağlantısı — arayüz yeni sekme açar. |
+
+Kasaya kaydetme ilerlemesi ayrı bir `vault-progress` olayıyla bildirilir
+(`{ label, running }`). Pencere birleştirmede ana pencereye `merge-tabs`
+olayı gider (`{ urls: string[] }`) ve gelen adresler yeni sekmeler olarak açılır.
+
+Komutlarda `Webview` parametresi enjekte edilir: böylece her komut **hangi
+pencereden** çağrıldığını bilir ve yalnızca o pencerenin sekmelerine dokunur.
+Alt webview olayları da `emit_to(<arayüz etiketi>)` ile doğru pencereye gönderilir.
+
+### Sekme geçmişi
+
+Geri/ileri düğmeleri arayüzde tutulan bir yığın (`history[] + index`) ile
+yönetilir. Rust'a her zaman hedef URL gönderilir; böylece düğmeler doğru şekilde
+etkin/devre dışı olur, adres çubuğu gezinmeyle tutarlı kalır ve sayfa içi link
+tıklamaları da yığına eklenir.
+
+### Yerleşim senkronizasyonu
+
+`ResizeObserver` + `getBoundingClientRect()` ile içerik alanının mantıksal
+piksel ölçüleri ölçülür, 90 ms debounce ile `tab_sync`'e gönderilir. Panel
+dörtgenleri `src/lib/split.ts` içindeki `computePaneRects()` ile hesaplanır ve
+**hem DOM hem de alt webview'ler için tek kaynak** olur; böylece sürüklenen
+ayırıcı ile gerçek sayfa birbirinden kopmaz. Kenar çubuğu daraltıldığında,
+sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında veya
+çevrimdışı şerit göründüğünde paneller yeni konuma taşınır/gizlenir.
+
+---
+
+## Klasör yapısı
+
+```
+.
+├── BUILD.md                  # Linux + Android + Windows paketleme kılavuzu
+├── .github/workflows/
+│   └── build.yml             # CI: Linux (.deb/.AppImage) + Windows (.msi/.exe)
+├── scripts/
+│   └── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
+├── index.html
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+├── public/
+│   ├── logo.png              # orijinal korsan logo
+│   ├── logo-ink.png          # saydam mürekkep silueti (ana sayfa rozeti)
+│   ├── logo-mark.png         # kare işaret (kenar çubuğu, sekme simgesi)
+│   └── fonts/
+│       ├── reader-regular.ttf# temiz PDF için alt küme font (~44 KB)
+│       └── reader-bold.ttf
+├── docs/                     # README görselleri
+├── src/
+│   ├── App.tsx               # yerleşim + köprü + kasa/kalkan eylemleri + kısayollar
+│   ├── index.css             # Tailwind v4 teması (renk paleti, animasyonlar)
+│   ├── components/
+│   │   ├── Sidebar.tsx       # daraltılabilir yan menü (sol/sağ)
+│   │   ├── TabStrip.tsx      # yatay/dikey sekmeler + sağ tık menüsü
+│   │   ├── TabContextMenu.tsx# bölme / pencereye taşıma menüsü
+│   │   ├── Toolbar.tsx       # gezinme, adres, ⋯ menüsü, bölme, kalkan, zapper, Düzen
+│   │   ├── SplitStage.tsx    # bölünmüş ekran panelleri + sürüklenen ayırıcı
+│   │   ├── LayoutPopover.tsx # hızlı yerleşim paneli
+│   │   ├── AppearancePanel.tsx# Ayarlar → Görünüm (yerleşim + renkler)
+│   │   ├── Favicon.tsx       # gerçek favicon + marka yedeği
+│   │   ├── Segmented.tsx     # küçük segment düğmeleri
+│   │   ├── ShieldPopover.tsx # kalkan özeti + site bazlı anahtar
+│   │   ├── ZapperPopover.tsx # zapper menüsü + kural listesi
+│   │   ├── VaultPage.tsx     # çevrimdışı kasa listesi
+│   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
+│   │   ├── HomePage.tsx      # logo, saat, arama, kısayollar (sıralanabilir)
+│   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
+│   │   ├── PreferencesDialog.tsx · Clock.tsx · IconButton.tsx
+│   ├── hooks/
+│   │   ├── useBrowser.ts     # sekme + panel (bölme) durumu
+│   │   ├── useContentRect.ts # içerik alanı ölçümü
+│   │   └── useShieldStats.ts # kalkan sayaç yoklaması
+│   ├── lib/
+│   │   ├── bridge.ts         # Tauri komut/olay köprüsü (tarayıcıda sessiz)
+│   │   ├── layout.ts         # yerleşim tipleri ve doğrulama
+│   │   ├── theme.ts          # canlı tema: 3 renkten tüm palet
+│   │   ├── split.ts          # panel geometrisi (DOM + webview)
+│   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
+│   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
+│   │   ├── smartUrl.ts       # akıllı adres/arama çözümleyici
+│   │   ├── platform.ts       # masaüstü/mobil kabuk algılama
+│   │   ├── reader.ts         # temiz okuma akışı (font + PDF + kayıt)
+│   │   ├── pdf.ts            # sade A4 PDF üreteci (pdf-lib + gömülü fontlar)
+│   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
+│   │   ├── *.test.ts         # saf mantık + PDF testleri (node --test)
+│   │   └── utils.ts
+│   └── data/
+│       ├── shortcuts.ts      # kısayol listesi (alan adı tabanlı)
+│       └── brandIcons.ts     # çevrimdışı marka logo yolları
+└── src-tauri/
+    ├── Cargo.toml            # tauri = { features = ["unstable"] }, reqwest, base64
+    ├── build.rs
+    ├── tauri.conf.json
+    ├── tauri.linux.conf.json # Linux paket hedefleri (deb + appimage)
+    ├── capabilities/default.json
+    ├── scripts/
+    │   ├── vault_capture.js  # sayfa yakalama (DOM → tek dosya)
+    │   ├── shield_guard.js   # sayfa bağlamındaki kalkan
+    │   ├── zapper.js         # kutu seçimi, vurgulama, kalıcı kurallar
+    │   └── reader.js         # menü/reklam atlayan içerik çıkarıcı
+    ├── icons/                # app-icon.png (1024) + .ico + .icns + android/ + ios/
+    └── src/
+        ├── main.rs
+        ├── lib.rs            # Builder, durum, protokol kaydı, komut listesi
+        ├── browser.rs        # panel/sekme motoru + pencereye bağlı webview'ler
+        ├── windows.rs        # pencere ayırma, birleştirme, başlangıç bilgisi
+        ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
+        ├── jsbridge.rs       # eval_with_callback yardımcıları
+        ├── vault.rs          # çevrimdışı kasa + vault:// protokolü
+        ├── shield.rs         # kural listesi + kalkan komutları
+        ├── zapper.rs         # alan adı bazlı gizleme kuralları (zapper.json)
+        └── reader.rs         # içerik çıkarma + PDF'i diske yazma
+```
+
+---
+
+## Klavye kısayolları
+
+| Kısayol | İşlev |
+| --- | --- |
+| `Ctrl/Cmd + T` | Yeni sekme |
+| `Ctrl/Cmd + W` | Aktif sekmeyi kapat |
+| `Ctrl/Cmd + L` | Adres çubuğuna odaklan |
+| `Ctrl/Cmd + R` | Yenile |
+| `Ctrl/Cmd + Shift + E` | Ekranı böl (dikey) |
+| `Ctrl/Cmd + Shift + X` | Element zapper'ı aç/kapat |
+| `Ctrl/Cmd + Shift + D` | Temiz PDF olarak kaydet |
+| `Alt + ← / →` | Geri / ileri |
+| `Esc` | Paneli/popover'ı kapat, kasa görünümünden çık, adres düzenlemesini iptal et |
+| `Enter` | Adrese git veya ara |
+
+> Not: Sayfa odağı alt webview'e geçtiğinde tuşlar sayfaya gider. Arayüz
+> kısayolları, kabuk (ana webview) odaktayken çalışır.
+
+---
+
+## Tasarım
+
+Tek renk ailesi (gök mavisi) kullanılır; arayüzde saf beyaz (`#FFFFFF`) yoktur.
+
+| Rol | Renk |
+| --- | --- |
+| Pencere + sol kenar çubuğu | `#9EC5EC` |
+| İçerik alanı + araç çubuğu | `#B6D5F4` |
+| Arama alanı, kısayol kartları, aktif sekme | `#DDF0FF` |
+| Logo rozeti / vurgu çipleri | `#8AB8E6` |
+| Çizgi / ayırıcı | `#8FB6DD` |
+| Metin ve simgeler | `#0F2942` |
+| İkincil metin | `#2C5075` |
+| Eylem vurgusu (düğme) | `#1F5EA8` |
+| Perde / marka laciverti | `#0B2033` |
+
+Tailwind jetonları: `bg-canvas`, `bg-content`, `bg-surface`, `bg-badge`,
+`border-line`, `text-ink`, `text-inkmuted`, `bg-accent`. Saf beyaz katman
+kullanılmaz; yarı saydam yüzeyler de bu mavi jetondan türetilir.
+
+**Canlı tema** (Ayarlar → Görünüm) yalnızca üç rengi değiştirir: arka plan,
+kutular ve vurgu. `src/lib/theme.ts` bunlardan içerik zeminini, rozeti, çizgiyi,
+ikincil metni ve gerekiyorsa açık/koyu metin rengini türetir; ardından CSS
+değişkenleri köke yazılır ve tüm arayüz anında güncellenir. Koyu bir arka plan
+seçilirse metin otomatik olarak aydınlanır.
+
+Sadelik ilkeleri: çerçeve ve kalın gölge yok, **1.5px** çizgi ikonlar, kart
+yerine ince ayırıcılı satırlar, süsleyici alt yazı yok. Tipografi **Inter
+Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
+`prefers-reduced-motion` desteklenir.
+
+---
+
+## Bilinen sınırlar
+
+**Kasa**
+
+- Arşivler **statiktir**: `<script>` etiketleri ayıklanır ve sunucu tarafında
+  `script-src 'none'` uygulanır. JavaScript ile üretilen içerik (haritalar, sonsuz
+  akışlar) donmuş hâlde görünür.
+- Video/akış içeriği arşivlenmez; yalnızca `poster` görseli alınır.
+- Ne tarayıcı `fetch`'i ne de Rust istemcisi erişemeyen görseller (CORS/kimlik
+  kısıtlı veya kaldırılmış) 1×1 saydam yer tutucuyla değiştirilir.
+- Tek arşiv üst sınırı 96 MB; yakalama için toplam 90 s bütçe vardır.
+- Kayıtlar diskte düz HTML olarak durur; şifreleme henüz yok.
+
+**Android / mobil**
+
+- Tauri'nin alt webview API'si (`Window::add_child`) yalnızca masaüstünde derlenir;
+  bu yüzden Android sürümünde sayfa, arayüzün içindeki bir çerçevede gösterilir.
+  `X-Frame-Options: DENY` / `frame-ancestors` gönderen siteler boş görünür.
+- Mobilde gizlilik kalkanı sayaçları, element zapper, çevrimdışı kasa ve
+  "yeni pencerede aç" yoktur (hepsi sayfa webview'üne bağlıdır); düğmeleri
+  mobilde gizlenir. Temiz PDF ve canlı tema çalışır.
+- Ses/video oynatma ve dosya indirme mobil WebView'in kendi davranışına bağlıdır.
+
+**Zapper**
+
+- Kurallar **seçici tabanlıdır**: site tasarımını değiştirirse seçici tutmayabilir;
+  o durumda kutu tek tıkla yeniden gizlenir.
+- Kural listesi alan adı bazlıdır (`www.` atılır); alt alan adları ayrı sayılır.
+- Zapper yalnızca görünürlüğü kapatır; kutunun ağ isteklerini engellemez
+  (bunu Gizlilik Kalkanı yapar).
+- Seçim modu sayfa içinde `Esc` ile ya da araç çubuğundaki şeritten kapatılır;
+  klavye odağı sayfadayken kabuk kısayolları çalışmaz.
+
+**Temiz PDF**
+
+- Çıktı **metin odaklıdır**: görseller, tablolar ve video yerleştirilmez;
+  fotoğrafların yalnızca altyazısı kalır.
+- İçerik çıkarma sezgiseldir; aşırı karmaşık düzenlerde (sonsuz akış, canvas ile
+  çizilen sayfalar, giriş duvarı) ana metin eksik ya da fazla çıkabilir.
+- JavaScript ile sonradan gelen içerik, sayfa o an yüklü değilse PDF'e girmez.
+- Font alt kümesi Latin + Türkçe kapsar; başka alfabeler (Arapça, Kiril, CJK)
+  PDF'te boş görünür.
+
+**Kalkan**
+
+- Kural listesi küratörlü ~130 alan adıdır; tam bir EasyList/uBlock motoru
+  değildir ve kendiliğinden kozmetik filtreleme yapmaz — kalan boşlukları ve
+  kutuları kullanıcı **Element Zapper** ile kalıcı olarak temizler.
+- Sayaçlar sayfada tutulduğu için **yenilemede sıfırlanır**.
+- "Bu site için kapalı" tercihi sitenin `localStorage`'ında saklanır; site
+  verileri temizlenirse sıfırlanır.
+- Zararlı alan adı engeli yalnızca üst düzey gezinmede uygulanır; alt kaynaklar
+  sayfa betiğiyle engellenir.
+
+**Genel**
+
+- Gerçek favicon'lar Google'ın favicon servisinden gelir; ağ yoksa bilinen
+  markalar için yerleşik vektör logo, diğerleri için sade harf gösterilir.
+- Bölünmüş ekran panelleri aynı pencerenin alt webview'leridir: aynı anda en
+  fazla 4 panel desteklenir ve pane içinde sekme sürükle-bırak yoktur.
+- Ayrı pencereler kendi sekme listesini tutar; pencere kapatıldığında sekmeleri
+  de kapanır (birleştirme komutu bunu engellemek için vardır).
+- Sekme sıralama (sürükle-bırak), oturum geri yükleme ve indirme yöneticisi yok.
+- Sayfa odağındayken kabuk kısayolları çalışmaz (global kısayollar henüz yok).
+- Linux'ta alt webview'ler için `webkit2gtk 4.1` gerekir.
+- Bu depo Rust derlemesi içermez: `src-tauri` değişiklikleri yerelde
+  `npm run tauri dev` ile derlenip doğrulanmalıdır.
+
+---
+
+## Lisans
+
+Özel proje. Logo ve marka görselleri proje sahibine aittir.

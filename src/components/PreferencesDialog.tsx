@@ -1,0 +1,258 @@
+import { Palette, Search, ShieldCheck, Settings as SettingsIcon, X } from "lucide-react";
+import { useEffect } from "react";
+import type { LayoutConfig } from "../lib/layout";
+import type { Preferences } from "../lib/preferences";
+import { SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
+import type { ThemeColors } from "../lib/theme";
+import { cn } from "../lib/utils";
+import { AppearancePanel } from "./AppearancePanel";
+
+export type PreferenceSection = "settings" | "appearance" | "privacy";
+
+type PreferencesDialogProps = {
+  section: PreferenceSection;
+  preferences: Preferences;
+  onSectionChange: (section: PreferenceSection) => void;
+  onUpdate: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
+  onLayout: (patch: Partial<LayoutConfig>) => void;
+  onHome: (patch: Partial<LayoutConfig["home"]>) => void;
+  onTheme: (patch: Partial<ThemeColors>) => void;
+  onResetTheme: () => void;
+  onMergeWindows: () => void;
+  onClose: () => void;
+};
+
+const TITLES: Record<PreferenceSection, string> = {
+  settings: "Ayarlar",
+  appearance: "Görünüm",
+  privacy: "Gizlilik",
+};
+
+export function PreferencesDialog({
+  section,
+  preferences,
+  onSectionChange,
+  onUpdate,
+  onLayout,
+  onHome,
+  onTheme,
+  onResetTheme,
+  onMergeWindows,
+  onClose,
+}: PreferencesDialogProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
+      <div className="absolute inset-0 bg-navy/30 animate-fade" onClick={onClose} aria-hidden />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={TITLES[section]}
+        className="relative w-full max-w-[560px] overflow-hidden rounded-2xl bg-panel shadow-lift ring-1 ring-ink/10 animate-pop"
+      >
+        <div className="flex items-center gap-1 px-4 pt-3">
+          <SectionTab
+            active={section === "settings"}
+            icon={SettingsIcon}
+            label="Ayarlar"
+            onClick={() => onSectionChange("settings")}
+          />
+          <SectionTab
+            active={section === "appearance"}
+            icon={Palette}
+            label="Görünüm"
+            onClick={() => onSectionChange("appearance")}
+          />
+          <SectionTab
+            active={section === "privacy"}
+            icon={ShieldCheck}
+            label="Gizlilik"
+            onClick={() => onSectionChange("privacy")}
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Kapat"
+            title="Kapat (Esc)"
+            className="mb-1.5 ml-auto grid h-7 w-7 place-items-center rounded-lg text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+          >
+            <X size={15} strokeWidth={1.5} />
+          </button>
+        </div>
+
+        <div className="max-h-[64vh] overflow-y-auto scroll-quiet px-5 pb-5 pt-4">
+          {section === "settings" && (
+            <div className="flex flex-col gap-5">
+              <section>
+                <div className="mb-2.5 flex items-center gap-2">
+                  <Search size={13} strokeWidth={1.5} className="text-inkmuted" />
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-inkmuted">
+                    Arama motoru
+                  </h3>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(Object.keys(SEARCH_ENGINES) as SearchEngineId[]).map((id) => {
+                    const engine = SEARCH_ENGINES[id];
+                    const active = preferences.engine === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onUpdate("engine", id)}
+                        aria-pressed={active}
+                        className={cn(
+                          "rounded-lg px-3 py-2 text-[12px] font-medium transition-colors",
+                          active
+                            ? "bg-accent/15 text-accent"
+                            : "bg-ink/5 text-inkmuted hover:bg-ink/9 hover:text-ink",
+                        )}
+                      >
+                        {engine.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <div className="h-px w-full bg-ink/8" />
+
+              <ToggleRow
+                title="Ana sayfada kısayollar"
+                description="Sık kullanılan beş siteyi giriş ekranında göster."
+                checked={preferences.layout.home.shortcuts}
+                onChange={(value) => onHome({ shortcuts: value })}
+              />
+
+              <p className="text-[11px] leading-relaxed text-inkmuted/80">
+                Yerleşim ve renkler <span className="font-medium text-inkmuted">Görünüm</span> sekmesinde.
+              </p>
+            </div>
+          )}
+
+          {section === "appearance" && (
+            <AppearancePanel
+              layout={preferences.layout}
+              theme={preferences.theme}
+              onLayout={onLayout}
+              onHome={onHome}
+              onTheme={onTheme}
+              onResetTheme={onResetTheme}
+              onMergeWindows={onMergeWindows}
+            />
+          )}
+
+          {section === "privacy" && (
+            <div className="flex flex-col gap-4">
+              <p className="text-[11.5px] leading-relaxed text-inkmuted">
+                Cracknostu hesap, giriş ekranı veya telemetri içermez. Tarama verisi cihazınızda kalır.
+              </p>
+
+              <ToggleRow
+                title="İzleyici ve reklam engelleme"
+                description="Bilinen izleme alan adlarına yapılan istekleri engelle."
+                checked={preferences.blockTrackers}
+                onChange={(value) => onUpdate("blockTrackers", value)}
+              />
+              <ToggleRow
+                title="Üçüncü taraf çerezler"
+                description="Siteler arası takibi azaltmak için üçüncü taraf çerezleri engelle."
+                checked={preferences.blockThirdPartyCookies}
+                onChange={(value) => onUpdate("blockThirdPartyCookies", value)}
+              />
+              <ToggleRow
+                title="Arama önerileri gönderme"
+                description="Açıkken yazdığınız hiçbir karakter arama motoruna iletilmez."
+                checked={!preferences.sendSearchHints}
+                onChange={(value) => onUpdate("sendSearchHints", !value)}
+              />
+
+              <p className="text-[10.5px] leading-relaxed text-inkmuted/70">
+                Bu anahtarlar iskelet sürümünde tercih olarak saklanır; motor tarafındaki uygulama
+                sonraki adımlarda eklenecek.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-ink/8 px-5 py-3">
+          <span className="text-[10.5px] font-medium text-inkmuted/70">Cracknostu v0.1</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-accent px-4 py-1.5 text-[12px] font-medium text-surface transition hover:brightness-110 active:scale-[0.98]"
+          >
+            Tamam
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type SectionTabProps = {
+  active: boolean;
+  icon: typeof SettingsIcon;
+  label: string;
+  onClick: () => void;
+};
+
+function SectionTab({ active, icon: Icon, label, onClick }: SectionTabProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors",
+        active ? "bg-ink/8 text-ink" : "text-inkmuted hover:bg-ink/5 hover:text-ink",
+      )}
+    >
+      <Icon size={13} strokeWidth={1.5} />
+      {label}
+    </button>
+  );
+}
+
+type ToggleRowProps = {
+  title: string;
+  description: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+};
+
+function ToggleRow({ title, description, checked, onChange }: ToggleRowProps) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-[12.5px] font-medium text-ink">{title}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-inkmuted/85">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
+          checked ? "bg-accent" : "bg-ink/20",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 h-4 w-4 rounded-full bg-surface transition-all duration-200",
+            checked ? "left-[18px]" : "left-0.5",
+          )}
+        />
+      </button>
+    </div>
+  );
+}

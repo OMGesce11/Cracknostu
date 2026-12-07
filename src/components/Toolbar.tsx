@@ -1,0 +1,638 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Columns2,
+  Copy,
+  FileDown,
+  Globe,
+  HardDriveDownload,
+  LayoutGrid,
+  LayoutTemplate,
+  LoaderCircle,
+  Lock,
+  MoreHorizontal,
+  RotateCw,
+  Rows2,
+  ShieldCheck,
+  ShieldOff,
+  X,
+  Zap,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { Orientation, Tab } from "../hooks/useBrowser";
+import type { LayoutConfig } from "../lib/layout";
+import type { ZapRule } from "../lib/bridge";
+import type { ShieldSnapshot } from "../lib/shield";
+import { hintFor, type SearchEngineId } from "../lib/smartUrl";
+import { cn, hostOf, isHttps } from "../lib/utils";
+import { isMobileShell } from "../lib/platform";
+import { isVaultUrl } from "../lib/vault";
+import { IconButton } from "./IconButton";
+import { LayoutPopover } from "./LayoutPopover";
+import { ShieldPopover } from "./ShieldPopover";
+import { ZapperPopover } from "./ZapperPopover";
+
+type ToolbarProps = {
+  tab: Tab;
+  engine: SearchEngineId;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onBack: () => void;
+  onForward: () => void;
+  onReload: () => void;
+  onDraftChange: (value: string) => void;
+  onSubmit: (value: string) => void;
+  onOpenPrivacy: () => void;
+  onSavePage: () => void;
+  saving: boolean;
+  canSave: boolean;
+  shield: ShieldSnapshot | null;
+  shieldBusy: boolean;
+  onToggleShield: (enabled: boolean) => void;
+  /* Yerleşim */
+  layout: LayoutConfig;
+  onLayout: (patch: Partial<LayoutConfig>) => void;
+  onHomeLayout: (patch: Partial<LayoutConfig["home"]>) => void;
+  onMergeWindows: () => void;
+  /* Bölünmüş ekran */
+  splitActive: boolean;
+  onSplit: (mode: Orientation | "grid") => void;
+  onUnsplit: () => void;
+  /* Element zapper */
+  zapperSite: string;
+  zapperRules: ZapRule[];
+  zapperArmed: boolean;
+  zapperBusy: boolean;
+  zapperPending: string | null;
+  onZapperStart: () => void;
+  onZapperStop: () => void;
+  onZapperForget: (selector: string) => void;
+  onZapperClear: () => void;
+  /* Temiz okuma */
+  onSavePdf: () => void;
+  savingPdf: boolean;
+  /** Mobilde menüden adres kopyalama. */
+  onCopyAddress: () => void;
+};
+
+export function Toolbar({
+  tab,
+  engine,
+  canGoBack,
+  canGoForward,
+  onBack,
+  onForward,
+  onReload,
+  onDraftChange,
+  onSubmit,
+  onOpenPrivacy,
+  onSavePage,
+  saving,
+  canSave,
+  shield,
+  shieldBusy,
+  onToggleShield,
+  layout,
+  onLayout,
+  onHomeLayout,
+  onMergeWindows,
+  splitActive,
+  onSplit,
+  onUnsplit,
+  zapperSite,
+  zapperRules,
+  zapperArmed,
+  zapperBusy,
+  zapperPending,
+  onZapperStart,
+  onZapperStop,
+  onZapperForget,
+  onZapperClear,
+  onSavePdf,
+  savingPdf,
+  onCopyAddress,
+}: ToolbarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [shieldOpen, setShieldOpen] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [zapperOpen, setZapperOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Adres çubuğu, sekme değiştiğinde veya gezinme olduğunda güncel adresi gösterir.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input && document.activeElement !== input) {
+      input.value = tab.url ?? "";
+    }
+  }, [tab.url, tab.id]);
+
+  // Popover'lar sekmeye bağlıdır: sekme değişince kapanır.
+  useEffect(() => {
+    setShieldOpen(false);
+    setSplitOpen(false);
+    setZapperOpen(false);
+    setMenuOpen(false);
+  }, [tab.id]);
+
+  // Seçim modu başlayınca menü kapanır; kullanıcı doğrudan sayfaya tıklar.
+  useEffect(() => {
+    if (zapperArmed) setZapperOpen(false);
+  }, [zapperArmed]);
+
+  // Adres çubuğu menüsü dışına tıklanınca ya da Esc ile kapanır.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    const focus = () => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.select();
+    };
+    window.addEventListener("cracknostu:focus-address", focus);
+    return () => window.removeEventListener("cracknostu:focus-address", focus);
+  }, []);
+
+  useEffect(() => {
+    if (!splitOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!splitRef.current?.contains(event.target as Node)) setSplitOpen(false);
+    };
+    window.addEventListener("pointerdown", close, true);
+    return () => window.removeEventListener("pointerdown", close, true);
+  }, [splitOpen]);
+
+  const offline = isVaultUrl(tab.url);
+  const secure = isHttps(tab.url);
+  const hint = offline || tab.draft.trim() === (tab.url ?? "") ? "" : hintFor(tab.draft, engine);
+  const blocked = shield?.total ?? 0;
+  const shieldPaused = shield?.paused ?? false;
+
+  return (
+    <div className="relative">
+      <div
+        className={cn(
+          "flex items-center gap-1 px-2.5 py-2",
+          // Telefonda adres çubuğu kendi satırına iner, tam genişlik kullanır.
+          isMobileShell && "flex-wrap gap-y-1.5",
+        )}
+      >
+        <div className="flex items-center gap-0.5">
+          <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
+          <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
+          {!isMobileShell && (
+            <IconButton
+              icon={RotateCw}
+              label="Yenile (Ctrl+R)"
+              onClick={onReload}
+              disabled={!tab.url}
+              className={cn(tab.loading && "text-accent")}
+            />
+          )}
+        </div>
+
+        <form
+          className={cn(
+            "group flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface/70 px-3.5",
+            "transition-colors duration-150 focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/25",
+            isMobileShell && "order-last basis-full",
+          )}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(tab.draft);
+            inputRef.current?.blur();
+          }}
+        >
+          {offline ? (
+            <HardDriveDownload
+              size={13}
+              strokeWidth={1.5}
+              className="shrink-0 text-accent"
+              aria-label="Çevrimdışı kasa sayfası"
+            />
+          ) : tab.url ? (
+            secure ? (
+              <Lock size={12} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-label="Güvenli bağlantı" />
+            ) : (
+              <Globe size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-label="Bağlantı" />
+            )
+          ) : (
+            <Globe size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-hidden />
+          )}
+
+          <input
+            ref={inputRef}
+            defaultValue={tab.url ?? ""}
+            onChange={(event) => onDraftChange(event.target.value)}
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.currentTarget.value = tab.url ?? "";
+                onDraftChange(tab.url ?? "");
+                event.currentTarget.blur();
+              }
+            }}
+            spellCheck={false}
+            autoComplete="off"
+            autoCorrect="off"
+            aria-label="Adres çubuğu"
+            placeholder="Ara veya bir adres yaz"
+            className="h-full min-w-0 flex-1 select-text bg-transparent text-[12.5px] font-normal text-ink outline-none placeholder:text-inkmuted/70"
+          />
+
+          {tab.draft && (
+            <button
+              type="button"
+              aria-label="Adresi temizle"
+              title="Temizle"
+              onClick={() => {
+                onDraftChange("");
+                const input = inputRef.current;
+                if (input) {
+                  input.value = "";
+                  input.focus();
+                }
+              }}
+              className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-inkmuted transition hover:bg-ink/10 hover:text-ink"
+            >
+              <X size={11} strokeWidth={1.5} />
+            </button>
+          )}
+
+          {hint && (
+            <span className="hidden shrink-0 text-[10.5px] font-medium text-inkmuted/60 md:block">
+              {hint}
+            </span>
+          )}
+
+          {!isMobileShell && (
+          <button
+            type="button"
+            onClick={onSavePage}
+            disabled={!canSave || saving}
+            aria-label="Kasaya kaydet"
+            title={saving ? "Kasaya kaydediliyor…" : "Kasaya kaydet (çevrimdışı)"}
+            className={cn(
+              "grid h-6 w-6 shrink-0 place-items-center rounded-full text-inkmuted transition",
+              "hover:bg-ink/10 hover:text-ink active:scale-95",
+              (!canSave || saving) && "pointer-events-none opacity-25",
+            )}
+          >
+            {saving ? (
+              <LoaderCircle size={13} strokeWidth={1.5} className="animate-spin text-accent" />
+            ) : (
+              <HardDriveDownload size={13} strokeWidth={1.5} />
+            )}
+          </button>
+          )}
+        </form>
+
+        {/* Adres çubuğu menüsü */}
+        <div className={cn("relative", isMobileShell && "ml-auto")} ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((value) => !value)}
+            aria-label="Sayfa menüsü"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            title="Sayfa menüsü"
+            data-page-menu
+            className={cn(
+              "grid h-9 w-8 place-items-center rounded-lg transition-colors active:scale-95",
+              menuOpen ? "bg-accent/12 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <MoreHorizontal size={16} strokeWidth={1.5} />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="Sayfa menüsü"
+              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[232px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+            >
+              {isMobileShell && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onReload();
+                  }}
+                  disabled={!tab.url}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                    !tab.url && "pointer-events-none opacity-40",
+                  )}
+                >
+                  <RotateCw size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                  Yenile
+                </button>
+              )}
+
+              {isMobileShell && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onCopyAddress();
+                  }}
+                  disabled={!tab.url}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                    !tab.url && "pointer-events-none opacity-40",
+                  )}
+                >
+                  <Copy size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                  Adresi kopyala
+                </button>
+              )}
+
+              {!isMobileShell && (
+              <button
+                type="button"
+                role="menuitem"
+                data-action="clean-pdf"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSavePdf();
+                }}
+                disabled={!canSave || savingPdf}
+                title="Menüleri, reklamları ve yan sütunları atlayıp yalnızca ana metni PDF olarak indir"
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                  (!canSave || savingPdf) && "pointer-events-none opacity-40",
+                )}
+              >
+                {savingPdf ? (
+                  <LoaderCircle size={14} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
+                ) : (
+                  <FileDown size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                )}
+                {savingPdf ? "PDF hazırlanıyor…" : "Temiz PDF olarak kaydet"}
+              </button>
+              )}
+
+              {!isMobileShell && <div className="my-1 h-px bg-ink/10" />}
+
+              {!isMobileShell && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSavePage();
+                }}
+                disabled={!canSave || saving}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                  (!canSave || saving) && "pointer-events-none opacity-40",
+                )}
+              >
+                <HardDriveDownload size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                Kasaya kaydet
+              </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bölünmüş ekran (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")} ref={splitRef}>
+          <button
+            type="button"
+            onClick={() => setSplitOpen((value) => !value)}
+            aria-label="Ekranı böl"
+            aria-expanded={splitOpen}
+            title="Ekranı böl"
+            className={cn(
+              "grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+              splitActive || splitOpen
+                ? "bg-accent/12 text-accent"
+                : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <Columns2 size={16} strokeWidth={1.5} />
+          </button>
+
+          {splitOpen && (
+            <div
+              role="menu"
+              aria-label="Bölme seçenekleri"
+              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[186px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+            >
+              <SplitItem
+                icon={Columns2}
+                label="Sağa böl"
+                onClick={() => {
+                  setSplitOpen(false);
+                  onSplit("vertical");
+                }}
+              />
+              <SplitItem
+                icon={Rows2}
+                label="Aşağı böl"
+                onClick={() => {
+                  setSplitOpen(false);
+                  onSplit("horizontal");
+                }}
+              />
+              <SplitItem
+                icon={LayoutGrid}
+                label="4'lü ızgara"
+                onClick={() => {
+                  setSplitOpen(false);
+                  onSplit("grid");
+                }}
+              />
+              {splitActive && (
+                <>
+                  <div className="my-1 h-px bg-ink/10" />
+                  <SplitItem
+                    icon={X}
+                    label="Bölmeyi kaldır"
+                    onClick={() => {
+                      setSplitOpen(false);
+                      onUnsplit();
+                    }}
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Gizlilik kalkanı (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
+          <button
+            type="button"
+            onClick={() => setShieldOpen((value) => !value)}
+            aria-label="Gizlilik kalkanı"
+            aria-expanded={shieldOpen}
+            title={blocked > 0 ? `Gizlilik kalkanı — ${blocked} istek engellendi` : "Gizlilik kalkanı"}
+            className={cn(
+              "flex h-9 items-center gap-1 rounded-lg px-1.5 transition-colors active:scale-95",
+              shieldOpen
+                ? "bg-accent/12 text-accent"
+                : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            {shieldPaused ? (
+              <ShieldOff size={16} strokeWidth={1.5} className="text-amber-600" />
+            ) : (
+              <ShieldCheck size={16} strokeWidth={1.5} />
+            )}
+            {blocked > 0 && (
+              <span
+                className={cn(
+                  "text-[10px] font-semibold leading-none tabular-nums",
+                  shieldPaused ? "text-amber-700" : "text-accent",
+                )}
+              >
+                {blocked > 999 ? "999+" : blocked}
+              </span>
+            )}
+          </button>
+
+          {shieldOpen && (
+            <ShieldPopover
+              snapshot={shield}
+              fallbackSite={hostOf(tab.url)}
+              busy={shieldBusy}
+              onToggle={onToggleShield}
+              onOpenSettings={() => {
+                setShieldOpen(false);
+                onOpenPrivacy();
+              }}
+              onClose={() => setShieldOpen(false)}
+            />
+          )}
+        </div>
+
+        {/* Element zapper (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
+          <button
+            type="button"
+            onClick={() => setZapperOpen((value) => !value)}
+            aria-label="Element zapper"
+            aria-expanded={zapperOpen}
+            title={
+              zapperRules.length > 0
+                ? `Element zapper — bu sitede ${zapperRules.length} kural`
+                : "Element zapper — rahatsız eden kutuyu gizle"
+            }
+            data-zapper-toggle
+            className={cn(
+              "flex h-9 items-center gap-1 rounded-lg px-1.5 transition-colors active:scale-95",
+              zapperArmed || zapperOpen
+                ? "bg-accent/12 text-accent"
+                : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <Zap size={16} strokeWidth={1.5} className={cn(zapperArmed && "animate-pulse-soft")} />
+            {zapperRules.length > 0 && (
+              <span className="text-[10px] font-semibold leading-none tabular-nums text-accent">
+                {zapperRules.length > 99 ? "99+" : zapperRules.length}
+              </span>
+            )}
+          </button>
+
+          {zapperOpen && (
+            <ZapperPopover
+              site={zapperSite}
+              rules={zapperRules}
+              armed={zapperArmed}
+              busy={zapperBusy}
+              pendingSelector={zapperPending}
+              onStart={onZapperStart}
+              onStop={onZapperStop}
+              onForget={onZapperForget}
+              onClear={onZapperClear}
+              onClose={() => setZapperOpen(false)}
+            />
+          )}
+        </div>
+
+        {/* Düzen (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
+          <button
+            type="button"
+            onClick={() => setLayoutOpen((value) => !value)}
+            aria-label="Düzen"
+            aria-expanded={layoutOpen}
+            title="Düzeni ayarla"
+            className={cn(
+              "grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+              layoutOpen ? "bg-accent/12 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <LayoutTemplate size={16} strokeWidth={1.5} />
+          </button>
+
+          {layoutOpen && (
+            <LayoutPopover
+              layout={layout}
+              onLayout={onLayout}
+              onHome={onHomeLayout}
+              onMergeWindows={() => {
+                setLayoutOpen(false);
+                onMergeWindows();
+              }}
+              onClose={() => setLayoutOpen(false)}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Yükleme göstergesi */}
+      <div className="relative h-px w-full overflow-hidden bg-ink/8">
+        {tab.loading && (
+          <div className="absolute inset-y-0 left-0 w-1/2 bg-accent/70 animate-progress" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SplitItem({
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  icon: typeof Columns2;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12"
+    >
+      <Icon size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+      {label}
+    </button>
+  );
+}

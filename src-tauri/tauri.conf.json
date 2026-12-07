@@ -1,0 +1,83 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cracknostu",
+  "version": "1.0.0",
+  "identifier": "com.cracknostu.browser",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Cracknostu",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 980,
+        "minHeight": 660,
+        "center": true,
+        "resizable": true,
+        "decorations": true,
+        "theme": "Light",
+        "backgroundColor": "#9EC5EC",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Cracknostu",
+    "copyright": "© 2026 Cracknostu",
+    "category": "Utility",
+    "shortDescription": "Hesapsız, sakin ve hızlı tarayıcı",
+    "longDescription": "Cracknostu; Tauri v2 üzerinde çalışan, çoklu sekme, bölünmüş ekran, çevrimdışı kasa, gizlilik kalkanı, kalıcı element zapper ve temiz PDF çıktısı sunan hesapsız bir tarayıcıdır.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Turkish",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "web",
+        "priority": "optional"
+      },
+      "rpm": {
+        "release": "1"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "android": {
+      "minSdkVersion": 24,
+      "versionCode": 1,
+      "autoIncrementVersionCode": false
+    }
+  }
+}

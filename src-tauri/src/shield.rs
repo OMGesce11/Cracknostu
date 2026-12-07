@@ -1,0 +1,293 @@
+//! Gizlilik kalkanı — bilinen reklam, izleyici ve zararlı alan adları.
+//!
+//! İki katman birlikte çalışır:
+//!
+//! 1. **Rust katmanı** (`on_navigation`): üst düzey gezinmelerde zararlı
+//!    alan adlarına gidiş engellenir ve arayüze "blocked" olayı gönderilir.
+//! 2. **Sayfa katmanı** (`scripts/shield_guard.js`): her sekme webview'ine
+//!    doküman başında enjekte edilir; `fetch`, `XMLHttpRequest`,
+//!    `sendBeacon`, `WebSocket`, `EventSource` ve DOM kaynaklarını
+//!    (`script`, `img`, `iframe`, `link`) engeller, sayaç tutar.
+//!
+//! Sayaçlar sayfada tutulduğu için sekmeyle birlikte kendiliğinden sıfırlanır.
+//! "Bu site için kalkanı kapat" tercihi sitenin kendi `localStorage`'ında
+//! saklanır; böylece site bazlı ve gezinmeler arasında kalıcıdır.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use crate::jsbridge;
+
+const GUARD_JS: &str = include_str!("../scripts/shield_guard.js");
+
+/// Alan adı ve kategori çiftleri. Bir alan adı, tüm alt alan adlarını kapsar.
+///
+/// Kategoriler: `reklam`, `izleyici`, `zararli`
+const BLOCKLIST: &[(&str, &str)] = &[
+    // ---- Reklam ağları ----
+    ("doubleclick.net", "reklam"),
+    ("googlesyndication.com", "reklam"),
+    ("googleadservices.com", "reklam"),
+    ("adservice.google.com", "reklam"),
+    ("amazon-adsystem.com", "reklam"),
+    ("adnxs.com", "reklam"),
+    ("adsrvr.org", "reklam"),
+    ("rubiconproject.com", "reklam"),
+    ("pubmatic.com", "reklam"),
+    ("openx.net", "reklam"),
+    ("casalemedia.com", "reklam"),
+    ("criteo.com", "reklam"),
+    ("criteo.net", "reklam"),
+    ("taboola.com", "reklam"),
+    ("outbrain.com", "reklam"),
+    ("zedo.com", "reklam"),
+    ("adform.net", "reklam"),
+    ("smartadserver.com", "reklam"),
+    ("moatads.com", "reklam"),
+    ("serving-sys.com", "reklam"),
+    ("media.net", "reklam"),
+    ("propellerads.com", "reklam"),
+    ("popads.net", "reklam"),
+    ("yieldmo.com", "reklam"),
+    ("sharethrough.com", "reklam"),
+    ("teads.tv", "reklam"),
+    ("spotxchange.com", "reklam"),
+    ("sekindo.com", "reklam"),
+    ("revcontent.com", "reklam"),
+    ("mgid.com", "reklam"),
+    ("adroll.com", "reklam"),
+    ("yieldlab.net", "reklam"),
+    ("adition.com", "reklam"),
+    ("gumgum.com", "reklam"),
+    ("sizmek.com", "reklam"),
+    ("flashtalking.com", "reklam"),
+    ("innovid.com", "reklam"),
+    ("undertone.com", "reklam"),
+    ("tremorhub.com", "reklam"),
+    ("nativo.com", "reklam"),
+    ("plista.com", "reklam"),
+    ("ligatus.com", "reklam"),
+    ("360yield.com", "reklam"),
+    ("bidswitch.net", "reklam"),
+    ("smaato.net", "reklam"),
+    ("unityads.unity3d.com", "reklam"),
+    ("adcolony.com", "reklam"),
+    ("applovin.com", "reklam"),
+    ("vungle.com", "reklam"),
+    ("chartboost.com", "reklam"),
+    ("ironsrc.com", "reklam"),
+    ("startappservice.com", "reklam"),
+    // ---- İzleyiciler / analitik ----
+    ("google-analytics.com", "izleyici"),
+    ("analytics.google.com", "izleyici"),
+    ("googletagmanager.com", "izleyici"),
+    ("scorecardresearch.com", "izleyici"),
+    ("quantserve.com", "izleyici"),
+    ("quantcount.com", "izleyici"),
+    ("chartbeat.com", "izleyici"),
+    ("hotjar.com", "izleyici"),
+    ("hotjar.io", "izleyici"),
+    ("mixpanel.com", "izleyici"),
+    ("segment.com", "izleyici"),
+    ("segment.io", "izleyici"),
+    ("amplitude.com", "izleyici"),
+    ("fullstory.com", "izleyici"),
+    ("mouseflow.com", "izleyici"),
+    ("crazyegg.com", "izleyici"),
+    ("newrelic.com", "izleyici"),
+    ("nr-data.net", "izleyici"),
+    ("bugsnag.com", "izleyici"),
+    ("clarity.ms", "izleyici"),
+    ("bat.bing.com", "izleyici"),
+    ("connect.facebook.net", "izleyici"),
+    ("facebook.net", "izleyici"),
+    ("ads.linkedin.com", "izleyici"),
+    ("px.ads.linkedin.com", "izleyici"),
+    ("snap.licdn.com", "izleyici"),
+    ("analytics.tiktok.com", "izleyici"),
+    ("ads.tiktok.com", "izleyici"),
+    ("business-api.tiktok.com", "izleyici"),
+    ("ads.twitter.com", "izleyici"),
+    ("static.ads-twitter.com", "izleyici"),
+    ("analytics.twitter.com", "izleyici"),
+    ("sc-static.net", "izleyici"),
+    ("hs-analytics.net", "izleyici"),
+    ("hs-scripts.com", "izleyici"),
+    ("hubspot.net", "izleyici"),
+    ("intercom.io", "izleyici"),
+    ("intercomcdn.com", "izleyici"),
+    ("heapanalytics.com", "izleyici"),
+    ("kissmetrics.com", "izleyici"),
+    ("statcounter.com", "izleyici"),
+    ("matomo.cloud", "izleyici"),
+    ("mc.yandex.ru", "izleyici"),
+    ("smartlook.com", "izleyici"),
+    ("logrocket.com", "izleyici"),
+    ("lr-ingest.io", "izleyici"),
+    ("demdex.net", "izleyici"),
+    ("omtrdc.net", "izleyici"),
+    ("2o7.net", "izleyici"),
+    ("everesttech.net", "izleyici"),
+    ("krxd.net", "izleyici"),
+    ("bluekai.com", "izleyici"),
+    ("exelator.com", "izleyici"),
+    ("tapad.com", "izleyici"),
+    ("adsymptotic.com", "izleyici"),
+    ("agkn.com", "izleyici"),
+    ("rlcdn.com", "izleyici"),
+    ("crwdcntrl.net", "izleyici"),
+    ("adsafeprotected.com", "izleyici"),
+    ("moatpixel.com", "izleyici"),
+    ("doubleverify.com", "izleyici"),
+    // ---- Zararlı / istenmeyen ----
+    ("coinhive.com", "zararli"),
+    ("coin-hive.com", "zararli"),
+    ("cryptoloot.pro", "zararli"),
+    ("crypto-loot.com", "zararli"),
+    ("webmine.cz", "zararli"),
+    ("minero.cc", "zararli"),
+    ("jsecoin.com", "zararli"),
+    ("adf.ly", "zararli"),
+    ("shorte.st", "zararli"),
+    ("popcash.net", "zararli"),
+    ("propellerpops.com", "zararli"),
+    ("onclickads.net", "zararli"),
+    ("clickadu.com", "zararli"),
+    ("exoclick.com", "zararli"),
+    ("juicyads.com", "zararli"),
+    ("trafficjunky.net", "zararli"),
+    ("popmyads.com", "zararli"),
+    ("adcash.com", "zararli"),
+    ("hilltopads.net", "zararli"),
+    ("clickaine.com", "zararli"),
+];
+
+/// Engellenen kural sayısı (arayüzde "N kural" olarak gösterilir).
+pub fn rule_count() -> u32 {
+    BLOCKLIST.len() as u32
+}
+
+fn normalize(host: &str) -> String {
+    let lower = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    lower.strip_prefix("www.").unwrap_or(&lower).to_string()
+}
+
+fn matches(host: &str, domain: &str) -> bool {
+    if host == domain {
+        return true;
+    }
+    host.len() > domain.len() + 1
+        && host.ends_with(domain)
+        && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
+}
+
+/// Alan adının kategorisini döndürür (engelli değilse `None`).
+pub fn category_for_host(host: &str) -> Option<&'static str> {
+    let host = normalize(host);
+    if host.is_empty() {
+        return None;
+    }
+    BLOCKLIST
+        .iter()
+        .find(|(domain, _)| matches(&host, domain))
+        .map(|(_, category)| *category)
+}
+
+/// Yalnızca zararlı olarak işaretlenen alan adları için `true`.
+pub fn is_malware_host(host: &str) -> bool {
+    category_for_host(host) == Some("zararli")
+}
+
+/// Sekme webview'lerine enjekte edilecek koruma betiği (kural listesi gömülü).
+pub fn guard_script() -> String {
+    let mut list = String::with_capacity(BLOCKLIST.len() * 40);
+    list.push('[');
+    for (index, (domain, category)) in BLOCKLIST.iter().enumerate() {
+        if index > 0 {
+            list.push(',');
+        }
+        list.push_str("[\"");
+        list.push_str(domain);
+        list.push_str("\",\"");
+        list.push_str(category);
+        list.push_str("\"]");
+    }
+    list.push(']');
+
+    GUARD_JS.replace("__CN_BLOCKLIST__", &list)
+}
+
+/// Sayfadaki kalkan durumu ve sayaçları.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShieldSnapshot {
+    /// Engellenen toplam istek.
+    pub total: u32,
+    /// Bu site için kalkan duraklatıldı mı?
+    pub paused: bool,
+    /// Sayfanın alan adı.
+    pub site: String,
+    /// Yüklü kural sayısı.
+    pub rules: u32,
+    /// Kategoriye göre sayaçlar.
+    pub by_category: BTreeMap<String, u32>,
+    /// En çok engellenen alan adları.
+    pub hosts: Vec<ShieldHit>,
+}
+
+/// Engellenen tek bir alan adı.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ShieldHit {
+    pub host: String,
+    pub count: u32,
+}
+
+fn decode_snapshot(raw: &str) -> ShieldSnapshot {
+    let inner = jsbridge::plain(raw);
+    if inner.is_empty() || inner == "null" || inner == "undefined" {
+        return ShieldSnapshot::default();
+    }
+    serde_json::from_str(&inner).unwrap_or_default()
+}
+
+/// Aktif sekmenin kalkan sayaçlarını okur.
+#[tauri::command]
+pub async fn shield_status(app: AppHandle, label: String) -> Result<ShieldSnapshot, String> {
+    let Some(webview) = app.get_webview(&label) else {
+        return Ok(ShieldSnapshot {
+            rules: rule_count(),
+            ..ShieldSnapshot::default()
+        });
+    };
+
+    let raw = jsbridge::eval_json(
+        &webview,
+        "window.__cnShield ? window.__cnShield.snapshot() : 'null'",
+        Duration::from_millis(1200),
+    )
+    .await?;
+
+    let mut snapshot = decode_snapshot(&raw);
+    snapshot.rules = rule_count();
+    Ok(snapshot)
+}
+
+/// Kalkanı bu site için açar/kapatır ve güncel durumu döndürür.
+#[tauri::command]
+pub async fn shield_toggle(
+    app: AppHandle,
+    label: String,
+    enabled: bool,
+) -> Result<ShieldSnapshot, String> {
+    if let Some(webview) = app.get_webview(&label) {
+        let paused = if enabled { "false" } else { "true" };
+        let _ = webview.eval(format!(
+            "window.__cnShield && window.__cnShield.setPaused({paused})"
+        ));
+    }
+
+    shield_status(app, label).await
+}
