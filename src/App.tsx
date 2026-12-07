@@ -279,10 +279,13 @@ export default function App() {
 
     let stopped = false;
     let inFlight = false;
+    // İlk yoklamalar betiğin hazır olmasını bekler; erken kapanmayı önler.
+    let polls = 0;
 
     const tick = async () => {
       if (inFlight) return;
       inFlight = true;
+      polls += 1;
       try {
         const status = await editorStatus(activeLabel);
         if (stopped || !status) return;
@@ -306,6 +309,14 @@ export default function App() {
             setEditorStatusState(reset);
             notify(reset.message || "Sayfa orijinaline döndürüldü");
           }
+          return;
+        }
+
+        // Sayfa yenilendi/gezindi ve betik durumu sıfırlandıysa mod kapanır.
+        if (!status.active && polls > 2) {
+          editorTab.current = null;
+          setEditorActive(false);
+          setEditorStatusState(null);
           return;
         }
 
