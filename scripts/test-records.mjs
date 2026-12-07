@@ -149,6 +149,29 @@ check("finder.rs: betiği gömerek yükler", /include_str!\("\.\.\/scripts\/find
 /* ------------------------------ Rust motoru ---------------------------- */
 
 const sealRs = read("src-tauri", "src", "seal.rs");
+
+/**
+ * `async fn` gövdesinde tutulan `.lock()` çağrılarını bulur.
+ *
+ * `std::sync::MutexGuard` `Send` değildir; bir guard `await` üzerinden
+ * taşınırsa Tauri komutunun future'ı `Send` olmaz ve derleme kırılır.
+ * Bu yüzden async fonksiyonlarda ham `.lock()` **hiç** bulunmamalıdır:
+ * kilitler yalnızca senkron yardımcılarda (`is_locked`, `set_unlocked`,
+ * `cache_identity`, `with_key`, `drop_key`) alınır.
+ */
+function asyncLockSites(source) {
+  const definition = /^\s*(?:pub\s+)?(async\s+)?fn\s+(\w+)/;
+  let current = null;
+  const offenders = [];
+  source.split("\n").forEach((line, index) => {
+    const match = definition.exec(line);
+    if (match) current = { name: match[2], isAsync: Boolean(match[1]) };
+    if (line.includes(".lock()") && current?.isAsync) {
+      offenders.push(`${current.name}:${index + 1}`);
+    }
+  });
+  return offenders;
+}
 check("seal.rs: AES-256-GCM", /Aes256Gcm/.test(sealRs));
 check("seal.rs: 12 bayt nonce", /NONCE_LEN[^=]*=\s*12/.test(sealRs));
 check("seal.rs: 32 bayt anahtar", /KEY_LEN[^=]*=\s*32/.test(sealRs));
@@ -160,6 +183,35 @@ check("seal.rs: anahtarlık hizmeti Cracknostu", sealRs.includes('"Cracknostu"')
 check("seal.rs: 0600 mühür dosyası", /0o?600|0600/.test(sealRs));
 check("seal.rs: parmak izi 12 hex", /to_uppercase/.test(sealRs) && /take\(12\)|\[\.\.12\]/.test(sealRs));
 check("seal.rs: kilit anahtarı sıfırlar", /zeroize/i.test(sealRs));
+check(
+  "seal.rs: kilit yazımı yardımcıda (guard await'e taşınmaz)",
+  /fn set_unlocked\(value: bool\) -> Result<\(\), String>/.test(sealRs),
+);
+check("seal.rs: anahtar silme yardımcısı", /fn drop_key\(\)/.test(sealRs));
+check("seal.rs: ham `let mut unlocked` guard'ı kalmadı", !/let mut unlocked/.test(sealRs));
+check(
+  "seal.rs: async fonksiyonlarda .lock() yok (future Send)",
+  asyncLockSites(sealRs).length === 0,
+  asyncLockSites(sealRs).join(", "),
+);
+
+const unlockBody = sealRs.slice(
+  sealRs.indexOf("pub async fn seal_master_unlock"),
+  sealRs.indexOf("pub async fn seal_master_clear"),
+);
+check(
+  "seal.rs: kilit açma guard'ı await öncesinde bırakılır",
+  !unlockBody.includes("UNLOCKED.lock()") && unlockBody.includes("set_unlocked(true)"),
+);
+const ensureBody = sealRs.slice(
+  sealRs.indexOf("fn ensure_identity"),
+  sealRs.indexOf("fn read_identity_from_store"),
+);
+check(
+  "seal.rs: ensure_identity guard tutmaz, is_locked() kullanır",
+  ensureBody.includes("is_locked()") && !ensureBody.includes("UNLOCKED.lock()"),
+);
+
 check("seal.rs: geçmiş & şifre koleksiyonları", ["history", "bookmarks", "passwords", "downloads", "notes"].every((name) => sealRs.includes(`"${name}"`)));
 
 const pageRs = read("src-tauri", "src", "page.rs");
