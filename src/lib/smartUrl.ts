@@ -45,7 +45,6 @@ const SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const HOSTNAME_RE = /^[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+(?::\d{1,5})?(?:[/?#]\S*)?$/u;
 const LOCALHOST_RE = /^localhost(?::\d{1,5})?(?:[/?#]\S*)?$/i;
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:[/?#]\S*)?$/;
-const ABOUT_RE = /^about:/i;
 
 export function normalizeUrl(raw: string): string | null {
   const value = raw.trim();
@@ -76,10 +75,6 @@ export function resolveInput(raw: string, engineId: SearchEngineId): Resolution 
   const value = raw.trim();
   if (!value) return null;
 
-  if (ABOUT_RE.test(value)) {
-    return { kind: "url", url: "about:blank", host: "about" };
-  }
-
   const url = normalizeUrl(value);
   if (url) {
     let host = "";
@@ -103,7 +98,6 @@ export function resolveInput(raw: string, engineId: SearchEngineId): Resolution 
 export function hintFor(raw: string, engineId: SearchEngineId): string {
   const value = raw.trim();
   if (!value) return (SEARCH_ENGINES[engineId] ?? SEARCH_ENGINES.google).label;
-  if (ABOUT_RE.test(value)) return "Adrese git";
   if (normalizeUrl(value)) return "Adrese git";
   return `${(SEARCH_ENGINES[engineId] ?? SEARCH_ENGINES.google).label}'da ara`;
 }
