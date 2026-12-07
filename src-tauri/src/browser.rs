@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{editor, extensions, finder, reader, seal, shield, vault, zapper};
+use crate::{editor, extensions, finder, reader, seal, shield, ua, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -129,6 +129,9 @@ fn create_tab_webview(
     let history_ui = ui_label.to_string();
 
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
+        // Chrome kimliği: Web Store ve Google “Chrome İndir” uyarısı göstermez.
+        // Platforma göre seçilir (Windows/macOS/Linux/Android Chrome sürümü).
+        .user_agent(&ua::chrome_user_agent())
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.

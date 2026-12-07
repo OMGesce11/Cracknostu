@@ -34,6 +34,7 @@ import { IconButton } from "./IconButton";
 import { LayoutPopover } from "./LayoutPopover";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
+import type { BridgeTarget, PopularCard } from "../lib/extensionBridge";
 import { ZapperPopover } from "./ZapperPopover";
 import { MainMenu, type SidebarMode } from "./MainMenu";
 
@@ -121,6 +122,12 @@ type ToolbarProps = {
   onInstallExtensionHit: (hit: ScriptHit) => Promise<void>;
   /** Mağaza: Chrome Web Store / GreasyFork bağlantısını yeni sekmede aç. */
   onOpenExtensionLink: (url: string) => void;
+  /** Açık sayfada kurulabilir eklenti algılandıysa hedefi. */
+  extensionBridge?: BridgeTarget | null;
+  /** “Bu sayfadaki eklentiyi kur” akışı. */
+  onInstallExtensionFromPage?: () => Promise<void>;
+  /** Popüler karttan tek tıkla kur. */
+  onQuickInstallExtension?: (card: PopularCard) => Promise<void>;
 };
 
 export function Toolbar({
@@ -193,6 +200,9 @@ export function Toolbar({
   onSearchExtensions,
   onInstallExtensionHit,
   onOpenExtensionLink,
+  extensionBridge = null,
+  onInstallExtensionFromPage,
+  onQuickInstallExtension,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
@@ -696,18 +706,28 @@ export function Toolbar({
             aria-label="Eklentiler"
             aria-expanded={extensionsOpen}
             aria-haspopup="menu"
-            title="Eklentiler ve userscript'ler"
+            title={
+              extensionBridge
+                ? `Bu sayfada kurulabilir eklenti var: ${extensionBridge.name}`
+                : "Eklentiler ve userscript'ler"
+            }
             data-extensions-toggle
+            data-extension-bridge-available={extensionBridge ? "true" : undefined}
             className={cn(
               "relative grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
               extensionsOpen
                 ? "bg-accent/12 text-accent"
-                : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+                : extensionBridge
+                  ? "bg-accent/10 text-accent ring-1 ring-accent/35 hover:bg-accent/16"
+                  : "text-inkmuted hover:bg-ink/8 hover:text-ink",
             )}
           >
             <Puzzle size={16} strokeWidth={1.5} />
             {activeExtensionCount > 0 && (
               <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+            )}
+            {extensionBridge && !extensionsOpen && (
+              <span className="absolute inset-0 rounded-lg ring-2 ring-accent/25 animate-pulse-soft" />
             )}
           </button>
 
@@ -723,6 +743,9 @@ export function Toolbar({
               onInstallHit={onInstallExtensionHit}
               onOpenLink={onOpenExtensionLink}
               onClose={() => setExtensionsOpen(false)}
+              bridge={extensionBridge}
+              onInstallFromPage={onInstallExtensionFromPage}
+              onQuickInstall={onQuickInstallExtension}
             />
           )}
         </div>

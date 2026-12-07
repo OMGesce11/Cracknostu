@@ -117,6 +117,51 @@ check("panel: .crx sınırı yazılı", markup.includes(".crx") && markup.includ
 check("panel: eklenen betik listesi", markup.includes("Kendi Betiğim"));
 check("panel: dosyadan ekle düğmesi", markup.includes("Dosyadan ekle"));
 
+/* --- Chrome Web Store köprüsü: sayfada eklenti algılandığında --- */
+
+const bridgeMarkup = renderToStaticMarkup(
+  React.createElement(ExtensionsPanel, {
+    extensions,
+    busy: false,
+    onToggle: noop,
+    onAddFromFile: noop,
+    onRemove: noop,
+    onInstallUrl: async () => {},
+    onSearch: async () => [],
+    onInstallHit: async () => {},
+    onOpenLink: noop,
+    onClose: noop,
+    bridge: {
+      kind: "chromestore",
+      id: "cjpalhdlnbpafiamejdnhcphjbkeiagm",
+      name: "uBlock Origin",
+      query: "uBlock",
+      label: "Chrome Web Store · uBlock Origin",
+    },
+    onInstallFromPage: async () => {},
+    onQuickInstall: async () => {},
+  }),
+);
+
+check("köprü: panelde eklenti bandı yok (algılanmadıysa)", !markup.includes("data-extension-bridge"));
+check("köprü: bant görünür", bridgeMarkup.includes("data-extension-bridge"));
+check("köprü: eklenti adı yazılır", bridgeMarkup.includes("uBlock Origin"));
+check(
+  "köprü: “Bu Sayfadaki Eklentiyi Cracknostu'ya Kur” düğmesi",
+  bridgeMarkup.includes("Bu Sayfadaki Eklentiyi Cracknostu&#x27;ya Kur") ||
+    bridgeMarkup.includes("Bu Sayfadaki Eklentiyi Cracknostu'ya Kur"),
+);
+check("köprü: kur düğmesi işaretli", bridgeMarkup.includes("data-bridge-install"));
+check("köprü: popüler kartlar bölümü", bridgeMarkup.includes("data-popular-cards"));
+check(
+  "köprü: 8 popüler kart",
+  (bridgeMarkup.match(/data-popular-card=/g) ?? []).length === 8,
+  String((bridgeMarkup.match(/data-popular-card=/g) ?? []).length),
+);
+check("köprü: Return YouTube Dislike kartı", bridgeMarkup.includes("Return YouTube Dislike"));
+check("köprü: karanlık kaydırma çubuğu kartı", bridgeMarkup.includes("Karanlık Kaydırma Çubuğu"));
+check("köprü: GreasyFork araması yazılır", bridgeMarkup.includes("uBlock"));
+
 fs.unlinkSync(moduleFile);
 
 const failed = results.filter(([ok]) => !ok).length;
