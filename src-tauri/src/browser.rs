@@ -344,6 +344,28 @@ pub async fn tab_sync(request: TabSyncRequest) -> Result<(), String> {
     Ok(())
 }
 
+/// Alt webview'i kapatır.
+///
+/// `Webview::close` (ve `hide`/`show`/`set_focus` gibi yerleşim metotları)
+/// Tauri v2'de yalnızca `#[cfg(desktop)]` hedeflerinde tanımlıdır. Mobilde
+/// uygulamanın tek bir webview'i olur ve sekmeler arayüz katmanında
+/// (iframe) gösterildiği için kapatılacak alt webview yoktur; bu yüzden mobil
+/// sürüm yalnızca sekme kaydının temizlenmesine izin verir.
+#[cfg(desktop)]
+fn close_child_webview(app: &AppHandle, label: &str) -> Result<(), String> {
+    if let Some(child) = app.get_webview(label) {
+        child.close().map_err(to_string_err)?;
+    }
+    Ok(())
+}
+
+/// Mobilde alt webview bulunmaz; kapatma isteği sessizce yok sayılır.
+#[cfg(mobile)]
+fn close_child_webview(app: &AppHandle, label: &str) -> Result<(), String> {
+    let _ = (app, label);
+    Ok(())
+}
+
 /// Sekmeyi (alt webview'i) kapatır.
 #[tauri::command]
 pub async fn tab_close(
@@ -352,9 +374,7 @@ pub async fn tab_close(
     state: State<'_, AppState>,
     label: String,
 ) -> Result<(), String> {
-    if let Some(child) = app.get_webview(&label) {
-        child.close().map_err(to_string_err)?;
-    }
+    close_child_webview(&app, &label)?;
     state.remove_owned_webview(webview.label(), &label);
     Ok(())
 }
@@ -390,9 +410,7 @@ pub async fn tabs_close_all(
 ) -> Result<(), String> {
     let labels = state.owned_webviews(webview.label());
     for label in labels {
-        if let Some(child) = app.get_webview(&label) {
-            let _ = child.close();
-        }
+        let _ = close_child_webview(&app, &label);
     }
     state.set_owned_webviews(webview.label(), Vec::new());
     Ok(())

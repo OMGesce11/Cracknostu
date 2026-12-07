@@ -7,7 +7,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Webview};
 
-use crate::browser::{self, MAIN_LABEL};
+use crate::browser::MAIN_LABEL;
 use crate::state::AppState;
 
 /// Birleştirme sonrası ana pencereye gönderilen sekme adresleri.
@@ -60,7 +60,7 @@ pub async fn window_detach(
     url: String,
     title: String,
 ) -> Result<String, String> {
-    browser::open_detached_window(&app, &state, &url, &title)
+    crate::browser::open_detached_window(&app, &state, &url, &title)
 }
 
 /// Mobilde pencere çoğaltma desteklenmez.
