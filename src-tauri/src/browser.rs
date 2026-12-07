@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{reader, shield, vault, zapper};
+use crate::{extensions, reader, shield, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -178,6 +178,10 @@ fn create_tab_webview(
             if matches!(payload.event(), PageLoadEvent::Finished) {
                 zapper::apply_for(&webview, payload.url().as_str());
             }
+
+            // Etkin eklentiler (gece modu, reklam atlama, userscript'ler …).
+            // Aynı belgede iki kez çalışmaz: betikler kendi kimliğiyle korunur.
+            extensions::inject(&webview, payload.url().as_str());
 
             emit(
                 webview.app_handle(),

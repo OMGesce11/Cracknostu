@@ -1,4 +1,5 @@
 mod browser;
+mod extensions;
 mod jsbridge;
 mod reader;
 mod shield;
@@ -41,6 +42,12 @@ pub fn run() {
             zapper::zapper_forget,
             reader::reader_extract,
             reader::pdf_save,
+            extensions::extensions_list,
+            extensions::extensions_toggle,
+            extensions::extensions_add,
+            extensions::extensions_remove,
+            extensions::extensions_apply,
+            extensions::extensions_fetch,
         ])
         .run(tauri::generate_context!())
         .expect("Cracknostu başlatılamadı");

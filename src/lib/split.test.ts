@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { computePaneRects, splitKind, SPLIT_GAP } from "./split.ts";
+import {
+  AI_DEFAULT,
+  AI_GAP,
+  AI_HEADER,
+  AI_MAX,
+  AI_MIN,
+  clampAiWidth,
+  computePaneRects,
+  layoutWithAi,
+  splitKind,
+  SPLIT_GAP,
+} from "./split.ts";
 
 const size = { width: 1000, height: 600 };
 
@@ -59,4 +70,35 @@ test("bölme türü panel sayısına göre belirlenir", () => {
   assert.equal(splitKind(2, "horizontal"), "horizontal");
   assert.equal(splitKind(3, "vertical"), "grid");
   assert.equal(splitKind(4, "horizontal"), "grid");
+});
+
+test("yan panel kapalıyken ana içerik tüm alanı kullanır", () => {
+  const layout = layoutWithAi(size, null);
+  assert.equal(layout.panel, null);
+  assert.deepEqual(layout.main, { width: 1000, height: 600 });
+});
+
+test("yan panel açıkken ana içerik panel + boşluk kadar daralır", () => {
+  const layout = layoutWithAi(size, AI_DEFAULT);
+  assert.ok(layout.panel);
+  assert.equal(layout.panel!.width, AI_DEFAULT);
+  assert.equal(layout.panel!.x, 1000 - AI_DEFAULT);
+  assert.equal(layout.panel!.y, AI_HEADER);
+  assert.equal(layout.panel!.height, 600 - AI_HEADER);
+  assert.equal(layout.main.width, 1000 - AI_DEFAULT - AI_GAP);
+  // İki alan çakışmıyor: ana içeriğin sağ kenarı panelin sol kenarını geçmiyor.
+  assert.ok(layout.main.width <= layout.panel!.x - AI_GAP);
+});
+
+test("yan panel genişliği sınırlanır", () => {
+  assert.equal(clampAiWidth(10, 1000), AI_MIN);
+  assert.equal(clampAiWidth(99999, 1600), AI_MAX);
+  const narrow = clampAiWidth(AI_DEFAULT, 640);
+  assert.ok(narrow >= AI_MIN && narrow <= 640 - AI_GAP - 320, `beklenmeyen genişlik: ${narrow}`);
+});
+
+test("dar pencerede panel tamamen kaybolmaz, ana içerik sıfıra inmez", () => {
+  const layout = layoutWithAi({ width: 520, height: 400 }, AI_DEFAULT);
+  assert.ok(layout.panel!.width >= AI_MIN);
+  assert.ok(layout.main.width >= 0);
 });

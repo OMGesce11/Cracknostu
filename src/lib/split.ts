@@ -66,3 +66,67 @@ export function splitKind(count: number, orientation: "vertical" | "horizontal")
   if (count >= 3) return "grid";
   return orientation;
 }
+
+/* ------------------------------------------------------------------ *
+ * Yapay zekâ yan paneli (Duck.ai)
+ * ------------------------------------------------------------------ */
+
+/** Ana içerik ile yan panel arasındaki boşluk (CSS `gap-2`). */
+export const AI_GAP = 8;
+/** Panelin en dar hâli. */
+export const AI_MIN = 280;
+/** Açılıştaki varsayılan genişlik. */
+export const AI_DEFAULT = 380;
+/** Panelin en geniş hâli. */
+export const AI_MAX = 720;
+/** Panel başlığının yüksekliği; alt webview bu başlığın altına yerleşir. */
+export const AI_HEADER = 36;
+/** Ana içeriğin panel yüzünden inebileceği en dar genişlik. */
+const AI_MAIN_MIN = 320;
+
+/** Panel genişliğini pencereye göre güvenli aralığa çeker. */
+export function clampAiWidth(width: number, available: number): number {
+  const upperByWindow = Math.max(AI_MIN, Math.min(AI_MAX, Math.round(available - AI_GAP - AI_MAIN_MIN)));
+  const value = Number.isFinite(width) ? width : AI_DEFAULT;
+  return Math.round(Math.min(upperByWindow, Math.max(AI_MIN, value)));
+}
+
+export type AiLayout = {
+  /** Yan panel açıkken ana içeriğin (sekmelerin) kullanabileceği alan. */
+  main: Size;
+  /** Alt webview'in yerleşeceği dikdörtgen; panel kapalıysa `null`. */
+  panel: PaneRect | null;
+};
+
+/**
+ * Yan panel açık/kapalı durumuna göre yerleşimi hesaplar.
+ *
+ * Aynı sonuç hem DOM yerleşiminde (ana içerik alanı) hem de alt webview'in
+ * konumlandırılmasında kullanılır; böylece iki katman birbirinin üstüne binmez.
+ */
+export function layoutWithAi(
+  size: Size,
+  width: number | null,
+  gap = AI_GAP,
+  header = AI_HEADER,
+): AiLayout {
+  const totalWidth = Math.max(0, Math.round(size.width));
+  const totalHeight = Math.max(0, Math.round(size.height));
+
+  if (width === null) {
+    return { main: { width: totalWidth, height: totalHeight }, panel: null };
+  }
+
+  const panelWidth = clampAiWidth(width, totalWidth);
+  const mainWidth = Math.max(0, totalWidth - panelWidth - gap);
+
+  return {
+    main: { width: mainWidth, height: totalHeight },
+    panel: {
+      x: Math.max(0, totalWidth - panelWidth),
+      y: Math.max(0, header),
+      width: panelWidth,
+      height: Math.max(0, totalHeight - header),
+    },
+  };
+}

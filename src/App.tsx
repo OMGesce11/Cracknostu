@@ -1,5 +1,6 @@
 import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AiSidebar } from "./components/AiSidebar";
 import { HomePage } from "./components/HomePage";
 import { OfflineStrip } from "./components/OfflineStrip";
 import { PreferencesDialog, type PreferenceSection } from "./components/PreferencesDialog";
@@ -30,13 +31,24 @@ import {
   zapperPoll,
   type ZapRule,
 } from "./lib/bridge";
+import {
+  addExtension,
+  applyExtensions,
+  fetchUserscript,
+  listExtensions,
+  removeExtension,
+  toggleExtension,
+  type ExtensionItem,
+} from "./lib/extensions";
 import { isVerticalTabBar } from "./lib/layout";
+import { setOverlay, useAnyOverlayOpen } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
-import { usePersistentFlag, usePreferences } from "./lib/preferences";
+import { usePersistentFlag, usePersistentNumber, usePreferences } from "./lib/preferences";
 import { fileNameOf, saveCleanPdf } from "./lib/reader";
-import { computePaneRects } from "./lib/split";
+import { AI_DEFAULT, computePaneRects, layoutWithAi } from "./lib/split";
 import { applyTheme } from "./lib/theme";
 import { cn, hostOf } from "./lib/utils";
+import { parseUserscript, scriptNameFromFile, scriptNameFromUrl } from "./lib/userscript";
 import {
   deleteVaultEntry,
   isVaultUrl,
@@ -49,6 +61,9 @@ import {
 } from "./lib/vault";
 
 type Notice = { text: string; tone: "info" | "error" };
+
+/** Yapay zekâ yan panelinde açılan adres. */
+const AI_URL = "https://duck.ai";
 
 export default function App() {
   const { preferences, update, updateLayout, updateHome, updateTheme, resetTheme } = usePreferences();
@@ -87,8 +102,27 @@ export default function App() {
   /* ---------- Temiz PDF ---------- */
   const [savingPdf, setSavingPdf] = useState(false);
 
+  /* ---------- Yapay zekâ yan paneli (Duck.ai) ---------- */
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiWidth, setAiWidth] = usePersistentNumber("cracknostu.ai.width", AI_DEFAULT);
+  /** Panelin alt webview etiketi (oturum başına benzersiz). */
+  const aiLabel = useMemo(() => `ai-${Math.random().toString(36).slice(2, 8)}`, []);
+
+  /* ---------- Eklentiler ---------- */
+  const [extensions, setExtensions] = useState<ExtensionItem[]>([]);
+  const [extensionsBusy, setExtensionsBusy] = useState(false);
+
   const contentRef = useRef<HTMLDivElement>(null);
   const rect = useContentRect(contentRef);
+
+  /** Herhangi bir menü/popover/dialog açık mı? Açıksa alt webview'ler gizlenir. */
+  const overlayOpen = useAnyOverlayOpen();
+
+  // Ayarlar penceresi de bir katmandır: açıkken sayfa gizlenir.
+  useEffect(() => {
+    setOverlay("preferences", section !== null);
+    return () => setOverlay("preferences", false);
+  }, [section]);
 
   /** Rust tarafına en son gönderilen adres — gereksiz yeniden yüklemeyi önler. */
   const renderedUrl = useRef<Record<string, string>>({});
@@ -254,6 +288,107 @@ export default function App() {
     );
   }, [notify, zapperSite]);
 
+  /* ---------- Eklentiler ---------- */
+  useEffect(() => {
+    void (async () => {
+      setExtensions(await listExtensions());
+    })();
+  }, []);
+
+  /** Listeyi günceller ve açık sayfaya hemen uygular (yenileme beklemeden). */
+  const syncExtensions = useCallback(
+    async (next: ExtensionItem[]) => {
+      setExtensions(next);
+      if (activeUrl && !offline) await applyExtensions(activeLabel, activeUrl);
+    },
+    [activeLabel, activeUrl, offline],
+  );
+
+  const handleToggleExtension = useCallback(
+    (id: string, enabled: boolean) => {
+      void (async () => {
+        setExtensionsBusy(true);
+        try {
+          await syncExtensions(await toggleExtension(id, enabled));
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Eklenti değiştirilemedi", "error");
+        } finally {
+          setExtensionsBusy(false);
+        }
+      })();
+    },
+    [notify, syncExtensions],
+  );
+
+  const handleAddExtensionFromUrl = useCallback(
+    (url: string) => {
+      void (async () => {
+        setExtensionsBusy(true);
+        try {
+          const code = await fetchUserscript(url);
+          const meta = parseUserscript(code, scriptNameFromUrl(url));
+          await syncExtensions(
+            await addExtension({
+              name: meta.name,
+              matches: meta.matches,
+              code,
+              origin: url,
+            }),
+          );
+          notify(`${meta.name} eklendi`);
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Betik eklenemedi", "error");
+        } finally {
+          setExtensionsBusy(false);
+        }
+      })();
+    },
+    [notify, syncExtensions],
+  );
+
+  const handleAddExtensionFromFile = useCallback(
+    (file: File) => {
+      void (async () => {
+        setExtensionsBusy(true);
+        try {
+          const code = await file.text();
+          const meta = parseUserscript(code, scriptNameFromFile(file.name));
+          await syncExtensions(
+            await addExtension({
+              name: meta.name,
+              matches: meta.matches,
+              code,
+              origin: file.name,
+            }),
+          );
+          notify(`${meta.name} eklendi`);
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Dosya okunamadı", "error");
+        } finally {
+          setExtensionsBusy(false);
+        }
+      })();
+    },
+    [notify, syncExtensions],
+  );
+
+  const handleRemoveExtension = useCallback(
+    (id: string) => {
+      void (async () => {
+        setExtensionsBusy(true);
+        try {
+          await syncExtensions(await removeExtension(id));
+          notify("Betik silindi");
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "Betik silinemedi", "error");
+        } finally {
+          setExtensionsBusy(false);
+        }
+      })();
+    },
+    [notify, syncExtensions],
+  );
+
   const handleCopyAddress = useCallback(async () => {
     if (!activeUrl) {
       notify("Kopyalanacak adres yok", "error");
@@ -408,6 +543,18 @@ export default function App() {
   /* ---------- Bölünmüş panel geometrisi ---------- */
   // Bölme yokken de tek panel vardır: aktif sekme.
   const paneTabs = browser.panes.length > 0 ? browser.panes : [activeTab];
+
+  // Yan panel açıksa ana içerik o kadar daralır; aynı hesap hem DOM hem
+  // alt webview yerleşiminde kullanılır (iki taraf üst üste binmesin).
+  const aiLayout = useMemo(
+    () =>
+      layoutWithAi(
+        { width: rect.width, height: rect.height },
+        aiOpen && !isMobileShell ? aiWidth : null,
+      ),
+    [aiOpen, aiWidth, rect.width, rect.height],
+  );
+
   const paneRects = useMemo(
     () =>
       computePaneRects(
@@ -415,18 +562,29 @@ export default function App() {
         browser.splitOrientation,
         browser.splitRatio,
         browser.splitRowRatio,
-        { width: rect.width, height: rect.height },
+        aiLayout.main,
       ),
-    [paneTabs.length, browser.splitOrientation, browser.splitRatio, browser.splitRowRatio, rect.width, rect.height],
+    [
+      paneTabs.length,
+      browser.splitOrientation,
+      browser.splitRatio,
+      browser.splitRowRatio,
+      aiLayout.main,
+    ],
   );
 
   /* ---------- Sekme webview senkronizasyonu ---------- */
   useEffect(() => {
     if (!isTauriRuntime) return;
     if (rect.width < 2 || rect.height < 2) return;
-    if (vaultOpen) return;
 
     const timer = window.setTimeout(() => {
+      // Kasa kitaplığı içerik alanını kaplar: sekmeler tamamen gizlenir.
+      if (vaultOpen) {
+        void syncTab({ panes: [], visible: false, focus: null });
+        return;
+      }
+
       let focusLabel: string | null = null;
       const panes = paneTabs
         .map((tab, index) => {
@@ -449,15 +607,32 @@ export default function App() {
         })
         .filter((pane): pane is NonNullable<typeof pane> => Boolean(pane));
 
+      // Duck.ai yan paneli de gerçek bir alt webview olarak yerleştirilir.
+      if (aiLayout.panel) {
+        panes.push({
+          label: aiLabel,
+          url: AI_URL,
+          navigate: false,
+          x: rect.x + aiLayout.panel.x,
+          y: rect.y + aiLayout.panel.y,
+          width: aiLayout.panel.width,
+          height: aiLayout.panel.height,
+        });
+      }
+
+      const tabLabels = panes.filter((pane) => pane.label !== aiLabel).map((pane) => pane.label);
+
       void syncTab({
         panes,
-        visible: section === null,
-        focus: focusLabel ?? (panes.length === 1 ? panes[0].label : null),
+        // Menü/popover/dialog açıkken alt webview'ler gizlenir: aksi hâlde
+        // açılır kutular yerel webview katmanının altında kalıyordu.
+        visible: !overlayOpen && !vaultOpen,
+        focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
       });
     }, 90);
 
     return () => window.clearTimeout(timer);
-  }, [paneTabs, paneRects, rect, section, vaultOpen, activeLabel]);
+  }, [paneTabs, paneRects, rect, overlayOpen, vaultOpen, activeLabel, aiLayout, aiLabel]);
 
   /* ---------- Eylemler ---------- */
   const handleCloseTab = useCallback(
@@ -774,6 +949,14 @@ export default function App() {
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
       onCopyAddress={() => void handleCopyAddress()}
+      aiOpen={aiOpen}
+      onToggleAi={() => setAiOpen((value) => !value)}
+      extensions={extensions}
+      extensionsBusy={extensionsBusy}
+      onToggleExtension={handleToggleExtension}
+      onAddExtensionFromUrl={handleAddExtensionFromUrl}
+      onAddExtensionFromFile={handleAddExtensionFromFile}
+      onRemoveExtension={handleRemoveExtension}
     />
   );
 
@@ -861,7 +1044,8 @@ export default function App() {
             </div>
           )}
 
-          <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden">
+          <div ref={contentRef} className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
+            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
             {vaultOpen ? (
               <VaultPage
                 entries={vaultEntries}
@@ -876,7 +1060,7 @@ export default function App() {
                 activeId={browser.activeId}
                 rects={paneRects}
                 orientation={browser.splitOrientation}
-                size={rect}
+                size={aiLayout.main}
                 onFocus={handleSelectTab}
                 onRatio={browser.setRatio}
                 onRowRatio={browser.setRowRatio}
@@ -899,6 +1083,17 @@ export default function App() {
                 engine={preferences.engine}
                 home={layout.home}
                 onNavigate={handleSubmitAddress}
+              />
+            )}
+            </div>
+
+            {aiOpen && !isMobileShell && (
+              <AiSidebar
+                width={aiLayout.panel?.width ?? aiWidth}
+                availableWidth={rect.width}
+                onWidth={setAiWidth}
+                onClose={() => setAiOpen(false)}
+                webviewVisible={!overlayOpen && !vaultOpen && isTauriRuntime}
               />
             )}
           </div>

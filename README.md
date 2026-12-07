@@ -103,6 +103,33 @@
 | --- |
 | ![Mobil](docs/screenshot-mobile.jpg) |
 
+### ADIM 6 — açılır katman düzeltmesi, Duck.ai paneli, eklentiler
+
+- [x] **Açılır menüler artık sayfanın altında kalmıyor** — Tauri'nin alt
+  webview'leri arayüzün üstünde çizildiği için `⋯` menüsü, kalkan, zapper, düzen,
+  eklenti paneli ve sekme sağ tık menüsü sayfanın arkasında kalıyordu. Artık
+  **herhangi bir katman açıkken** (`src/lib/overlay.ts` → `isAnyOverlayOpen`)
+  `tab_sync` `visible: false` ile çağrılır, tüm alt webview'ler gizlenir; katman
+  kapandığı an aynı dikdörtgenlerle geri gösterilir. Gizleme sayfayı boşaltmaz,
+  oturum/scroll korunur.
+- [x] **Duck.ai yapay zekâ yan paneli** — araç çubuğunun en sağındaki 1.5px
+  **kıvılcım** simgesi sağda genişliği fareyle ayarlanabilen (varsayılan 380 px,
+  280–720 arası) bir panel açar. Panelin içinde `https://duck.ai` **gerçek bir alt
+  webview'de** yüklenir (hesap gerekmez). Panel açılınca ortadaki sayfa panelleri
+  `layoutWithAi()` ölçümüyle sola daralır, iki taraf üst üste binmez; simgeye
+  tekrar basınca panel kapanır ve sayfa tam genişliğe döner. Panel başlığındaki
+  tutamak sürüklenir, çift tıklama varsayılan genişliğe döndürür.
+- [x] **Eklenti ve userscript yöneticisi** — araç çubuğundaki **yapboz** simgesi
+  paneli açar: *Her Siteye Gece Modu*, *YouTube Reklam ve Sponsor Atlama*,
+  *Otomatik Çerez Reddedici*, *Sayfa Yakınlaştırıcı ve Yazı Büyütücü* tek tıkla
+  açılıp kapanır. Ayrıca internetten **URL** yapıştırarak veya **dosya seçerek**
+  Tampermonkey/Violentmonkey uyumlu `.user.js` betiği eklenir; `@name` ve
+  `@match` başlıkları ayrıştırılır, eşleşen sitelerde otomatik çalışır.
+  Betikler Rust tarafında `app_data_dir/extensions/` altında saklanır
+  (`extensions.json` + `scripts/<id>.js`) ve her sayfa yüklemesinde
+  (`on_page_load`) etkin olanlar enjekte edilir. Kapatınca `__cnCleanup`
+  kancalarıyla sayfa eski hâline döner.
+
 ---
 
 ## Hızlı başlangıç
@@ -134,7 +161,8 @@ npm run android:apk    # Android: .apk
 > adım komutlar, imzalama, telefona kurma, sık hatalar) → [`BUILD.md`](BUILD.md).
 > Windows paketleri Linux'ta derlenemez; `.github/workflows/build.yml` (Actions →
 > Paketler → Run workflow) Linux `.deb`/`.AppImage`, Windows `.msi`/`.exe` ve
-> Android `.apk` dosyalarını tek seferde üretip Artifacts'a yükler.
+> Android `.apk` dosyalarını tek seferde üretir, ardından **GitHub Releases**
+> sayfasına (`releases/tag/latest`) otomatik yayınlar.
 
 Yalnızca arayüzü tarayıcıda görmek için:
 
@@ -149,8 +177,10 @@ npm run dev            # http://localhost:1420
 ### Testler
 
 ```bash
-npm run test:logic     # panel geometrisi + canlı tema (13 doğrulama)
+npm run test:logic     # panel/yan panel geometrisi, tema, userscript, katman (26 doğrulama)
 npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
+npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 12 doğrulama)
+npm test               # üçü birlikte
 npx tsc -p tsconfig.json --noEmit
 ```
 
@@ -316,7 +346,7 @@ rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 
 | Komut | Parametreler | Görev |
 | --- | --- | --- |
-| `tab_sync` | `request: { panes[], visible, focus }` | Görünen **panelleri** (bölünmüş ekran) oluşturur, konumlandırır, gösterir; bu pencerenin diğer sekmelerini gizler. `visible=false` iken (ayarlar/kasa açık) tümü gizlenir. `panes[]` her biri için `label, url, navigate, x, y, width, height` taşır. |
+| `tab_sync` | `request: { panes[], visible, focus }` | Görünen **panelleri** (bölünmüş ekran + Duck.ai paneli) oluşturur, konumlandırır, gösterir; bu pencerenin diğer sekmelerini gizler. `visible=false` iken (açılır menü/ayar/kasa açık) tümü gizlenir. `panes[]` her biri için `label, url, navigate, x, y, width, height` taşır. |
 | `tab_close` | `label` | Sekmenin alt webview'ünü kapatır. |
 | `tab_reload` | `label` | Sekmeyi yeniler (yalnızca çağıran pencerenin sekmesi). |
 | `tabs_close_all` | — | Çağıran pencerenin tüm sekme webview'lerini kapatır. |
@@ -337,6 +367,12 @@ rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 | `zapper_rules` / `zapper_forget` / `zapper_clear` | `site[, selector]` | Bir alan adının kurallarını listeler, tek kuralı veya tümünü siler. |
 | `reader_extract` | `label` | Sayfadan ana içeriği çıkarır: başlık, künye, blok listesi, okuma süresi. |
 | `pdf_save` | `filename, data` (base64) | Üretilen PDF'i İndirilenler klasörüne yazar, tam yolu döndürür. |
+| `extensions_list` | — | Hazır + özel eklentileri ve açık/kapalı durumlarını listeler. |
+| `extensions_toggle` | `id, enabled` | Eklentiyi açar/kapatır, güncel listeyi döndürür. |
+| `extensions_add` | `name, matches[], code, origin` | Özel `.user.js` betiğini `extensions/scripts/` altına yazar. |
+| `extensions_remove` | `id` | Özel betiği ve dosyasını siler. |
+| `extensions_apply` | `label, url` | Açık sayfada geri alma kancalarını çalıştırıp etkin eklentileri yeniden enjekte eder. |
+| `extensions_fetch` | `url` | Uzaktaki `.user.js` dosyasını indirir (CORS engeli yok). |
 
 `tab_sync`, `vault_save`, `shield_status` ve `shield_toggle` **async** komutlardır: webview
 yanıtını beklerken ana iş parçacığını ve async çalışma zamanını kilitlememek için
@@ -380,6 +416,13 @@ ayırıcı ile gerçek sayfa birbirinden kopmaz. Kenar çubuğu daraltıldığı
 sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında veya
 çevrimdışı şerit göründüğünde paneller yeni konuma taşınır/gizlenir.
 
+Duck.ai paneli açıkken ana içerik genişliği `layoutWithAi()` ile hesaplanır ve
+**hem DOM yerleşimi hem de alt webview dikdörtgeni** aynı sayıyı kullanır; yan
+panel ile sekmeler hiçbir zaman üst üste binmez. Açılır bir katman (menü,
+popover, ayar penceresi, sekme sağ tık menüsü) açıldığında `visible: false`
+gönderilir: yerel alt webview katmanı arayüzün üstünde çizildiği için menüler
+ancak bu şekilde görünür ve tıklanabilir kalır.
+
 ---
 
 ## Klasör yapısı
@@ -388,9 +431,10 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 .
 ├── BUILD.md                  # Linux + Android + Windows paketleme kılavuzu
 ├── .github/workflows/
-│   └── build.yml             # CI: Linux + Windows + Android (elle başlatılır)
+│   └── build.yml             # CI: 3 platform derle + GitHub Releases'e yayınla
 ├── scripts/
-│   └── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
+│   ├── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
+│   └── test-extensions.mjs   # hazır eklenti betiklerini jsdom'da dener
 ├── index.html
 ├── package.json
 ├── vite.config.ts
@@ -422,6 +466,8 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 │   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
 │   │   ├── HomePage.tsx      # logo, saat, arama, kısayollar (sıralanabilir)
 │   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
+│   │   ├── AiSidebar.tsx     # Duck.ai yan paneli (sürüklenebilir genişlik)
+│   │   ├── ExtensionsPanel.tsx# eklenti yöneticisi (hazır + .user.js)
 │   │   ├── PreferencesDialog.tsx · Clock.tsx · IconButton.tsx
 │   ├── hooks/
 │   │   ├── useBrowser.ts     # sekme + panel (bölme) durumu
@@ -436,6 +482,9 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 │   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
 │   │   ├── smartUrl.ts       # akıllı adres/arama çözümleyici
 │   │   ├── platform.ts       # masaüstü/mobil kabuk algılama
+│   │   ├── overlay.ts        # açılır katman kaydı (menü açıkken webview gizle)
+│   │   ├── extensions.ts     # eklenti köprüsü (liste/aç-kapat/ekle/sil)
+│   │   ├── userscript.ts     # .user.js başlık çözümleyici + alan adı eşleşmesi
 │   │   ├── reader.ts         # temiz okuma akışı (font + PDF + kayıt)
 │   │   ├── pdf.ts            # sade A4 PDF üreteci (pdf-lib + gömülü fontlar)
 │   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
@@ -454,7 +503,9 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
     │   ├── vault_capture.js  # sayfa yakalama (DOM → tek dosya)
     │   ├── shield_guard.js   # sayfa bağlamındaki kalkan
     │   ├── zapper.js         # kutu seçimi, vurgulama, kalıcı kurallar
-    │   └── reader.js         # menü/reklam atlayan içerik çıkarıcı
+    │   ├── reader.js         # menü/reklam atlayan içerik çıkarıcı
+    │   └── extensions/       # hazır eklentiler: dark_mode, youtube_clean,
+    │                          cookie_decline, zoom_boost (.js)
     ├── icons/                # app-icon.png (1024) + .ico + .icns + android/ + ios/
     └── src/
         ├── main.rs
@@ -466,6 +517,7 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
         ├── vault.rs          # çevrimdışı kasa + vault:// protokolü
         ├── shield.rs         # kural listesi + kalkan komutları
         ├── zapper.rs         # alan adı bazlı gizleme kuralları (zapper.json)
+        ├── extensions.rs     # eklenti deposu (app_data_dir/extensions) + enjeksiyon
         └── reader.rs         # içerik çıkarma + PDF'i diske yazma
 ```
 
@@ -577,6 +629,21 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
   verileri temizlenirse sıfırlanır.
 - Zararlı alan adı engeli yalnızca üst düzey gezinmede uygulanır; alt kaynaklar
   sayfa betiğiyle engellenir.
+
+**Yapay zekâ paneli ve eklentiler**
+
+- Duck.ai paneli ve eklenti enjeksiyonu **masaüstüne özeldir**: Android'de alt
+  webview olmadığı için bu düğmeler mobilde gizlenir.
+- Duck.ai panelinin içeriği dış bir site olduğundan Duck.ai'nin kendi çerez/
+  oturum kuralları geçerlidir; Cracknostu hesap açmaz, veri toplamaz.
+- Eklentiler sayfa bağlamında çalışır: özel bir `.user.js` betiği **o sitenin
+  yetkileriyle** çalışır. Yalnızca güvendiğiniz kaynaklardan betik ekleyin.
+- Kapatılan bir eklentinin etkisi, betik `__cnCleanup` kancası sağladıysa anında
+  geri alınır; sağlamayan üçüncü parti betikler sayfa yenilenince temizlenir.
+- YouTube reklam/sponsor atlama YouTube'un işaretlemesine ve SponsorBlock
+  API'sine bağlıdır; site yapısı değişirse seçiciler güncellenmelidir.
+- Çerez reddedici düğme metinlerini tanır; yalnızca "kabul et" sunan sitelerde
+  bilinçli olarak hiçbir şeye basmaz.
 
 **Genel**
 

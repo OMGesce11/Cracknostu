@@ -121,3 +121,27 @@ export function usePersistentFlag(key: string, initial: boolean) {
 
   return [value, setValue] as const;
 }
+
+/** Kalıcı sayısal tercih (ör. yapay zekâ paneli genişliği). */
+export function usePersistentNumber(key: string, initial: number) {
+  const [value, setValue] = useState<number>(() => {
+    if (typeof window === "undefined") return initial;
+    try {
+      const raw = window.localStorage.getItem(key);
+      const parsed = raw === null ? Number.NaN : Number(raw);
+      return Number.isFinite(parsed) ? parsed : initial;
+    } catch {
+      return initial;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, String(value));
+    } catch {
+      /* yoksay */
+    }
+  }, [key, value]);
+
+  return [value, setValue] as const;
+}
