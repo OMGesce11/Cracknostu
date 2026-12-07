@@ -24,8 +24,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
 import type { ZapRule } from "../lib/bridge";
-import type { ExtensionItem } from "../lib/extensions";
-import { useOverlayLayer } from "../lib/overlay";
+import type { ExtensionItem, ScriptHit } from "../lib/extensions";
+import { useOverlayPanel } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn, hostOf, isHttps } from "../lib/utils";
@@ -85,9 +85,16 @@ type ToolbarProps = {
   extensions: ExtensionItem[];
   extensionsBusy: boolean;
   onToggleExtension: (id: string, enabled: boolean) => void;
-  onAddExtensionFromUrl: (url: string) => void;
   onAddExtensionFromFile: (file: File) => void;
   onRemoveExtension: (id: string) => void;
+  /** Mağaza: yapıştırılan adresi kur (GreasyFork/OpenUserJS/GitHub/.js). */
+  onInstallExtensionUrl: (url: string, name: string) => Promise<void>;
+  /** Mağaza: GreasyFork'ta ara. */
+  onSearchExtensions: (query: string) => Promise<ScriptHit[]>;
+  /** Mağaza: arama sonucunu tek tıkla kur. */
+  onInstallExtensionHit: (hit: ScriptHit) => Promise<void>;
+  /** Mağaza: Chrome Web Store / GreasyFork bağlantısını yeni sekmede aç. */
+  onOpenExtensionLink: (url: string) => void;
 };
 
 export function Toolbar({
@@ -131,9 +138,12 @@ export function Toolbar({
   extensions,
   extensionsBusy,
   onToggleExtension,
-  onAddExtensionFromUrl,
   onAddExtensionFromFile,
   onRemoveExtension,
+  onInstallExtensionUrl,
+  onSearchExtensions,
+  onInstallExtensionHit,
+  onOpenExtensionLink,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
@@ -146,11 +156,11 @@ export function Toolbar({
   const menuRef = useRef<HTMLDivElement>(null);
   const extensionsRef = useRef<HTMLDivElement>(null);
 
-  // Açık bir menü varsa alt webview'ler gizlenir (menü sayfanın altında kalmasın).
-  useOverlayLayer(
-    "toolbar",
-    menuOpen || splitOpen || shieldOpen || zapperOpen || layoutOpen || extensionsOpen,
-  );
+  // "..." menüsü: alt kenarı ölçülür, alt webview gizlenmek yerine menünün
+  // altından başlar (her popover kendi katmanını aynı şekilde bildirir).
+  const menuPanelRef = useOverlayPanel("toolbar-menu", menuOpen);
+  // Ekranı böl menüsü için de aynı ölçüm kullanılır.
+  const splitPanelRef = useOverlayPanel("split-menu", splitOpen);
 
   // Eklenti paneli dışına tıklanınca kapanır.
   useEffect(() => {
@@ -377,6 +387,7 @@ export function Toolbar({
 
           {menuOpen && (
             <div
+              ref={menuPanelRef}
               role="menu"
               aria-label="Sayfa menüsü"
               className="absolute right-0 top-[calc(100%+6px)] z-40 w-[232px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
@@ -488,6 +499,7 @@ export function Toolbar({
 
           {splitOpen && (
             <div
+              ref={splitPanelRef}
               role="menu"
               aria-label="Bölme seçenekleri"
               className="absolute right-0 top-[calc(100%+6px)] z-40 w-[186px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
@@ -682,9 +694,12 @@ export function Toolbar({
               extensions={extensions}
               busy={extensionsBusy}
               onToggle={onToggleExtension}
-              onAddFromUrl={onAddExtensionFromUrl}
               onAddFromFile={onAddExtensionFromFile}
               onRemove={onRemoveExtension}
+              onInstallUrl={onInstallExtensionUrl}
+              onSearch={onSearchExtensions}
+              onInstallHit={onInstallExtensionHit}
+              onOpenLink={onOpenExtensionLink}
               onClose={() => setExtensionsOpen(false)}
             />
           )}

@@ -37,17 +37,20 @@ import {
   fetchUserscript,
   listExtensions,
   removeExtension,
+  searchExtensions,
   toggleExtension,
   type ExtensionItem,
+  type ScriptHit,
 } from "./lib/extensions";
 import { isVerticalTabBar } from "./lib/layout";
-import { setOverlay, useAnyOverlayOpen } from "./lib/overlay";
+import { overlayInset, setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
 import { usePersistentFlag, usePersistentNumber, usePreferences } from "./lib/preferences";
 import { fileNameOf, saveCleanPdf } from "./lib/reader";
-import { AI_DEFAULT, computePaneRects, layoutWithAi } from "./lib/split";
+import { AI_DEFAULT, computePaneRects, insetPaneRects, layoutWithAi } from "./lib/split";
 import { applyTheme } from "./lib/theme";
 import { cn, hostOf } from "./lib/utils";
+import { nameFromInstallUrl } from "./lib/store";
 import { parseUserscript, scriptNameFromFile, scriptNameFromUrl } from "./lib/userscript";
 import {
   deleteVaultEntry,
@@ -115,12 +118,17 @@ export default function App() {
   const contentRef = useRef<HTMLDivElement>(null);
   const rect = useContentRect(contentRef);
 
-  /** Herhangi bir menü/popover/dialog açık mı? Açıksa alt webview'ler gizlenir. */
-  const overlayOpen = useAnyOverlayOpen();
+  /**
+   * Açık katmanlar (menü/popover/modal).
+   *
+   * Menü açıkken sayfa **gizlenmez**: `tab_sync` dikdörtgeni menünün alt
+   * kenarından başlatılır. Yalnızca tam ekran modal (ayarlar) `hide` ister.
+   */
+  const overlay = useOverlayState();
 
-  // Ayarlar penceresi de bir katmandır: açıkken sayfa gizlenir.
+  // Ayarlar penceresi tam ekran bir modaldır: açıkken alt webview gizlenir.
   useEffect(() => {
-    setOverlay("preferences", section !== null);
+    setOverlay("preferences", section !== null, { hide: true });
     return () => setOverlay("preferences", false);
   }, [section]);
 
@@ -320,30 +328,65 @@ export default function App() {
     [notify, syncExtensions],
   );
 
-  const handleAddExtensionFromUrl = useCallback(
-    (url: string) => {
-      void (async () => {
-        setExtensionsBusy(true);
-        try {
-          const code = await fetchUserscript(url);
-          const meta = parseUserscript(code, scriptNameFromUrl(url));
-          await syncExtensions(
-            await addExtension({
-              name: meta.name,
-              matches: meta.matches,
-              code,
-              origin: url,
-            }),
-          );
-          notify(`${meta.name} eklendi`);
-        } catch (error) {
-          notify(error instanceof Error ? error.message : "Betik eklenemedi", "error");
-        } finally {
-          setExtensionsBusy(false);
-        }
-      })();
+  /**
+   * Bir userscript adresini indirir, ayrıştırır, kurar ve **hemen etkinleştirir**.
+   *
+   * Mağaza paneli hem yapıştırılan adres hem de arama sonucu için bu yolu
+   * kullanır; hata panelde gösterilebilsin diye yeniden fırlatılır.
+   */
+  const installExtensionFromUrl = useCallback(
+    async (url: string, fallbackName: string) => {
+      if (!url.trim()) throw new Error("Betik adresi boş");
+      setExtensionsBusy(true);
+      try {
+        const code = await fetchUserscript(url);
+        const meta = parseUserscript(code, fallbackName.trim() || scriptNameFromUrl(url));
+        await syncExtensions(
+          await addExtension({
+            name: meta.name,
+            matches: meta.matches,
+            code,
+            origin: url,
+          }),
+        );
+        notify(`${meta.name} kuruldu ve etkinleştirildi`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Betik kurulamadı";
+        notify(message, "error");
+        throw error instanceof Error ? error : new Error(message);
+      } finally {
+        setExtensionsBusy(false);
+      }
     },
     [notify, syncExtensions],
+  );
+
+  /** Mağaza: yapıştırılan adres (GreasyFork sayfası, OpenUserJS, GitHub, .js). */
+  const handleInstallExtensionUrl = useCallback(
+    (url: string, name: string) =>
+      installExtensionFromUrl(url, name || nameFromInstallUrl(url)),
+    [installExtensionFromUrl],
+  );
+
+  /** Mağaza: GreasyFork araması (ağ erişimi Rust üzerinden). */
+  const handleSearchExtensions = useCallback(
+    (query: string) => searchExtensions(query, 8),
+    [],
+  );
+
+  /** Mağaza: arama sonucunu tek tıkla kur. */
+  const handleInstallExtensionHit = useCallback(
+    (hit: ScriptHit) => installExtensionFromUrl(hit.codeUrl || hit.url, hit.name),
+    [installExtensionFromUrl],
+  );
+
+  /** Mağaza: Chrome Web Store / GreasyFork bağlantısını yeni sekmede aç. */
+  const handleOpenExtensionLink = useCallback(
+    (url: string) => {
+      setVaultOpen(false);
+      newTab(url);
+    },
+    [newTab],
   );
 
   const handleAddExtensionFromFile = useCallback(
@@ -573,6 +616,14 @@ export default function App() {
     ],
   );
 
+  /**
+   * Açık menünün altına kadar olan kaydırma (px).
+   *
+   * Menü ölçülmüşse tam alt kenarı, ölçülmemişse güvenli varsayılan kullanılır.
+   * Sayfadan her zaman görünür bir şerit kalacak şekilde sınırlanır.
+   */
+  const menuInset = overlayInset(overlay, rect.y, rect.height);
+
   /* ---------- Sekme webview senkronizasyonu ---------- */
   useEffect(() => {
     if (!isTauriRuntime) return;
@@ -585,10 +636,14 @@ export default function App() {
         return;
       }
 
+      // Menü açıkken panellerin üstü kırpılır: sayfa gizlenmez, menünün
+      // altından başlar; menü kapanınca eski tam yüksekliğine döner.
+      const stagePanes = menuInset > 0 ? insetPaneRects(paneRects, menuInset) : paneRects;
+
       let focusLabel: string | null = null;
       const panes = paneTabs
         .map((tab, index) => {
-          const paneRect = paneRects[index];
+          const paneRect = stagePanes[index];
           if (!paneRect || !tab.url) return null;
           const navigate = renderedUrl.current[tab.label] !== tab.url;
           if (navigate) {
@@ -609,14 +664,16 @@ export default function App() {
 
       // Duck.ai yan paneli de gerçek bir alt webview olarak yerleştirilir.
       if (aiLayout.panel) {
+        const [aiRect] =
+          menuInset > 0 ? insetPaneRects([aiLayout.panel], menuInset) : [aiLayout.panel];
         panes.push({
           label: aiLabel,
           url: AI_URL,
           navigate: false,
-          x: rect.x + aiLayout.panel.x,
-          y: rect.y + aiLayout.panel.y,
-          width: aiLayout.panel.width,
-          height: aiLayout.panel.height,
+          x: rect.x + aiRect.x,
+          y: rect.y + aiRect.y,
+          width: aiRect.width,
+          height: aiRect.height,
         });
       }
 
@@ -624,15 +681,25 @@ export default function App() {
 
       void syncTab({
         panes,
-        // Menü/popover/dialog açıkken alt webview'ler gizlenir: aksi hâlde
-        // açılır kutular yerel webview katmanının altında kalıyordu.
-        visible: !overlayOpen && !vaultOpen,
+        // Yalnızca tam ekran modal (ayarlar) sayfayı gizler. Menü ve
+        // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
+        visible: !overlay.hide && !vaultOpen,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
       });
     }, 90);
 
     return () => window.clearTimeout(timer);
-  }, [paneTabs, paneRects, rect, overlayOpen, vaultOpen, activeLabel, aiLayout, aiLabel]);
+  }, [
+    paneTabs,
+    paneRects,
+    rect,
+    menuInset,
+    overlay.hide,
+    vaultOpen,
+    activeLabel,
+    aiLayout,
+    aiLabel,
+  ]);
 
   /* ---------- Eylemler ---------- */
   const handleCloseTab = useCallback(
@@ -954,9 +1021,12 @@ export default function App() {
       extensions={extensions}
       extensionsBusy={extensionsBusy}
       onToggleExtension={handleToggleExtension}
-      onAddExtensionFromUrl={handleAddExtensionFromUrl}
       onAddExtensionFromFile={handleAddExtensionFromFile}
       onRemoveExtension={handleRemoveExtension}
+      onInstallExtensionUrl={handleInstallExtensionUrl}
+      onSearchExtensions={handleSearchExtensions}
+      onInstallExtensionHit={handleInstallExtensionHit}
+      onOpenExtensionLink={handleOpenExtensionLink}
     />
   );
 
@@ -1093,7 +1163,7 @@ export default function App() {
                 availableWidth={rect.width}
                 onWidth={setAiWidth}
                 onClose={() => setAiOpen(false)}
-                webviewVisible={!overlayOpen && !vaultOpen && isTauriRuntime}
+                webviewVisible={!overlay.hide && !vaultOpen && isTauriRuntime}
               />
             )}
           </div>

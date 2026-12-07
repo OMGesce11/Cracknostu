@@ -48,6 +48,7 @@ pub fn run() {
             extensions::extensions_remove,
             extensions::extensions_apply,
             extensions::extensions_fetch,
+            extensions::extensions_search,
         ])
         .run(tauri::generate_context!())
         .expect("Cracknostu başlatılamadı");

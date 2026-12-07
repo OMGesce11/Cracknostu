@@ -1,6 +1,7 @@
 import { MousePointerClick, Trash2, Undo2, X, Zap } from "lucide-react";
 import { useEffect } from "react";
 import type { ZapRule } from "../lib/bridge";
+import { useOverlayPanel } from "../lib/overlay";
 import { cn } from "../lib/utils";
 
 type ZapperPopoverProps = {
@@ -48,12 +49,16 @@ export function ZapperPopover({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose]);
 
+  // Panelin alt kenarı ölçülür: alt webview menünün altından başlar.
+  const panelRef = useOverlayPanel("zapper-popover", true);
+
   const count = rules.length;
 
   return (
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label="Element zapper"
         data-zapper-popover

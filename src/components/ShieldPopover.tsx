@@ -1,5 +1,6 @@
 import { ChevronRight, CircleCheck, ShieldOff, X } from "lucide-react";
 import { useEffect } from "react";
+import { useOverlayPanel } from "../lib/overlay";
 import { categoryBreakdown, type ShieldSnapshot } from "../lib/shield";
 import { cn } from "../lib/utils";
 
@@ -45,6 +46,9 @@ export function ShieldPopover({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose]);
 
+  // Panelin alt kenarı ölçülür: alt webview gizlenmez, buradan aşağı kaydırılır.
+  const panelRef = useOverlayPanel("shield-popover", true);
+
   const total = snapshot?.total ?? 0;
   const paused = snapshot?.paused ?? false;
   const categories = categoryBreakdown(snapshot);
@@ -55,6 +59,7 @@ export function ShieldPopover({
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label="Gizlilik kalkanı özeti"
         className={cn(

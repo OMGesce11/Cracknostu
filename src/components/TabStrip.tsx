@@ -1,7 +1,6 @@
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
-import { useOverlayLayer } from "../lib/overlay";
 import { cn } from "../lib/utils";
 import { Favicon } from "./Favicon";
 import { TabContextMenu, type TabMenuState } from "./TabContextMenu";
@@ -33,7 +32,6 @@ export function TabStrip({
   const [menu, setMenu] = useState<TabMenuState | null>(null);
 
   // Sağ tık menüsü açıkken alt webview'ler gizlenir (menü sayfanın altında kalmasın).
-  useOverlayLayer("tab-context", menu !== null);
 
   return (
     <div

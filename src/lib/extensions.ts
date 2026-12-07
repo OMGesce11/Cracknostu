@@ -14,11 +14,28 @@ export type ExtensionItem = {
   /** `builtin` | `userscript` */
   kind: string;
   enabled: boolean;
+  /** Mağaza rafı (hazır eklentilerde `Gizlilik`, `Görünüm`, `Video`, `Araçlar`). */
+  category?: string;
   /** Alan adları; `*` hepsi demektir. */
   matches: string[];
   /** Hazır eklentilerde "Cracknostu", özel betiklerde URL/dosya adı. */
   origin: string;
   updatedAt: string;
+};
+
+/** Eklenti mağazası arama sonucu (GreasyFork). */
+export type ScriptHit = {
+  /** GreasyFork script kimliği. */
+  id: string;
+  name: string;
+  author: string;
+  /** Toplam kurulum sayısı (0 → bilinmiyor). */
+  installs: number;
+  /** Tanıtım sayfası. */
+  url: string;
+  /** Doğrudan kurulabilir `.user.js` adresi. */
+  codeUrl: string;
+  description: string;
 };
 
 export type AddExtensionInput = {
@@ -92,4 +109,20 @@ export async function fetchUserscript(url: string): Promise<string> {
     throw new Error("Betik indirme yalnızca masaüstü uygulamasında çalışır");
   }
   return callCommand<string>("extensions_fetch", { url });
+}
+
+/**
+ * Eklenti mağazasında (GreasyFork) userscript arar.
+ *
+ * Ağ erişimi Rust üzerinden yapılır: WebView'da CORS engeli yok sayılamaz ve
+ * sayfa HTML'i ayrıştırmak için Rust tarafı daha güvenilirdir. Hata durumunda
+ * fırlatır; arayüz "mağazaya ulaşılamadı" mesajını gösterir.
+ */
+export async function searchExtensions(query: string, limit = 8): Promise<ScriptHit[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+  if (!isTauriRuntime) {
+    throw new Error("Mağaza araması yalnızca masaüstü uygulamasında çalışır");
+  }
+  return callCommand<ScriptHit[]>("extensions_search", { query: clean, limit });
 }

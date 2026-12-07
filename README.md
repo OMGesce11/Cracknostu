@@ -107,11 +107,12 @@
 
 - [x] **Açılır menüler artık sayfanın altında kalmıyor** — Tauri'nin alt
   webview'leri arayüzün üstünde çizildiği için `⋯` menüsü, kalkan, zapper, düzen,
-  eklenti paneli ve sekme sağ tık menüsü sayfanın arkasında kalıyordu. Artık
-  **herhangi bir katman açıkken** (`src/lib/overlay.ts` → `isAnyOverlayOpen`)
-  `tab_sync` `visible: false` ile çağrılır, tüm alt webview'ler gizlenir; katman
-  kapandığı an aynı dikdörtgenlerle geri gösterilir. Gizleme sayfayı boşaltmaz,
-  oturum/scroll korunur.
+  eklenti paneli ve sekme sağ tık menüsü sayfanın arkasında kalıyordu. Ara çözüm
+  webview'leri `visible: false` ile gizlemekti; bu, sayfayı boş mavi bir yer
+  tutucuya çeviriyordu. **ADIM 7'de değişti:** artık sayfa hiç gizlenmiyor,
+  `tab_sync` dikdörtgeni açık menünün alt kenarından başlatılıyor
+  (`src/lib/overlay.ts` → `overlayInset` + `src/lib/split.ts` →
+  `insetPaneRects`); menü kapanınca webview eski tam yüksekliğine dönüyor.
 - [x] **Duck.ai yapay zekâ yan paneli** — araç çubuğunun en sağındaki 1.5px
   **kıvılcım** simgesi sağda genişliği fareyle ayarlanabilen (varsayılan 380 px,
   280–720 arası) bir panel açar. Panelin içinde `https://duck.ai` **gerçek bir alt
@@ -129,6 +130,40 @@
   (`extensions.json` + `scripts/<id>.js`) ve her sayfa yüklemesinde
   (`on_page_load`) etkin olanlar enjekte edilir. Kapatınca `__cnCleanup`
   kancalarıyla sayfa eski hâline döner.
+
+### ADIM 7 — sayfa görünür kalırken menü, eklenti mağazası
+
+- [x] **Menü açılınca sayfa kaybolmuyor** — üstteki her menü (`⋯`, kalkan,
+  zapper, düzen, eklentiler, bölme) açılırken artık `visible: false`
+  gönderilmiyor. Her popover kendi alt kenarını ölçüp katmana bildiriyor
+  (`useOverlayPanel`); `overlayInset()` bu ölçümü içerik alanına çeviriyor ve
+  panellerin üstü `insetPaneRects()` ile kırpılıyor: webview menünün hemen
+  altından başlıyor, yüksekliği aynı oranda azalıyor, **alt kenar sabit
+  kalıyor**. Menü kapanınca eski tam yükseklik geri geliyor; ızgaranın alt
+  satırı ve menünün altında kalan paneller dokunulmadan bırakılıyor. Ölçüm
+  alınamazsa güvenli varsayılan (220 px) kullanılıyor, sayfadan her zaman en az
+  120 px görünür kalıyor. Yalnızca **ayarlar modalı** (`hide: true`) webview'i
+  gizliyor.
+- [x] **Eklenti Mağazası** — yapboz simgesinin paneli artık bir mağaza:
+  - En üstte **“GreasyFork & Açık Eklenti Mağazasında Ara”** kutusu ve yanında
+    **Chrome Web Store** / **GreasyFork** hızlı erişim düğmeleri (yeni sekmede
+    açılır).
+  - Düz metin yazılınca GreasyFork'ta aranır (`extensions_search` komutu
+    `/scripts?q=…&sort=total_installs` sayfasını ayrıştırır; ağ erişimi Rust
+    tarafında, CORS engeli yok). Sonuçlar ad + yazar + kurulum sayısıyla
+    listelenir, **“Kur”** tek tıkla indirir, ayrıştırır ve **etkinleştirir**.
+  - **Adres yapıştırınca** adres algılanır: `…/x.user.js`, GreasyFork script
+    sayfası (`/tr/scripts/1234-ad` → `/scripts/1234.user.js`), OpenUserJS
+    (`/install/<kullanıcı>/<ad>.user.js`) ve GitHub `blob` (→ `raw…`) adresleri
+    düğme “Kur”a dönüşür. Mağaza kapalıysa/erişilemezse “GreasyFork'ta elle
+    ara” bağlantısı gösterilir.
+  - Hazır raf **yedi** eklentiye çıktı, hepsi tek tıkla açılıp kapanır:
+    *uBlock Tarzı Reklam & İzleyici Engelleyici*, *Dark Reader (Her Siteye
+    Akıllı Gece Modu)*, *SponsorBlock (YouTube Sponsor Atlama)*, *Anlık Sayfa
+    Çevirici*, *HTML5 Video Hızlandırıcı*, *Otomatik Çerez Reddedici*, *Sayfa
+    Yakınlaştırıcı ve Yazı Büyütücü*.
+  - Sınır panelin altında yazılı: Tauri motoru `.crx` çalıştıramaz; Chrome Web
+    Store bağlantısı keşif içindir, aynı işi yapan userscript'ler kurulur.
 
 ---
 
@@ -177,10 +212,11 @@ npm run dev            # http://localhost:1420
 ### Testler
 
 ```bash
-npm run test:logic     # panel/yan panel geometrisi, tema, userscript, katman (26 doğrulama)
+npm run test:logic     # geometri, menü kaydırması, tema, userscript, katman, mağaza adresleri (51)
 npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
-npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 12 doğrulama)
-npm test               # üçü birlikte
+npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 doğrulama)
+npm run test:panel     # Eklenti Mağazası paneli gerçek render (17 doğrulama)
+npm test               # dördü birlikte
 npx tsc -p tsconfig.json --noEmit
 ```
 
@@ -373,6 +409,7 @@ rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 | `extensions_remove` | `id` | Özel betiği ve dosyasını siler. |
 | `extensions_apply` | `label, url` | Açık sayfada geri alma kancalarını çalıştırıp etkin eklentileri yeniden enjekte eder. |
 | `extensions_fetch` | `url` | Uzaktaki `.user.js` dosyasını indirir (CORS engeli yok). |
+| `extensions_search` | `query, limit?` | GreasyFork'ta userscript arar; ad, yazar, kurulum sayısı ve **kurulabilir** `.user.js` adresi döner. |
 
 `tab_sync`, `vault_save`, `shield_status` ve `shield_toggle` **async** komutlardır: webview
 yanıtını beklerken ana iş parçacığını ve async çalışma zamanını kilitlememek için
@@ -598,6 +635,23 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
   "yeni pencerede aç" yoktur (hepsi sayfa webview'üne bağlıdır); düğmeleri
   mobilde gizlenir. Temiz PDF ve canlı tema çalışır.
 - Ses/video oynatma ve dosya indirme mobil WebView'in kendi davranışına bağlıdır.
+
+**Eklentiler / mağaza**
+
+- Motor `.crx` (Chrome Web Store) paketlerini çalıştıramaz; oradaki eklentilerin
+  yerine aynı işi yapan userscript'ler kurulur. Web Store bağlantısı keşif
+  içindir.
+- Mağaza araması GreasyFork'un **HTML** sayfasını ayrıştırır; site yapısı
+  değişirse sonuçlar boş dönebilir (panelde “GreasyFork'ta elle ara” bağlantısı
+  vardır). Ağ yoksa kurulum/arama çalışmaz, hazır eklentiler çalışır.
+- Kurulan betikler sayfaya **enjekte** edilir; sitenin CSP'si çok sıkıysa
+  (`script-src` kısıtlı) betik etkisiz kalabilir.
+- Anlık çevirici Google'ın herkese açık `translate_a/single` uç noktasını
+  kullanır; yalnızca düğmeye basıldığında istek gönderir.
+- Menü/popover açıkken sayfa görünür kalır ama sayfa **tıklamaları** webview'e
+  gider: menü dışına tıklamak yerine `Esc` ya da düğmeye tekrar basmak gerekir.
+- Hazır eklenti kimlikleri sabittir; ad/açıklama değişse de açık/kapalı tercihi
+  korunur (`app_data_dir/extensions/extensions.json`).
 
 **Zapper**
 

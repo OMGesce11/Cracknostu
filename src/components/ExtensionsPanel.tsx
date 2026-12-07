@@ -1,66 +1,188 @@
-import { FileUp, Link2, LoaderCircle, Puzzle, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
-import type { ExtensionItem } from "../lib/extensions";
+import {
+  ArrowUpRight,
+  Check,
+  Download,
+  FileUp,
+  Globe,
+  LoaderCircle,
+  Puzzle,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ExtensionItem, ScriptHit } from "../lib/extensions";
+import { useOverlayPanel } from "../lib/overlay";
+import {
+  CHROME_STORE_HOME,
+  formatInstalls,
+  GREASYFORK_HOME,
+  installUrlFromInput,
+  nameFromInstallUrl,
+  STORE_SEARCH_PLACEHOLDER,
+} from "../lib/store";
 import { cn } from "../lib/utils";
 
 type ExtensionsPanelProps = {
   extensions: ExtensionItem[];
   busy: boolean;
   onToggle: (id: string, enabled: boolean) => void;
-  onAddFromUrl: (url: string) => void;
   onAddFromFile: (file: File) => void;
   onRemove: (id: string) => void;
+  /** Yapıştırılan adresi kurar ve etkinleştirir (GreasyFork/OpenUserJS/GitHub/.js). */
+  onInstallUrl: (url: string, name: string) => Promise<void>;
+  /** Mağazada arar; hata fırlatırsa panel "ulaşılamadı" gösterir. */
+  onSearch: (query: string) => Promise<ScriptHit[]>;
+  /** Arama sonucunu tek tıkla kurar ve etkinleştirir. */
+  onInstallHit: (hit: ScriptHit) => Promise<void>;
+  /** Bağlantıyı yeni sekmede açar (Chrome Web Store, GreasyFork…). */
+  onOpenLink: (url: string) => void;
   onClose: () => void;
 };
 
+type SearchState =
+  | { kind: "idle" }
+  | { kind: "loading"; query: string }
+  | { kind: "error"; query: string; message: string }
+  | { kind: "empty"; query: string }
+  | { kind: "results"; query: string; hits: ScriptHit[] };
+
 /**
- * Eklenti yöneticisi (yapboz düğmesinin paneli).
+ * Eklenti Mağazası (yapboz düğmesinin paneli).
  *
- * Üstte hazır eklentiler (tek tıkla aç/kapat), altta `.user.js` ekleme alanı ve
- * eklenen betiklerin listesi bulunur. Betikler Rust tarafında
- * `app_data_dir/extensions/` altında saklanır ve her sayfa yüklemesinde
- * eşleşen alan adlarına enjekte edilir.
+ * Üç bölümden oluşur:
+ *
+ *  1. **Arama** — “GreasyFork & Açık Eklenti Mağazasında Ara”. Düz metin
+ *     GreasyFork'ta aranır, yapıştırılan adres tek tıkla kurulur.
+ *  2. **Hazır eklentiler** — gömülü gelen, tek tıkla açılıp kapanan raf.
+ *  3. **Eklenen betikler** — kullanıcının kurduğu userscript'ler.
+ *
+ * Chrome Web Store doğrudan bağlantı olarak verilir; Tauri motoru `.crx`
+ * çalıştıramadığı için oradaki eklentiler kurulamaz, aynı işi yapan
+ * userscript'ler tek tıkla kurulur. Bu sınır panelin altında yazılıdır.
  */
 export function ExtensionsPanel({
   extensions,
   busy,
   onToggle,
-  onAddFromUrl,
   onAddFromFile,
   onRemove,
+  onInstallUrl,
+  onSearch,
+  onInstallHit,
+  onOpenLink,
   onClose,
 }: ExtensionsPanelProps) {
-  const [url, setUrl] = useState("");
+  // Açık panelin alt kenarı ölçülür: alt webview tam buradan başlar.
+  const panelRef = useOverlayPanel("extensions-store", true);
+
+  const [query, setQuery] = useState("");
+  const [state, setState] = useState<SearchState>({ kind: "idle" });
+  const [installing, setInstalling] = useState<string | null>(null);
+  const [installed, setInstalled] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const builtins = extensions.filter((item) => item.kind === "builtin");
   const scripts = extensions.filter((item) => item.kind !== "builtin");
   const activeCount = extensions.filter((item) => item.enabled).length;
 
-  const submitUrl = () => {
-    const value = url.trim();
-    if (!value || busy) return;
-    onAddFromUrl(value);
-    setUrl("");
-  };
+  // Panel açılınca arama kutusu hazır olsun.
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  /** Yapıştırılan adres mi, arama metni mi? */
+  const pastedUrl = useMemo(() => installUrlFromInput(query), [query]);
+
+  const runSearch = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (!text) {
+        setState({ kind: "idle" });
+        return;
+      }
+
+      const direct = installUrlFromInput(text);
+      if (direct) {
+        setInstalling(direct);
+        try {
+          await onInstallUrl(direct, nameFromInstallUrl(direct));
+          setInstalled(text);
+          setState({ kind: "empty", query: text });
+        } catch (error) {
+          setState({
+            kind: "error",
+            query: text,
+            message: error instanceof Error ? error.message : "Betik kurulamadı",
+          });
+        } finally {
+          setInstalling(null);
+        }
+        return;
+      }
+
+      setState({ kind: "loading", query: text });
+      try {
+        const hits = await onSearch(text);
+        setState(hits.length > 0 ? { kind: "results", query: text, hits } : { kind: "empty", query: text });
+      } catch (error) {
+        setState({
+          kind: "error",
+          query: text,
+          message: error instanceof Error ? error.message : "Mağazaya ulaşılamadı",
+        });
+      }
+    },
+    [onInstallUrl, onSearch],
+  );
+
+  const installHit = useCallback(
+    async (hit: ScriptHit) => {
+      setInstalling(hit.id);
+      try {
+        await onInstallHit(hit);
+        setInstalled(hit.id);
+      } catch (error) {
+        setState({
+          kind: "error",
+          query: hit.name,
+          message: error instanceof Error ? error.message : "Betik kurulamadı",
+        });
+      } finally {
+        setInstalling(null);
+      }
+    },
+    [onInstallHit],
+  );
 
   return (
     <div
+      ref={panelRef}
       role="menu"
-      aria-label="Eklentiler"
+      aria-label="Eklenti mağazası"
       data-extensions-panel
-      className="absolute right-0 top-[calc(100%+6px)] z-40 w-[352px] rounded-xl bg-panel p-1 text-[12px] shadow-lift ring-1 ring-ink/10 animate-pop"
+      className={cn(
+        "absolute right-0 top-[calc(100%+6px)] z-40 flex w-[366px] flex-col overflow-hidden rounded-xl bg-panel",
+        "max-h-[min(72vh,600px)] text-[12px] shadow-lift ring-1 ring-ink/10 animate-pop",
+      )}
     >
-      <div className="flex items-center gap-2 px-2.5 py-2">
-        <Puzzle size={14} strokeWidth={1.5} className="shrink-0 text-accent" />
-        <span className="font-semibold text-ink">Eklentiler</span>
+      {/* Başlık */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-ink/8 px-3 py-2.5">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-accent/12 text-accent">
+          <Puzzle size={13} strokeWidth={1.5} />
+        </span>
+        <span className="font-semibold text-ink">Eklenti Mağazası</span>
         <span className="text-[10.5px] font-normal text-inkmuted/75">
           {activeCount > 0 ? `${activeCount} etkin` : "hepsi kapalı"}
         </span>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Eklenti panelini kapat"
+          aria-label="Eklenti mağazasını kapat"
           title="Kapat"
           className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
         >
@@ -68,80 +190,207 @@ export function ExtensionsPanel({
         </button>
       </div>
 
-      <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
-        Hazır eklentiler
-      </div>
-      <div className="space-y-0.5">
-        {builtins.map((item) => (
-          <ExtensionRow
-            key={item.id}
-            item={item}
-            busy={busy}
-            onToggle={onToggle}
+      {/* Arama */}
+      <div className="shrink-0 px-3 pt-2.5">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void runSearch(query);
+          }}
+          className="flex items-center gap-1.5"
+        >
+          <div className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-surface/80 px-2 ring-1 ring-ink/10 focus-within:ring-accent/45">
+            {state.kind === "loading" ? (
+              <LoaderCircle size={13} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
+            ) : (
+              <Search size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+            )}
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={STORE_SEARCH_PLACEHOLDER}
+              spellCheck={false}
+              aria-label={STORE_SEARCH_PLACEHOLDER}
+              data-store-search
+              className="h-full min-w-0 flex-1 select-text bg-transparent text-[11.5px] text-ink outline-none placeholder:text-inkmuted/60"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setState({ kind: "idle" });
+                  setInstalled(null);
+                }}
+                aria-label="Aramayı temizle"
+                title="Temizle"
+                className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-inkmuted/70 transition hover:bg-ink/8 hover:text-ink"
+              >
+                <X size={11} strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            disabled={state.kind === "loading" || Boolean(installing)}
+            className={cn(
+              "h-9 shrink-0 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-surface transition",
+              "hover:bg-accent/90 active:scale-95",
+              (state.kind === "loading" || Boolean(installing)) && "pointer-events-none opacity-40",
+            )}
+          >
+            {pastedUrl ? "Kur" : "Ara"}
+          </button>
+        </form>
+
+        {/* Hızlı erişim */}
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <LinkChip
+            icon={<Globe size={11} strokeWidth={1.5} />}
+            label="Chrome Web Store"
+            onClick={() => onOpenLink(CHROME_STORE_HOME)}
           />
-        ))}
-        {builtins.length === 0 && (
-          <p className="px-2.5 py-2 text-[11px] text-inkmuted/70">
-            Hazır eklenti listesi yüklenemedi.
+          <LinkChip
+            icon={<Sparkles size={11} strokeWidth={1.5} />}
+            label="GreasyFork"
+            onClick={() => onOpenLink(GREASYFORK_HOME)}
+          />
+        </div>
+
+        {pastedUrl && (
+          <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-accent/8 px-2 py-1 text-[10.5px] text-accent">
+            <Download size={11} strokeWidth={1.5} className="shrink-0" />
+            Adres algılandı · “Kur” ile tek tıkla kurulur
           </p>
         )}
       </div>
 
-      <div className="my-1.5 h-px bg-ink/10" />
+      {/* Arama sonuçları */}
+      {state.kind !== "idle" && (
+        <div className="mt-2 shrink-0 px-3">
+          {state.kind === "loading" && (
+            <p className="rounded-lg bg-surface/60 px-2.5 py-2 text-[11px] text-inkmuted">
+              “{state.query}” GreasyFork'ta aranıyor…
+            </p>
+          )}
 
-      <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
-        Özel betik ekle (.user.js)
+          {state.kind === "error" && (
+            <div className="rounded-lg bg-[#f6e2e2] px-2.5 py-2 text-[11px] text-[#7a1d24]">
+              <p className="flex items-center gap-1.5 font-medium">
+                <TriangleAlert size={12} strokeWidth={1.5} className="shrink-0" />
+                {state.message}
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenLink(`https://greasyfork.org/tr/scripts?q=${encodeURIComponent(state.query)}`)}
+                className="mt-1 inline-flex items-center gap-1 font-semibold underline decoration-dotted underline-offset-2"
+              >
+                GreasyFork'ta elle ara <ArrowUpRight size={10} strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
+
+          {state.kind === "empty" && (
+            <p className="rounded-lg bg-surface/60 px-2.5 py-2 text-[11px] text-inkmuted">
+              {installed
+                ? "Betik kuruldu ve etkinleştirildi. Liste aşağıda."
+                : `“${state.query}” için sonuç yok. GreasyFork'ta deneyin.`}
+            </p>
+          )}
+
+          {state.kind === "results" && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
+                  Mağaza sonuçları ({state.hits.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenLink(`https://greasyfork.org/tr/scripts?q=${encodeURIComponent(state.query)}`)}
+                  className="inline-flex items-center gap-0.5 text-[10px] font-medium text-accent hover:underline"
+                >
+                  tümü <ArrowUpRight size={9} strokeWidth={1.5} />
+                </button>
+              </div>
+              <div className="max-h-[150px] space-y-0.5 overflow-y-auto">
+                {state.hits.map((hit) => (
+                  <div
+                    key={hit.id}
+                    className="group flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-accent/8"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11.5px] font-medium text-ink">{hit.name}</p>
+                      <p className="truncate text-[10.5px] text-inkmuted/75">
+                        {hit.author || "bilinmeyen yazar"} · {formatInstalls(hit.installs)} kurulum
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void installHit(hit)}
+                      disabled={Boolean(installing)}
+                      aria-label={`${hit.name} betiğini kur`}
+                      className={cn(
+                        "mt-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[10.5px] font-semibold text-surface transition",
+                        "hover:bg-accent/90 active:scale-95",
+                        installing === hit.id && "opacity-60",
+                        installing && installing !== hit.id && "pointer-events-none opacity-40",
+                      )}
+                    >
+                      {installing === hit.id ? (
+                        <LoaderCircle size={10} strokeWidth={1.5} className="animate-spin" />
+                      ) : installed === hit.id ? (
+                        <Check size={10} strokeWidth={2} />
+                      ) : null}
+                      {installed === hit.id ? "Kuruldu" : "Kur"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Hazır eklenti rafı */}
+      <div className="mt-2 shrink-0 px-3">
+        <p className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
+          Hazır eklentiler
+        </p>
       </div>
-      <div className="px-1.5 pb-1.5">
-        <div className="flex items-center gap-1.5">
-          <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-surface/80 px-2 ring-1 ring-ink/8 focus-within:ring-accent/40">
-            <Link2 size={12} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-            <input
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  submitUrl();
-                }
-              }}
-              placeholder="https://…/betik.user.js"
-              spellCheck={false}
-              aria-label="Userscript adresi"
-              className="h-full min-w-0 flex-1 select-text bg-transparent text-[11.5px] text-ink outline-none placeholder:text-inkmuted/60"
-            />
-          </div>
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1.5 pb-1">
+        {builtins.map((item) => (
+          <ExtensionRow key={item.id} item={item} busy={busy} onToggle={onToggle} />
+        ))}
+        {builtins.length === 0 && (
+          <p className="px-2 py-2 text-[11px] text-inkmuted/70">Hazır eklenti listesi yüklenemedi.</p>
+        )}
+      </div>
+
+      {/* Eklenen betikler + dosya */}
+      <div className="shrink-0 border-t border-ink/8 px-1.5 pb-1.5 pt-1.5">
+        <div className="flex items-center justify-between px-1">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
+            Eklenen betikler ({scripts.length})
+          </p>
           <button
             type="button"
-            onClick={submitUrl}
-            disabled={busy || !url.trim()}
+            onClick={() => fileRef.current?.click()}
+            disabled={busy}
             className={cn(
-              "h-8 shrink-0 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-surface transition",
-              "hover:bg-accent/90 active:scale-95",
-              (busy || !url.trim()) && "pointer-events-none opacity-40",
+              "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-ink transition",
+              "hover:bg-accent/12",
+              busy && "pointer-events-none opacity-40",
             )}
           >
-            {busy ? "…" : "Ekle"}
+            {busy ? (
+              <LoaderCircle size={11} strokeWidth={1.5} className="animate-spin text-accent" />
+            ) : (
+              <FileUp size={11} strokeWidth={1.5} className="text-inkmuted" />
+            )}
+            Dosyadan ekle
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={busy}
-          className={cn(
-            "mt-1.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11.5px] font-medium text-ink transition",
-            "hover:bg-accent/12",
-            busy && "pointer-events-none opacity-40",
-          )}
-        >
-          {busy ? (
-            <LoaderCircle size={13} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
-          ) : (
-            <FileUp size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-          )}
-          Bilgisayardan dosya seç
-        </button>
         <input
           ref={fileRef}
           type="file"
@@ -154,15 +403,9 @@ export function ExtensionsPanel({
             event.target.value = "";
           }}
         />
-      </div>
 
-      {scripts.length > 0 && (
-        <>
-          <div className="my-1.5 h-px bg-ink/10" />
-          <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
-            Eklenen betikler ({scripts.length})
-          </div>
-          <div className="max-h-[168px] space-y-0.5 overflow-y-auto">
+        {scripts.length > 0 ? (
+          <div className="max-h-[132px] space-y-0.5 overflow-y-auto pt-1">
             {scripts.map((item) => (
               <ExtensionRow
                 key={item.id}
@@ -173,13 +416,47 @@ export function ExtensionsPanel({
               />
             ))}
           </div>
-        </>
-      )}
+        ) : (
+          <p className="px-2 pt-1 text-[10.5px] leading-snug text-inkmuted/60">
+            Henüz betik eklenmedi. Yukarıdaki aramadan tek tıkla kurabilirsin.
+          </p>
+        )}
+      </div>
 
-      <p className="px-2.5 pb-1 pt-2 text-[10px] leading-snug text-inkmuted/60">
-        Değişiklikler açık sayfaya hemen uygulanır; yeni sayfalarda otomatik çalışır.
+      <p className="flex shrink-0 items-start gap-1.5 border-t border-ink/8 px-3 py-2 text-[10px] leading-snug text-inkmuted/65">
+        <ShieldCheck size={11} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent/80" />
+        <span>
+          Chrome eklentileri (.crx) motor tarafından çalıştırılamaz; Web Store bağlantısı keşif
+          içindir. Değişiklikler açık sayfaya hemen uygulanır.
+        </span>
       </p>
     </div>
+  );
+}
+
+function LinkChip({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`${label} sitesini yeni sekmede aç`}
+      className={cn(
+        "inline-flex h-6 items-center gap-1 rounded-md bg-surface/70 px-1.5 text-[10.5px] font-medium text-inkmuted",
+        "ring-1 ring-ink/8 transition hover:bg-accent/10 hover:text-accent",
+      )}
+    >
+      {icon}
+      {label}
+      <ArrowUpRight size={9} strokeWidth={1.5} className="opacity-70" />
+    </button>
   );
 }
 
@@ -194,12 +471,21 @@ function ExtensionRow({
   onToggle: (id: string, enabled: boolean) => void;
   onRemove?: (id: string) => void;
 }) {
+  const scope = item.matches.includes("*") ? "tüm siteler" : item.matches.join(", ");
+
   return (
     <div className="group flex items-start gap-2 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-accent/8">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[11.5px] font-medium text-ink">{item.name}</p>
+        <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink">
+          <span className="truncate">{item.name}</span>
+          {item.category && (
+            <span className="shrink-0 rounded bg-accent/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-accent/85">
+              {item.category}
+            </span>
+          )}
+        </p>
         <p className="truncate text-[10.5px] font-normal text-inkmuted/75">
-          {item.description || (item.matches.includes("*") ? "tüm siteler" : item.matches.join(", "))}
+          {item.description || scope}
         </p>
       </div>
 

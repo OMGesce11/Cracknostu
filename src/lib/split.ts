@@ -60,6 +60,29 @@ export function computePaneRects(
   ].slice(0, Math.max(1, count));
 }
 
+/**
+ * Panel dikdörtgenlerinin üstünü menü için kırpar.
+ *
+ * Açık bir üst menü/popover varken alt webview'ler gizlenmez; içerik alanının
+ * üstünden `inset` kadar yer menüye bırakılır. Panel bu şeritle kesişiyorsa
+ * üst kenarı aşağı çekilir ve yüksekliği aynı oranda azalır; kesişmiyorsa
+ * (örneğin ızgaranın alt satırı) dokunulmaz. Alt kenar hiç değişmez, böylece
+ * sayfa aşağı doğru "kaçmaz".
+ */
+export function insetPaneRects(rects: PaneRect[], inset: number, minHeight = 24): PaneRect[] {
+  if (!Number.isFinite(inset) || inset <= 0) return rects;
+
+  return rects.map((rect) => {
+    const top = Math.max(rect.y, Math.round(inset));
+    const height = Math.round(rect.y + rect.height - top);
+    if (height < minHeight) {
+      // Şerit panelin tamamını yutuyorsa paneli görünür en küçük hâle indir.
+      return { ...rect, y: top, height: Math.max(0, minHeight) };
+    }
+    return { ...rect, y: top, height };
+  });
+}
+
 /** Panel sayısına göre bölme türü. */
 export function splitKind(count: number, orientation: "vertical" | "horizontal"): "single" | "vertical" | "horizontal" | "grid" {
   if (count <= 1) return "single";
