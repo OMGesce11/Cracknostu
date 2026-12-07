@@ -183,3 +183,124 @@ export async function closeAllTabWebviews(): Promise<void> {
 export function onTabEvent(handler: (event: TabBridgeEvent) => void): () => void {
   return onEvent<TabBridgeEvent>(TAB_EVENT, handler);
 }
+
+/* ------------------------------------------------------------------ *
+ * Element zapper (kalıcı kutu silici)
+ * ------------------------------------------------------------------ */
+
+export type ZapRule = {
+  selector: string;
+  label: string;
+  savedAt: string;
+};
+
+export type ZapperState = {
+  armed: boolean;
+  /** Kuralların ait olduğu alan adı. */
+  site: string;
+  rules: ZapRule[];
+  /** Son yoklamada kaydedilenler. */
+  saved: ZapRule[];
+};
+
+/** Zapper'ı açar; o anki alan adının kurallarını da döndürür. */
+export async function zapperArm(label: string): Promise<ZapperState | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<ZapperState>("zapper_arm", { label });
+  } catch (error) {
+    warn("zapper_arm", error);
+    return null;
+  }
+}
+
+/** Seçim modundan çıkar. */
+export async function zapperDisarm(label: string): Promise<void> {
+  if (!isTauriRuntime) return;
+  try {
+    await invoke("zapper_disarm", { label });
+  } catch (error) {
+    warn("zapper_disarm", error);
+  }
+}
+
+/** Sayfadaki seçimleri yoklar ve kalıcı kurallara ekler. */
+export async function zapperPoll(label: string): Promise<ZapperState | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<ZapperState>("zapper_poll", { label });
+  } catch (error) {
+    warn("zapper_poll", error);
+    return null;
+  }
+}
+
+/** Bir alan adının kayıtlı kuralları. */
+export async function zapperRules(site: string): Promise<ZapRule[]> {
+  if (!isTauriRuntime) return [];
+  try {
+    return await invoke<ZapRule[]>("zapper_rules", { site });
+  } catch (error) {
+    warn("zapper_rules", error);
+    return [];
+  }
+}
+
+/** Tek bir kuralı geri alır. */
+export async function zapperForget(site: string, selector: string): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    await invoke("zapper_forget", { site, selector });
+    return true;
+  } catch (error) {
+    warn("zapper_forget", error);
+    return false;
+  }
+}
+
+/** Bir alan adının tüm kurallarını siler. */
+export async function zapperClear(site: string): Promise<number> {
+  if (!isTauriRuntime) return 0;
+  try {
+    return await invoke<number>("zapper_clear", { site });
+  } catch (error) {
+    warn("zapper_clear", error);
+    return 0;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Temiz okuma / PDF
+ * ------------------------------------------------------------------ */
+
+export type ReaderBlock = {
+  /** "h1" | "h2" | "h3" | "p" | "li" | "quote" | "code" | "caption" */
+  kind: string;
+  text: string;
+};
+
+export type ReaderArticle = {
+  ok: boolean;
+  title: string;
+  site: string;
+  byline: string;
+  url: string;
+  lang: string;
+  blocks: ReaderBlock[];
+  chars: number;
+  readingMinutes: number;
+};
+
+/** Sekmenin ana içeriğini çıkarır (menü/reklam/yan sütun atılır). */
+export async function readerExtract(label: string): Promise<ReaderArticle> {
+  return callCommand<ReaderArticle>("reader_extract", { label });
+}
+
+/**
+ * PDF'i İndirilenler klasörüne yazar; dosya yolunu döndürür.
+ *
+ * Baytlar base64 metin olarak taşınır (IPC'de dizi taşımak yavaş kalıyordu).
+ */
+export async function pdfSave(filename: string, base64: string): Promise<string> {
+  return callCommand<string>("pdf_save", { filename, data: base64 });
+}

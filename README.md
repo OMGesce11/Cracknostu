@@ -59,6 +59,28 @@
 | --- | --- |
 | ![Çevrimdışı](docs/screenshot-offline.jpg) | ![Daraltılmış](docs/screenshot-collapsed.jpg) |
 
+### ADIM 4 — Element Zapper ve Temiz PDF
+
+- [x] **Kalıcı Element Zapper** — araç çubuğundaki 1.5px **yıldırım** simgesi
+  sayfayı seçim moduna alır. Farenin altındaki kutu **ince açık mavi çerçeveyle**
+  (`2px #9EC5EC` + yumuşak hâle) vurgulanır; tıklanan kutu ekrandan kaldırılır ve
+  **alan adı bazında kalıcı kural** olarak yazılır. Haftalar sonra aynı siteye
+  dönüldüğünde çerez bandı, abone ol katmanı veya kayan reklam kendiliğinden
+  gizli gelir. `Esc` moddan çıkar; kaydedilen kurallar aynı menüden tek tek geri
+  alınabilir.
+- [x] **Temiz PDF olarak kaydet** — adres çubuğunun yanındaki **⋯** menüsünden
+  sayfanın yalnızca ana metni çıkarılır (menü, reklam, yan sütun, yorum ve
+  bülten katmanları atılır), sade tek sütunlu bir A4 belgesine dizilir ve
+  bilgisayara iner. Başlık, künye, ara başlıklar, listeler, alıntılar ve
+  fotoğraf altyazıları korunur; Türkçe karakterler gömülü alt küme fontla
+  doğru basılır.
+
+| Element Zapper menüsü | Sayfada seçim modu | Temiz PDF menüsü | Üretilen PDF |
+| --- | --- | --- | --- |
+| ![Zapper](docs/screenshot-zapper.jpg) | ![Seçim](docs/screenshot-zapper-action.jpg) | ![PDF menüsü](docs/screenshot-pdf.jpg) | ![PDF çıktısı](docs/screenshot-pdf-output.jpg) |
+
+Örnek çıktı: [`docs/ornek-temiz-okuma.pdf`](docs/ornek-temiz-okuma.pdf)
+
 ---
 
 ## Hızlı başlangıç
@@ -91,9 +113,17 @@ Yalnızca arayüzü tarayıcıda görmek için:
 npm run dev            # http://localhost:1420
 ```
 
-> Tarayıcı önizlemesinde gerçek sayfa motoru, kasa dosyaları ve kalkan sayaçları yoktur;
-> arayüzü göstermek için örnek kasa kartları listelenir. Gerçek özellikler
-> `npm run tauri dev` ile çalışır.
+> Tarayıcı önizlemesinde gerçek sayfa motoru, kasa dosyaları, kalkan sayaçları,
+> element zapper ve PDF indirme yoktur; arayüzü göstermek için örnek kasa kartları
+> listelenir. Gerçek özellikler `npm run tauri dev` ile çalışır.
+
+### Testler
+
+```bash
+npm run test:logic     # panel geometrisi + canlı tema (13 doğrulama)
+npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
+npx tsc -p tsconfig.json --noEmit
+```
 
 ---
 
@@ -157,6 +187,70 @@ Kasa sayfaları `register_uri_scheme_protocol("vault")` ile **kendi özel protok
 
 ---
 
+## Element Zapper
+
+Rahatsız eden kutuyu bir kez gizle; bir daha karşına çıkmasın.
+
+```
+araç çubuğu ⚡ ─► zapper_arm ─► scripts/zapper.js seçim moduna girer
+                                    │
+        fare bir kutunun üzerinde ──┴─► ince açık mavi çerçeve (outline)
+                                    │
+                       tıklama ─────┴─► kutu DOM'dan kaldırılır
+                                    │      seçici kuyruğa eklenir
+                    zapper_poll (750 ms) ─► app_data_dir/zapper.json
+                                    │
+             sayfa yüklenir ────────┴─► apply_for() kuralları uygular
+```
+
+- **Kutu seçimi:** fare altındaki öğe satır içi ise (`<strong>`, `<span>`, `<a>`…)
+  görsel kapsayıcısına taşınır; böylece çerez bandının içindeki metne tıklamak
+  bandın tamamını gizler. Metin paragrafı içindeki bağlantılarda ise bağlantının
+  kendisi seçilir.
+- **Seçici üretimi:** `#id` → `.sınıf` → `:nth-of-type()` sırasıyla en kısa
+  benzersiz CSS yolu üretilir (en fazla 6 seviye).
+- **Kalıcılık:** kurallar `app_data_dir/zapper.json` içinde alan adı → kural
+  listesi olarak tutulur; site bazlıdır ve uygulama yeniden başlasa da kalır.
+- **Her gezinmede:** `browser.rs` sayfa yüklendiğinde (`PageLoadEvent::Finished`)
+  o alan adının kurallarını yeniden uygular; SPA gezinmelerinde betik `load`
+  olayında kendini tazeler.
+- **Geri alma:** zapper menüsü kayıtlı kuralları listeler; tek tek geri alınır ya
+  da tamamı silinir. Kurallar silindikten sonra kutu bir sonraki yenilemede geri
+  gelir.
+
+## Temiz okuma çıktısı (PDF)
+
+```
+reader_extract ─► scripts/reader.js: aday kutuları puanla → en iyi kökü seç
+                     │  (metin uzunluğu × (1 − bağlantı yoğunluğu), <article> ek puanı)
+                     ▼
+              blok listesi: h1–h3 · p · li · quote · code · caption
+                     ▼
+   src/lib/pdf.ts ─► pdf-lib + gömülü DejaVu alt kümesi
+                     ▼
+              A4, tek sütun, 64 pt kenar boşluğu, alt bilgi: site + 1 / N
+                     ▼
+        pdf_save ─► ~/İndirilenler/<başlık> (temiz okuma <tarih>).pdf
+```
+
+- **Atlananlar:** `nav`, `header`, `footer`, `aside`, `form`, gizli öğeler ve
+  sınıf/kimlik adı reklam–menü–pop-up–çerez–bülten–yorum–ilgili içerik ile
+  eşleşen her şey (`JUNK_RE`).
+- **Korunanlar:** başlık, künye, ara başlıklar, paragraflar, listeler,
+  alıntılar (sol ince çizgi), kod blokları (yumuşak zemin) ve fotoğraf
+  altyazıları. Belge başlığı ile aynı olan ilk başlık ve künye tekrarı
+  bastırılır.
+- **Türkçe:** `public/fonts/reader-*.ttf` DejaVu Sans'tan üretilmiş alt
+  kümelerdir (Latin-1 + Latin Extended-A + tipografik işaretler, ~44 KB).
+  Font alt kümesinde olmayan karakterler (emoji, CJK) düşürülür; `“ ” – — …`
+  gibi işaretler ASCII karşılığına eşlenir.
+- **Tema uyumu:** PDF mürekkebi `#0F2942`, ikincil metin `#5C7793`, çizgiler
+  `#C9DEF2`, vurgu `#1F5EA8`; arayüzdeki paletin kâğıt karşılığıdır.
+- **Bağımsızlık:** PDF üretimi `src/lib/pdf.ts` içinde saf fonksiyondur; DOM'a
+  dokunmaz, bu yüzden düğümde test edilir (`npm run test:pdf`).
+
+---
+
 ## Mimari
 
 ### Neden alt webview (multiwebview)?
@@ -208,6 +302,12 @@ rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 | `vault_page_url` | `id` | Kaydın platforma uygun açılabilir adresini verir. |
 | `shield_status` | `label` | Sekmenin kalkan sayaçlarını okur. |
 | `shield_toggle` | `label, enabled` | Kalkanı bu site için açar/kapatır, güncel özeti döndürür. |
+| `zapper_arm` | `label` | Sekmeyi seçim moduna alır, o alan adının kayıtlı kurallarını uygular ve listesini döndürür. |
+| `zapper_poll` | `label` | Sayfadaki seçimleri yoklar; yeni seçicileri `app_data_dir/zapper.json` dosyasına ekler. |
+| `zapper_disarm` | `label` | Seçim modundan çıkar. |
+| `zapper_rules` / `zapper_forget` / `zapper_clear` | `site[, selector]` | Bir alan adının kurallarını listeler, tek kuralı veya tümünü siler. |
+| `reader_extract` | `label` | Sayfadan ana içeriği çıkarır: başlık, künye, blok listesi, okuma süresi. |
+| `pdf_save` | `filename, data` (base64) | Üretilen PDF'i İndirilenler klasörüne yazar, tam yolu döndürür. |
 
 `tab_sync`, `vault_save`, `shield_status` ve `shield_toggle` **async** komutlardır: webview
 yanıtını beklerken ana iş parçacığını ve async çalışma zamanını kilitlememek için
@@ -264,7 +364,10 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 ├── public/
 │   ├── logo.png              # orijinal korsan logo
 │   ├── logo-ink.png          # saydam mürekkep silueti (ana sayfa rozeti)
-│   └── logo-mark.png         # kare işaret (kenar çubuğu, sekme simgesi)
+│   ├── logo-mark.png         # kare işaret (kenar çubuğu, sekme simgesi)
+│   └── fonts/
+│       ├── reader-regular.ttf# temiz PDF için alt küme font (~44 KB)
+│       └── reader-bold.ttf
 ├── docs/                     # README görselleri
 ├── src/
 │   ├── App.tsx               # yerleşim + köprü + kasa/kalkan eylemleri + kısayollar
@@ -273,13 +376,14 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 │   │   ├── Sidebar.tsx       # daraltılabilir yan menü (sol/sağ)
 │   │   ├── TabStrip.tsx      # yatay/dikey sekmeler + sağ tık menüsü
 │   │   ├── TabContextMenu.tsx# bölme / pencereye taşıma menüsü
-│   │   ├── Toolbar.tsx       # gezinme, adres, bölme, kalkan, Düzen
+│   │   ├── Toolbar.tsx       # gezinme, adres, ⋯ menüsü, bölme, kalkan, zapper, Düzen
 │   │   ├── SplitStage.tsx    # bölünmüş ekran panelleri + sürüklenen ayırıcı
 │   │   ├── LayoutPopover.tsx # hızlı yerleşim paneli
 │   │   ├── AppearancePanel.tsx# Ayarlar → Görünüm (yerleşim + renkler)
 │   │   ├── Favicon.tsx       # gerçek favicon + marka yedeği
 │   │   ├── Segmented.tsx     # küçük segment düğmeleri
 │   │   ├── ShieldPopover.tsx # kalkan özeti + site bazlı anahtar
+│   │   ├── ZapperPopover.tsx # zapper menüsü + kural listesi
 │   │   ├── VaultPage.tsx     # çevrimdışı kasa listesi
 │   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
 │   │   ├── HomePage.tsx      # logo, saat, arama, kısayollar (sıralanabilir)
@@ -297,8 +401,10 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 │   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
 │   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
 │   │   ├── smartUrl.ts       # akıllı adres/arama çözümleyici
+│   │   ├── reader.ts         # temiz okuma akışı (font + PDF + kayıt)
+│   │   ├── pdf.ts            # sade A4 PDF üreteci (pdf-lib + gömülü fontlar)
 │   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
-│   │   ├── *.test.ts         # saf mantık testleri (node --test)
+│   │   ├── *.test.ts         # saf mantık + PDF testleri (node --test)
 │   │   └── utils.ts
 │   └── data/
 │       ├── shortcuts.ts      # kısayol listesi (alan adı tabanlı)
@@ -310,7 +416,9 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
     ├── capabilities/default.json
     ├── scripts/
     │   ├── vault_capture.js  # sayfa yakalama (DOM → tek dosya)
-    │   └── shield_guard.js   # sayfa bağlamındaki kalkan
+    │   ├── shield_guard.js   # sayfa bağlamındaki kalkan
+    │   ├── zapper.js         # kutu seçimi, vurgulama, kalıcı kurallar
+    │   └── reader.js         # menü/reklam atlayan içerik çıkarıcı
     ├── icons/
     └── src/
         ├── main.rs
@@ -320,7 +428,9 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
         ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
         ├── jsbridge.rs       # eval_with_callback yardımcıları
         ├── vault.rs          # çevrimdışı kasa + vault:// protokolü
-        └── shield.rs         # kural listesi + kalkan komutları
+        ├── shield.rs         # kural listesi + kalkan komutları
+        ├── zapper.rs         # alan adı bazlı gizleme kuralları (zapper.json)
+        └── reader.rs         # içerik çıkarma + PDF'i diske yazma
 ```
 
 ---
@@ -334,6 +444,8 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 | `Ctrl/Cmd + L` | Adres çubuğuna odaklan |
 | `Ctrl/Cmd + R` | Yenile |
 | `Ctrl/Cmd + Shift + E` | Ekranı böl (dikey) |
+| `Ctrl/Cmd + Shift + X` | Element zapper'ı aç/kapat |
+| `Ctrl/Cmd + Shift + D` | Temiz PDF olarak kaydet |
 | `Alt + ← / →` | Geri / ileri |
 | `Esc` | Paneli/popover'ı kapat, kasa görünümünden çık, adres düzenlemesini iptal et |
 | `Enter` | Adrese git veya ara |
@@ -389,10 +501,31 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
 - Tek arşiv üst sınırı 96 MB; yakalama için toplam 90 s bütçe vardır.
 - Kayıtlar diskte düz HTML olarak durur; şifreleme henüz yok.
 
+**Zapper**
+
+- Kurallar **seçici tabanlıdır**: site tasarımını değiştirirse seçici tutmayabilir;
+  o durumda kutu tek tıkla yeniden gizlenir.
+- Kural listesi alan adı bazlıdır (`www.` atılır); alt alan adları ayrı sayılır.
+- Zapper yalnızca görünürlüğü kapatır; kutunun ağ isteklerini engellemez
+  (bunu Gizlilik Kalkanı yapar).
+- Seçim modu sayfa içinde `Esc` ile ya da araç çubuğundaki şeritten kapatılır;
+  klavye odağı sayfadayken kabuk kısayolları çalışmaz.
+
+**Temiz PDF**
+
+- Çıktı **metin odaklıdır**: görseller, tablolar ve video yerleştirilmez;
+  fotoğrafların yalnızca altyazısı kalır.
+- İçerik çıkarma sezgiseldir; aşırı karmaşık düzenlerde (sonsuz akış, canvas ile
+  çizilen sayfalar, giriş duvarı) ana metin eksik ya da fazla çıkabilir.
+- JavaScript ile sonradan gelen içerik, sayfa o an yüklü değilse PDF'e girmez.
+- Font alt kümesi Latin + Türkçe kapsar; başka alfabeler (Arapça, Kiril, CJK)
+  PDF'te boş görünür.
+
 **Kalkan**
 
 - Kural listesi küratörlü ~130 alan adıdır; tam bir EasyList/uBlock motoru
-  değildir ve kozmetik filtreleme (boş reklam alanlarını gizleme) yapmaz.
+  değildir ve kendiliğinden kozmetik filtreleme yapmaz — kalan boşlukları ve
+  kutuları kullanıcı **Element Zapper** ile kalıcı olarak temizler.
 - Sayaçlar sayfada tutulduğu için **yenilemede sıfırlanır**.
 - "Bu site için kapalı" tercihi sitenin `localStorage`'ında saklanır; site
   verileri temizlenirse sıfırlanır.

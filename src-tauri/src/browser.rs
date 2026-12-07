@@ -19,7 +19,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{shield, vault};
+use crate::{reader, shield, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -120,6 +120,10 @@ fn create_tab_webview(
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
+        // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
+        .initialization_script(zapper::script())
+        // Temiz okuma: menüleri/reklamları atlayan içerik çıkarıcısı.
+        .initialization_script(reader::script())
         // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
         // zararlı olarak işaretlenen alan adları engellenir.
         .on_navigation(move |target| {
@@ -159,6 +163,11 @@ fn create_tab_webview(
                 PageLoadEvent::Started => "loading",
                 PageLoadEvent::Finished => "loaded",
             };
+
+            // Kayıtlı zapper kuralları her yüklemede yeniden uygulanır.
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                zapper::apply_for(&webview, payload.url().as_str());
+            }
 
             emit(
                 webview.app_handle(),

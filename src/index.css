@@ -171,11 +171,29 @@
   animation: cn-progress 1.25s ease-in-out infinite;
 }
 
+/* Zapper seçim modu: yıldırım simgesi nazikçe nabız atar. */
+@keyframes cn-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+}
+
+.animate-pulse-soft {
+  animation: cn-pulse-soft 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pop,
   .animate-fade,
   .animate-rise,
-  .animate-progress {
+  .animate-progress,
+  .animate-pulse-soft {
     animation: none;
   }
 }

@@ -1,4 +1,4 @@
-import { CircleCheck, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomePage } from "./components/HomePage";
 import { OfflineStrip } from "./components/OfflineStrip";
@@ -23,9 +23,16 @@ import {
   reportWindowTabs,
   syncTab,
   windowBoot,
+  zapperArm,
+  zapperClear,
+  zapperDisarm,
+  zapperForget,
+  zapperPoll,
+  type ZapRule,
 } from "./lib/bridge";
 import { isVerticalTabBar } from "./lib/layout";
 import { usePersistentFlag, usePreferences } from "./lib/preferences";
+import { fileNameOf, saveCleanPdf } from "./lib/reader";
 import { computePaneRects } from "./lib/split";
 import { applyTheme } from "./lib/theme";
 import { cn, hostOf } from "./lib/utils";
@@ -65,6 +72,18 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeTimer = useRef<number | null>(null);
+
+  /* ---------- Element zapper ---------- */
+  const [zapperSite, setZapperSite] = useState("");
+  const [zapperRules, setZapperRules] = useState<ZapRule[]>([]);
+  const [zapperArmed, setZapperArmed] = useState(false);
+  const [zapperBusy, setZapperBusy] = useState(false);
+  const [zapperPending, setZapperPending] = useState<string | null>(null);
+  /** Seçim modunun hangi sekmeye ait olduğu (sekme değişince kapatılır). */
+  const zapperLabel = useRef<string | null>(null);
+
+  /* ---------- Temiz PDF ---------- */
+  const [savingPdf, setSavingPdf] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
   const rect = useContentRect(contentRef);
@@ -110,6 +129,157 @@ export default function App() {
     },
     [],
   );
+
+  /* ---------- Element zapper akışı ---------- */
+  const startZapper = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Element zapper yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline) {
+      notify("Önce bir sayfa açın", "error");
+      return;
+    }
+
+    setZapperBusy(true);
+    const state = await zapperArm(activeLabel);
+    setZapperBusy(false);
+
+    if (!state) {
+      notify("Zapper bu sayfada açılamadı", "error");
+      return;
+    }
+
+    setZapperSite(state.site);
+    setZapperRules(state.rules);
+    zapperLabel.current = activeLabel;
+    setZapperArmed(true);
+  }, [activeLabel, activeUrl, notify, offline]);
+
+  const stopZapper = useCallback(async () => {
+    const label = zapperLabel.current ?? activeLabel;
+    zapperLabel.current = null;
+    setZapperArmed(false);
+    await zapperDisarm(label);
+  }, [activeLabel]);
+
+  // Sekme değişirse seçim modu eski sekmede açık kalmasın.
+  useEffect(() => {
+    if (!zapperArmed) return;
+    if (zapperLabel.current && zapperLabel.current !== activeLabel) {
+      void zapperDisarm(zapperLabel.current);
+      zapperLabel.current = null;
+      setZapperArmed(false);
+    }
+  }, [activeLabel, zapperArmed]);
+
+  // Seçim modu açıkken sayfa düzenli aralıklarla yoklanır; yeni seçimler
+  // alan adı bazında kalıcı kural olarak yazılır.
+  useEffect(() => {
+    if (!zapperArmed) return;
+
+    let stopped = false;
+    let inFlight = false;
+
+    const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const state = await zapperPoll(activeLabel);
+        if (stopped || !state) return;
+
+        setZapperSite(state.site);
+        setZapperRules(state.rules);
+
+        if (state.saved.length > 0) {
+          notify(
+            `${state.saved.length} kutu kalıcı olarak gizlendi · bu sitede ${state.rules.length} kural`,
+          );
+        }
+        if (!state.armed) setZapperArmed(false);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 750);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [activeLabel, notify, zapperArmed]);
+
+  // Sekme/adres değiştiğinde bu alan adının kayıtlı kuralları tazelenir.
+  useEffect(() => {
+    if (!isTauriRuntime || zapperArmed) return;
+
+    let cancelled = false;
+    void (async () => {
+      const state = await zapperPoll(activeLabel);
+      if (cancelled || !state) return;
+      setZapperSite(state.site);
+      setZapperRules(state.rules);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLabel, activeUrl, zapperArmed]);
+
+  const forgetZapperRule = useCallback(
+    async (selector: string) => {
+      setZapperPending(selector);
+      const removed = await zapperForget(zapperSite, selector);
+      setZapperPending(null);
+
+      if (!removed) {
+        notify("Kural geri alınamadı", "error");
+        return;
+      }
+      setZapperRules((previous) => previous.filter((rule) => rule.selector !== selector));
+      notify("Kural geri alındı · sayfa yenilenince kutu geri gelir");
+    },
+    [notify, zapperSite],
+  );
+
+  const clearZapperRules = useCallback(async () => {
+    const removed = await zapperClear(zapperSite);
+    setZapperRules([]);
+    notify(
+      removed > 0
+        ? `${removed} kural silindi · sayfayı yenileyince kutular geri gelir`
+        : "Silinecek kural yok",
+    );
+  }, [notify, zapperSite]);
+
+  /* ---------- Temiz PDF ---------- */
+  const handleCleanPdf = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Temiz PDF yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline) {
+      notify("Önce bir sayfa açın", "error");
+      return;
+    }
+
+    setSavingPdf(true);
+    try {
+      const saved = await saveCleanPdf(activeLabel);
+      notify(`Temiz PDF kaydedildi: ${fileNameOf(saved.path)}`);
+    } catch (error) {
+      // Rust komutları düz metin hata döndürür; ikisini de göster.
+      const message =
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "PDF oluşturulamadı";
+      notify(message, "error");
+    } finally {
+      setSavingPdf(false);
+    }
+  }, [activeLabel, activeUrl, notify, offline]);
 
   /* ---------- Kasa kaydetme ilerlemesi ---------- */
   useEffect(
@@ -478,6 +648,17 @@ export default function App() {
         handleReload();
         return;
       }
+      if (meta && event.shiftKey && key === "x") {
+        event.preventDefault();
+        if (zapperArmed) void stopZapper();
+        else void startZapper();
+        return;
+      }
+      if (meta && event.shiftKey && key === "d") {
+        event.preventDefault();
+        void handleCleanPdf();
+        return;
+      }
       if (meta && event.shiftKey && key === "e") {
         event.preventDefault();
         handleSplit("vertical");
@@ -509,6 +690,10 @@ export default function App() {
     handleNewTab,
     handleReload,
     handleSplit,
+    handleCleanPdf,
+    startZapper,
+    stopZapper,
+    zapperArmed,
     section,
     vaultOpen,
   ]);
@@ -562,6 +747,17 @@ export default function App() {
       splitActive={splitActive}
       onSplit={handleSplit}
       onUnsplit={() => browser.unsplit()}
+      zapperSite={zapperSite}
+      zapperRules={zapperRules}
+      zapperArmed={zapperArmed}
+      zapperBusy={zapperBusy}
+      zapperPending={zapperPending}
+      onZapperStart={() => void startZapper()}
+      onZapperStop={() => void stopZapper()}
+      onZapperForget={(selector) => void forgetZapperRule(selector)}
+      onZapperClear={() => void clearZapperRules()}
+      onSavePdf={() => void handleCleanPdf()}
+      savingPdf={savingPdf}
     />
   );
 
@@ -602,6 +798,25 @@ export default function App() {
                 if (vaultEntry?.url) handleNewTab(vaultEntry.url);
               }}
             />
+          )}
+
+          {zapperArmed && (
+            <div
+              data-zapper-banner
+              className="mx-3 mb-1.5 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-1.5 text-[11.5px] font-medium text-accent animate-fade"
+            >
+              <Zap size={12} strokeWidth={1.5} className="shrink-0 animate-pulse-soft" />
+              <span className="truncate">
+                Kutu seç modu · sayfada rahatsız eden kutuyu tıklayın
+              </span>
+              <button
+                type="button"
+                onClick={() => void stopZapper()}
+                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-accent/15"
+              >
+                Bitir
+              </button>
+            </div>
           )}
 
           {notice && (

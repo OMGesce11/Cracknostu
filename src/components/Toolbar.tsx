@@ -2,21 +2,25 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
+  FileDown,
   Globe,
   HardDriveDownload,
   LayoutGrid,
   LayoutTemplate,
   LoaderCircle,
   Lock,
+  MoreHorizontal,
   RotateCw,
   Rows2,
   ShieldCheck,
   ShieldOff,
   X,
+  Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
+import type { ZapRule } from "../lib/bridge";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn, hostOf, isHttps } from "../lib/utils";
@@ -24,6 +28,7 @@ import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
 import { LayoutPopover } from "./LayoutPopover";
 import { ShieldPopover } from "./ShieldPopover";
+import { ZapperPopover } from "./ZapperPopover";
 
 type ToolbarProps = {
   tab: Tab;
@@ -51,6 +56,19 @@ type ToolbarProps = {
   splitActive: boolean;
   onSplit: (mode: Orientation | "grid") => void;
   onUnsplit: () => void;
+  /* Element zapper */
+  zapperSite: string;
+  zapperRules: ZapRule[];
+  zapperArmed: boolean;
+  zapperBusy: boolean;
+  zapperPending: string | null;
+  onZapperStart: () => void;
+  onZapperStop: () => void;
+  onZapperForget: (selector: string) => void;
+  onZapperClear: () => void;
+  /* Temiz okuma */
+  onSavePdf: () => void;
+  savingPdf: boolean;
 };
 
 export function Toolbar({
@@ -77,12 +95,26 @@ export function Toolbar({
   splitActive,
   onSplit,
   onUnsplit,
+  zapperSite,
+  zapperRules,
+  zapperArmed,
+  zapperBusy,
+  zapperPending,
+  onZapperStart,
+  onZapperStop,
+  onZapperForget,
+  onZapperClear,
+  onSavePdf,
+  savingPdf,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [zapperOpen, setZapperOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const splitRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   // Adres çubuğu, sekme değiştiğinde veya gezinme olduğunda güncel adresi gösterir.
   useEffect(() => {
@@ -96,7 +128,24 @@ export function Toolbar({
   useEffect(() => {
     setShieldOpen(false);
     setSplitOpen(false);
+    setZapperOpen(false);
+    setMenuOpen(false);
   }, [tab.id]);
+
+  // Seçim modu başlayınca menü kapanır; kullanıcı doğrudan sayfaya tıklar.
+  useEffect(() => {
+    if (zapperArmed) setZapperOpen(false);
+  }, [zapperArmed]);
+
+  // Adres çubuğu menüsü dışına tıklanınca kapanır.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", close, true);
+    return () => window.removeEventListener("pointerdown", close, true);
+  }, [menuOpen]);
 
   useEffect(() => {
     const focus = () => {
@@ -232,6 +281,75 @@ export function Toolbar({
           </button>
         </form>
 
+        {/* Adres çubuğu menüsü */}
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((value) => !value)}
+            aria-label="Sayfa menüsü"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            title="Sayfa menüsü"
+            data-page-menu
+            className={cn(
+              "grid h-9 w-8 place-items-center rounded-lg transition-colors active:scale-95",
+              menuOpen ? "bg-accent/12 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <MoreHorizontal size={16} strokeWidth={1.5} />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="Sayfa menüsü"
+              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[232px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-action="clean-pdf"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSavePdf();
+                }}
+                disabled={!canSave || savingPdf}
+                title="Menüleri, reklamları ve yan sütunları atlayıp yalnızca ana metni PDF olarak indir"
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                  (!canSave || savingPdf) && "pointer-events-none opacity-40",
+                )}
+              >
+                {savingPdf ? (
+                  <LoaderCircle size={14} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
+                ) : (
+                  <FileDown size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                )}
+                {savingPdf ? "PDF hazırlanıyor…" : "Temiz PDF olarak kaydet"}
+              </button>
+
+              <div className="my-1 h-px bg-ink/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSavePage();
+                }}
+                disabled={!canSave || saving}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                  (!canSave || saving) && "pointer-events-none opacity-40",
+                )}
+              >
+                <HardDriveDownload size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                Kasaya kaydet
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Bölünmüş ekran */}
         <div className="relative" ref={splitRef}>
           <button
@@ -340,6 +458,50 @@ export function Toolbar({
                 onOpenPrivacy();
               }}
               onClose={() => setShieldOpen(false)}
+            />
+          )}
+        </div>
+
+        {/* Element zapper */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setZapperOpen((value) => !value)}
+            aria-label="Element zapper"
+            aria-expanded={zapperOpen}
+            title={
+              zapperRules.length > 0
+                ? `Element zapper — bu sitede ${zapperRules.length} kural`
+                : "Element zapper — rahatsız eden kutuyu gizle"
+            }
+            data-zapper-toggle
+            className={cn(
+              "flex h-9 items-center gap-1 rounded-lg px-1.5 transition-colors active:scale-95",
+              zapperArmed || zapperOpen
+                ? "bg-accent/12 text-accent"
+                : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <Zap size={16} strokeWidth={1.5} className={cn(zapperArmed && "animate-pulse-soft")} />
+            {zapperRules.length > 0 && (
+              <span className="text-[10px] font-semibold leading-none tabular-nums text-accent">
+                {zapperRules.length > 99 ? "99+" : zapperRules.length}
+              </span>
+            )}
+          </button>
+
+          {zapperOpen && (
+            <ZapperPopover
+              site={zapperSite}
+              rules={zapperRules}
+              armed={zapperArmed}
+              busy={zapperBusy}
+              pendingSelector={zapperPending}
+              onStart={onZapperStart}
+              onStop={onZapperStop}
+              onForget={onZapperForget}
+              onClear={onZapperClear}
+              onClose={() => setZapperOpen(false)}
             />
           )}
         </div>
