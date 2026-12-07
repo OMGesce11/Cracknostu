@@ -13,6 +13,7 @@ import {
   type AppearanceSettings,
 } from "./appearance";
 import { DEFAULT_THEME, normalizeTheme, type ThemeColors } from "./theme";
+import { DEFAULT_DOH, normalizeDoh, type DohConfig } from "./doh";
 
 export type Preferences = {
   engine: SearchEngineId;
@@ -23,6 +24,8 @@ export type Preferences = {
   theme: ThemeColors;
   /** Ayarlar → Görünüm: 50+ kişiselleştirme seçeneği. */
   appearance: AppearanceSettings;
+  /** Ayarlar → Gizlilik: şifreli DNS (DoH) seçimi. */
+  doh: DohConfig;
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -33,6 +36,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   layout: DEFAULT_LAYOUT,
   theme: DEFAULT_THEME,
   appearance: DEFAULT_APPEARANCE,
+  doh: DEFAULT_DOH,
 };
 
 export const STORAGE_KEY = "cracknostu.preferences.v2";
@@ -68,6 +72,7 @@ function read(): Preferences {
       layout,
       theme,
       appearance,
+      doh: normalizeDoh(parsed.doh),
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -133,6 +138,10 @@ export function usePreferences() {
     setPreferences((current) => ({ ...current, appearance: DEFAULT_APPEARANCE }));
   }, []);
 
+  const updateDoh = useCallback((patch: Partial<DohConfig>) => {
+    setPreferences((current) => ({ ...current, doh: normalizeDoh({ ...current.doh, ...patch }) }));
+  }, []);
+
   return {
     preferences,
     update,
@@ -142,6 +151,7 @@ export function usePreferences() {
     resetTheme,
     updateAppearance,
     resetAppearance,
+    updateDoh,
   };
 }
 

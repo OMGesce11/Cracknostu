@@ -17,13 +17,14 @@
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor",
+    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records",
     "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
     "test:ext": "node scripts/test-extensions.mjs",
     "test:panel": "node scripts/test-store-panel.mjs",
     "test:appearance": "node scripts/test-appearance.mjs",
     "test:home": "node scripts/test-home.mjs",
-    "test:editor": "node scripts/test-editor.mjs"
+    "test:editor": "node scripts/test-editor.mjs",
+    "test:records": "node scripts/test-records.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

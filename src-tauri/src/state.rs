@@ -4,7 +4,7 @@
 //! webview'leri ve kendi başlangıç adresi olur. Bu modül bu eşlemeleri tutar:
 //! arayüz penceresi etiketi → veri.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 #[derive(Default)]
@@ -17,6 +17,8 @@ pub struct AppState {
     webviews: Mutex<HashMap<String, Vec<String>>>,
     /// Yeni pencerelere verilecek sıra numarası.
     counter: Mutex<u32>,
+    /// Gizli (private) pencereler: geçmişe yazılmaz, kapanırken veri silinir.
+    private: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -34,7 +36,25 @@ impl AppState {
             .unwrap_or_default()
     }
 
+    /// Pencereyi gizli olarak işaretler.
+    pub fn mark_private(&self, window: &str) {
+        if let Ok(mut set) = self.private.lock() {
+            set.insert(window.to_string());
+        }
+    }
+
+    /// Pencere gizli mi?
+    pub fn is_private(&self, window: &str) -> bool {
+        self.private
+            .lock()
+            .map(|set| set.contains(window))
+            .unwrap_or(false)
+    }
+
     pub fn forget_window(&self, window: &str) {
+        if let Ok(mut set) = self.private.lock() {
+            set.remove(window);
+        }
         if let Ok(mut map) = self.tabs.lock() {
             map.remove(window);
         }

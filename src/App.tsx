@@ -10,6 +10,32 @@ import { TabStrip } from "./components/TabStrip";
 import { Toolbar } from "./components/Toolbar";
 import { VaultPage } from "./components/VaultPage";
 import { WebStage } from "./components/WebStage";
+import { ClearDataDialog, type ClearTargets } from "./components/ClearDataDialog";
+import { FindBar } from "./components/FindBar";
+import { LibraryPanel, type LibraryTab } from "./components/LibraryPanel";
+import { LockScreen } from "./components/LockScreen";
+import type { SidebarMode } from "./components/MainMenu";
+import {
+  appQuit,
+  browserDataClear,
+  dohProbe as probeDohEndpoint,
+  pageFind,
+  pageFindStep,
+  pageFindStop,
+  pageZoom,
+  sealClear,
+  sealLock,
+  sealMasterClear,
+  sealMasterSet,
+  sealMasterUnlock,
+  sealSelfTest,
+  sealStatus,
+  windowFullscreen,
+  windowNew,
+  type SealStatus,
+  type SealTest,
+} from "./lib/seal";
+import { nextZoom, zoomLabel } from "./lib/records";
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { useContentRect } from "./hooks/useContentRect";
 import { useShieldStats } from "./hooks/useShieldStats";
@@ -93,6 +119,7 @@ export default function App() {
     updateHome,
     updateAppearance,
     resetAppearance,
+    updateDoh,
   } = usePreferences();
   const browser = useBrowser(preferences.engine);
   // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
@@ -101,6 +128,16 @@ export default function App() {
     isMobileShell,
   );
   const [section, setSection] = useState<PreferenceSection | null>(null);
+  // Ayarlar açılınca gizlilik/güvenlik bölümü de aynı pencerede.
+  const [libraryTab, setLibraryTab] = useState<LibraryTab | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [seal, setSeal] = useState<SealStatus | null>(null);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
+  const [sidebarHover, setSidebarHover] = useState(false);
 
   const { layout, appearance } = preferences;
 
@@ -1038,6 +1075,166 @@ export default function App() {
     [notify],
   );
 
+  /* ---------- Gizlilik motoru: mühür, ana parola, DoH ---------- */
+  const refreshSeal = useCallback(async () => {
+    const next = await sealStatus();
+    setSeal(next);
+    if (next?.master && next.locked) setLockOpen(true);
+    else if (!next?.master) setLockOpen(false);
+    return next ?? null;
+  }, []);
+
+  useEffect(() => {
+    void refreshSeal();
+  }, [refreshSeal]);
+
+  const handleUnlock = useCallback(
+    async (password: string) => {
+      const next = await sealMasterUnlock(password);
+      if (!next) return false;
+      setSeal(next);
+      setLockOpen(next.locked);
+      if (!next.locked) notify(`Kasa açıldı · ${next.fingerprint}`);
+      return !next.locked;
+    },
+    [notify],
+  );
+
+  const handleMasterSet = useCallback(
+    async (password: string) => {
+      const next = await sealMasterSet(password);
+      if (!next) return false;
+      setSeal(next);
+      return true;
+    },
+    [],
+  );
+
+  const handleMasterClear = useCallback(async (password: string) => {
+    const next = await sealMasterClear(password);
+    if (!next) return false;
+    setSeal(next);
+    return true;
+  }, []);
+
+  const handleSealLock = useCallback(async () => {
+    const next = await sealLock();
+    if (next) {
+      setSeal(next);
+      setLockOpen(true);
+    }
+  }, []);
+
+  const handleSelfTest = useCallback(async (): Promise<SealTest | null> => sealSelfTest(), []);
+
+  const handleDohProbe = useCallback(
+    async (server: string) => {
+      const result = await probeDohEndpoint(server);
+      if (!result) notify("DoH sondası yalnızca masaüstü uygulamasında çalışır", "error");
+      return result;
+    },
+    [notify],
+  );
+
+  /* ---------- Sayfa içinde bul ---------- */
+  const pageLabel = isTauriRuntime && activeUrl && !vaultOpen ? activeTab.label : null;
+
+  const openFind = useCallback(() => {
+    if (!pageLabel) {
+      notify("Sayfa içinde arama için bir site açın", "error");
+      return;
+    }
+    setFindOpen(true);
+  }, [notify, pageLabel]);
+
+  const closeFind = useCallback(() => {
+    if (pageLabel && isTauriRuntime) void pageFindStop(pageLabel);
+    setFindOpen(false);
+  }, [pageLabel]);
+
+  const handleFindSearch = useCallback(
+    async (query: string) => (pageLabel ? pageFind(pageLabel, query) : null),
+    [pageLabel],
+  );
+
+  const handleFindStep = useCallback(
+    async (backward: boolean) => (pageLabel ? pageFindStep(pageLabel, backward) : null),
+    [pageLabel],
+  );
+
+  /* ---------- Yakınlaştırma / tam ekran ---------- */
+  const applyZoom = useCallback(
+    async (scale: number) => {
+      if (pageLabel) {
+        const applied = await pageZoom(pageLabel, scale);
+        setZoom(applied ?? scale);
+        return;
+      }
+      setZoom(scale);
+    },
+    [pageLabel],
+  );
+
+  const zoomBy = useCallback(
+    (direction: 1 | -1 | 0) => {
+      if (direction === 0) {
+        void applyZoom(1).then(() => notify("Yakınlaştırma sıfırlandı"));
+        return;
+      }
+      const next = nextZoom(zoom, direction);
+      void applyZoom(next).then(() => notify(`Yakınlaştırma ${zoomLabel(next)}`));
+    },
+    [applyZoom, notify, zoom],
+  );
+
+  const toggleFullscreen = useCallback(async () => {
+    const target = !fullscreen;
+    const applied = pageLabel ? await windowFullscreen(pageLabel, target) : target;
+    setFullscreen(applied);
+    notify(applied ? "Tam ekran" : "Tam ekrandan çıkıldı");
+  }, [fullscreen, notify, pageLabel]);
+
+  /* ---------- Pencereler, tarama verisi, kapanış ---------- */
+  const handleNewWindow = useCallback(
+    async (privateWindow: boolean) => {
+      const label = await windowNew(privateWindow);
+      if (!label) notify("Yeni pencere açılamadı (masaüstü gerekir)", "error");
+    },
+    [notify],
+  );
+
+  const handleQuit = useCallback(async () => {
+    await appQuit();
+  }, []);
+
+  const handleClearData = useCallback(
+    async (targets: ClearTargets) => {
+      let removed = 0;
+      if (targets.history) removed += await sealClear("history");
+      if (targets.downloads) removed += await sealClear("downloads");
+      if (targets.cookies || targets.cache) {
+        removed += await browserDataClear();
+      }
+      return removed;
+    },
+    [activeTab.label],
+  );
+
+  /* ---------- Kenar çubuğu kipi ---------- */
+  const sidebarOff = layout.sidebar === "hidden";
+  const sidebarMode: SidebarMode = sidebarOff ? "off" : sidebarAuto ? "auto" : "on";
+  const changeSidebarMode = useCallback(
+    (mode: SidebarMode) => {
+      if (mode === "off") {
+        updateLayout({ sidebar: "hidden" });
+        return;
+      }
+      if (sidebarOff) updateLayout({ sidebar: layout.sidebar === "right" ? "right" : "left" });
+      setSidebarAuto(mode === "auto");
+    },
+    [layout.sidebar, setSidebarAuto, sidebarOff, updateLayout],
+  );
+
   /* ---------- Klavye kısayolları ---------- */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1086,6 +1283,62 @@ export default function App() {
         handleSplit("vertical");
         return;
       }
+      if (meta && key === "f") {
+        event.preventDefault();
+        openFind();
+        return;
+      }
+      if (meta && key === "n") {
+        event.preventDefault();
+        if (event.shiftKey) void handleNewWindow(true);
+        else handleNewTab();
+        return;
+      }
+      if (meta && key === "h") {
+        event.preventDefault();
+        setLibraryTab("history");
+        return;
+      }
+      if (meta && key === "j") {
+        event.preventDefault();
+        setLibraryTab("downloads");
+        return;
+      }
+      if (meta && event.shiftKey && key === "delete") {
+        event.preventDefault();
+        setClearOpen(true);
+        return;
+      }
+      if (meta && key === "p") {
+        event.preventDefault();
+        void handleCleanPdf();
+        return;
+      }
+      if (meta && (key === "+" || key === "=")) {
+        event.preventDefault();
+        zoomBy(1);
+        return;
+      }
+      if (meta && key === "-") {
+        event.preventDefault();
+        zoomBy(-1);
+        return;
+      }
+      if (meta && key === "0") {
+        event.preventDefault();
+        zoomBy(0);
+        return;
+      }
+      if (meta && key === "b") {
+        event.preventDefault();
+        setLibraryTab("bookmarks");
+        return;
+      }
+      if (event.key === "F11") {
+        event.preventDefault();
+        void toggleFullscreen();
+        return;
+      }
       if (event.altKey && event.key === "ArrowLeft") {
         event.preventDefault();
         goBack();
@@ -1098,6 +1351,9 @@ export default function App() {
       }
       if (event.key === "Escape") {
         if (section) setSection(null);
+        else if (libraryTab) setLibraryTab(null);
+        else if (clearOpen) setClearOpen(false);
+        else if (findOpen) closeFind();
         else if (vaultOpen) setVaultOpen(false);
       }
     };
@@ -1119,11 +1375,20 @@ export default function App() {
     toggleEditor,
     section,
     vaultOpen,
+    openFind,
+    closeFind,
+    findOpen,
+    handleNewWindow,
+    handleCleanPdf,
+    zoomBy,
+    toggleFullscreen,
+    libraryTab,
+    clearOpen,
   ]);
 
   /* ---------- Yerleşim ---------- */
   const verticalTabs = isVerticalTabBar(layout.tabBar);
-  const sidebarVisible = layout.sidebar !== "hidden";
+  const sidebarVisible = layout.sidebar !== "hidden" && sidebarMode !== "off";
   const sidebarSide = layout.sidebar === "right" ? "right" : "left";
   const tabBarFirst = layout.tabBar === "top" || layout.tabBar === "left";
   const toolbarTop = layout.toolbar === "top";
@@ -1206,6 +1471,24 @@ export default function App() {
       onSearchExtensions={handleSearchExtensions}
       onInstallExtensionHit={handleInstallExtensionHit}
       onOpenExtensionLink={handleOpenExtensionLink}
+      privateWindow={false}
+      onNewTab={() => handleNewTab()}
+      onNewWindow={() => void handleNewWindow(false)}
+      onNewPrivateWindow={() => void handleNewWindow(true)}
+      sidebarMode={sidebarMode}
+      onSidebarMode={changeSidebarMode}
+      onBookmarks={() => setLibraryTab("bookmarks")}
+      onHistory={() => setLibraryTab("history")}
+      onDownloads={() => setLibraryTab("downloads")}
+      onPasswords={() => setLibraryTab("passwords")}
+      onClearData={() => setClearOpen(true)}
+      menuZoom={zoom}
+      onMenuZoom={zoomBy}
+      menuFullscreen={fullscreen}
+      onMenuFullscreen={() => void toggleFullscreen()}
+      onFind={openFind}
+      onSettings={() => setSection("settings")}
+      onQuit={() => void handleQuit()}
     />
   );
 
@@ -1215,18 +1498,25 @@ export default function App() {
       style={{ flexDirection: sidebarSide === "right" ? "row-reverse" : "row" }}
     >
       {sidebarVisible && (
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          side={sidebarSide}
-          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-          onHome={handleHome}
-          onNewTab={() => handleNewTab()}
-          onOpenVault={() => setVaultOpen(true)}
-          onOpenPreferences={setSection}
-          homeActive={!activeUrl && !vaultOpen}
-          vaultActive={vaultOpen}
-          vaultCount={vaultEntries.length}
-        />
+        <div
+          className="flex h-full shrink-0"
+          onPointerEnter={() => setSidebarHover(true)}
+          onPointerLeave={() => setSidebarHover(false)}
+          data-sidebar-shell={sidebarMode}
+        >
+          <Sidebar
+            collapsed={sidebarCollapsed || (sidebarMode === "auto" && !sidebarHover)}
+            side={sidebarSide}
+            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+            onHome={handleHome}
+            onNewTab={() => handleNewTab()}
+            onOpenVault={() => setVaultOpen(true)}
+            onOpenPreferences={setSection}
+            homeActive={!activeUrl && !vaultOpen}
+            vaultActive={vaultOpen}
+            vaultCount={vaultEntries.length}
+          />
+        </div>
       )}
 
       <div
@@ -1338,6 +1628,13 @@ export default function App() {
                 onBackground={updateBackground}
               />
             )}
+              {findOpen && (
+                <FindBar
+                  onSearch={handleFindSearch}
+                  onStep={handleFindStep}
+                  onClose={closeFind}
+                />
+              )}
             </div>
 
             {aiOpen && !isMobileShell && (
@@ -1370,6 +1667,47 @@ export default function App() {
           onResetAppearance={resetAppearance}
           onMergeWindows={() => void handleMergeWindows()}
           onClose={() => setSection(null)}
+          seal={seal}
+          onSealRefresh={async () => {
+            await refreshSeal();
+          }}
+          onSealSelfTest={handleSelfTest}
+          onMasterSet={handleMasterSet}
+          onMasterClear={handleMasterClear}
+          onSealLock={handleSealLock}
+          onDohProbe={handleDohProbe}
+          onDoh={updateDoh}
+          onNotice={notify}
+        />
+      )}
+
+      <LibraryPanel
+        tab={libraryTab}
+        onTab={setLibraryTab}
+        onClose={() => setLibraryTab(null)}
+        currentUrl={activeUrl ?? ""}
+        currentTitle={activeTab.title ?? ""}
+        onNavigate={(url) => {
+          setLibraryTab(null);
+          handleNewTab(url);
+        }}
+        ready={Boolean(seal?.ready && !seal.locked && isTauriRuntime)}
+        onNotice={notify}
+      />
+
+      {clearOpen && (
+        <ClearDataDialog
+          onClose={() => setClearOpen(false)}
+          onClear={handleClearData}
+          onNotice={notify}
+        />
+      )}
+
+      {lockOpen && seal?.master && (
+        <LockScreen
+          fingerprint={seal.fingerprint}
+          onUnlock={handleUnlock}
+          onSkip={() => setLockOpen(false)}
         />
       )}
     </div>

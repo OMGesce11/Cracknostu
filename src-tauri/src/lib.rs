@@ -1,8 +1,11 @@
 mod browser;
 mod editor;
+mod finder;
 mod extensions;
+mod page;
 mod jsbridge;
 mod reader;
+mod seal;
 mod shield;
 mod state;
 mod vault;
@@ -10,6 +13,7 @@ mod windows;
 mod zapper;
 
 use state::AppState;
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -27,6 +31,7 @@ pub fn run() {
             windows::window_boot,
             windows::window_report_tabs,
             windows::window_detach,
+            windows::window_new,
             windows::window_merge_all,
             windows::window_list,
             vault::vault_save,
@@ -57,7 +62,42 @@ pub fn run() {
             editor::editor_reset,
             editor::editor_sites,
             editor::editor_forget,
+            seal::seal_status,
+            seal::seal_self_test,
+            seal::seal_put,
+            seal::seal_list,
+            seal::seal_delete,
+            seal::seal_clear,
+            seal::seal_master_set,
+            seal::seal_master_unlock,
+            seal::seal_master_clear,
+            seal::seal_lock,
+            seal::doh_probe,
+            page::page_find,
+            page::page_find_step,
+            page::page_find_stop,
+            page::page_zoom,
+            page::window_fullscreen,
+            page::app_quit,
+            page::browser_data_clear,
         ])
+        // Gizli pencere kapanırken çerez/önbellek verisi silinir.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                let label = window.label().to_string();
+                let app: &tauri::AppHandle = window.app_handle();
+                let state = app.state::<AppState>();
+                if state.is_private(&label) {
+                    #[cfg(desktop)]
+                    for id in state.owned_webviews(&label) {
+                        if let Some(webview) = app.get_webview(&id) {
+                            let _ = webview.clear_all_browsing_data();
+                        }
+                    }
+                    state.forget_window(&label);
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("Cracknostu başlatılamadı");
 }

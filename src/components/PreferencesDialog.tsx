@@ -6,6 +6,9 @@ import { SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
 import type { AppearanceSettings } from "../lib/appearance";
 import { cn } from "../lib/utils";
 import { AppearancePanel } from "./AppearancePanel";
+import { SecurePanel } from "./SecurePanel";
+import type { DohProbe, SealStatus, SealTest } from "../lib/seal";
+import type { DohConfig } from "../lib/doh";
 
 export type PreferenceSection = "settings" | "appearance" | "privacy";
 
@@ -21,6 +24,16 @@ type PreferencesDialogProps = {
   onResetAppearance: () => void;
   onMergeWindows: () => void;
   onClose: () => void;
+  /* Gizlilik ve güvenlik */
+  seal: SealStatus | null;
+  onSealRefresh: () => Promise<void>;
+  onSealSelfTest: () => Promise<SealTest | null>;
+  onMasterSet: (password: string) => Promise<boolean>;
+  onMasterClear: (password: string) => Promise<boolean>;
+  onSealLock: () => Promise<void>;
+  onDohProbe: (server: string) => Promise<DohProbe | null>;
+  onDoh: (patch: Partial<DohConfig>) => void;
+  onNotice: (text: string, tone?: "info" | "error") => void;
 };
 
 const TITLES: Record<PreferenceSection, string> = {
@@ -41,6 +54,15 @@ export function PreferencesDialog({
   onResetAppearance,
   onMergeWindows,
   onClose,
+  seal,
+  onSealRefresh,
+  onSealSelfTest,
+  onMasterSet,
+  onMasterClear,
+  onSealLock,
+  onDohProbe,
+  onDoh,
+  onNotice,
 }: PreferencesDialogProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -154,8 +176,22 @@ export function PreferencesDialog({
           {section === "privacy" && (
             <div className="flex flex-col gap-4">
               <p className="text-[calc(11.5px*var(--cn-text))] leading-relaxed text-inkmuted">
-                Cracknostu hesap, giriş ekranı veya telemetri içermez. Tarama verisi cihazınızda kalır.
+                Cracknostu hesap, giriş ekranı veya telemetri içermez. Tarama verisi cihazınızda
+                şifreli kodlar hâlinde kalır.
               </p>
+
+              <SecurePanel
+                status={seal}
+                onRefresh={onSealRefresh}
+                onNotice={onNotice}
+                onSelfTest={onSealSelfTest}
+                onMasterSet={onMasterSet}
+                onMasterClear={onMasterClear}
+                onLock={onSealLock}
+                onProbe={onDohProbe}
+                doh={preferences.doh}
+                onDoh={onDoh}
+              />
 
               <ToggleRow
                 title="İzleyici ve reklam engelleme"
@@ -177,8 +213,9 @@ export function PreferencesDialog({
               />
 
               <p className="text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted/70">
-                Bu anahtarlar iskelet sürümünde tercih olarak saklanır; motor tarafındaki uygulama
-                sonraki adımlarda eklenecek.
+                Kalkan sayaçları sayfa yüklenirken Rust tarafında tutulur; üçüncü taraf çerez
+                engeli WebView politikasına bağlıdır. DoH seçimi yukarıda, mühür ve ana parola
+                aynı bölümde.
               </p>
             </div>
           )}

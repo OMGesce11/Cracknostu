@@ -2,8 +2,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
-  Copy,
-  FileDown,
   Globe,
   HardDriveDownload,
   LayoutGrid,
@@ -37,6 +35,7 @@ import { LayoutPopover } from "./LayoutPopover";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
 import { ZapperPopover } from "./ZapperPopover";
+import { MainMenu, type SidebarMode } from "./MainMenu";
 
 type ToolbarProps = {
   tab: Tab;
@@ -89,6 +88,25 @@ type ToolbarProps = {
   /* Yapay zekâ yan paneli */
   aiOpen: boolean;
   onToggleAi: () => void;
+  /* Ana menü */
+  privateWindow: boolean;
+  onNewTab: () => void;
+  onNewWindow: () => void;
+  onNewPrivateWindow: () => void;
+  sidebarMode: SidebarMode;
+  onSidebarMode: (mode: SidebarMode) => void;
+  onBookmarks: () => void;
+  onHistory: () => void;
+  onDownloads: () => void;
+  onPasswords: () => void;
+  onClearData: () => void;
+  menuZoom: number;
+  onMenuZoom: (direction: 1 | -1 | 0) => void;
+  menuFullscreen: boolean;
+  onMenuFullscreen: () => void;
+  onFind: () => void;
+  onSettings: () => void;
+  onQuit: () => void;
   /* Eklentiler */
   extensions: ExtensionItem[];
   extensionsBusy: boolean;
@@ -145,6 +163,24 @@ export function Toolbar({
   editorDisabled,
   onSavePdf,
   savingPdf,
+  privateWindow,
+  onNewTab,
+  onNewWindow,
+  onNewPrivateWindow,
+  sidebarMode,
+  onSidebarMode,
+  onBookmarks,
+  onHistory,
+  onDownloads,
+  onPasswords,
+  onClearData,
+  menuZoom,
+  onMenuZoom,
+  menuFullscreen,
+  onMenuFullscreen,
+  onFind,
+  onSettings,
+  onQuit,
   onCopyAddress,
   aiOpen,
   onToggleAi,
@@ -401,96 +437,36 @@ export function Toolbar({
           </button>
 
           {menuOpen && (
-            <div
-              ref={menuPanelRef}
-              role="menu"
-              aria-label="Sayfa menüsü"
-              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[232px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
-            >
-              {isMobileShell && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onReload();
-                  }}
-                  disabled={!tab.url}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
-                    !tab.url && "pointer-events-none opacity-40",
-                  )}
-                >
-                  <RotateCw size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                  Yenile
-                </button>
-              )}
-
-              {isMobileShell && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onCopyAddress();
-                  }}
-                  disabled={!tab.url}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
-                    !tab.url && "pointer-events-none opacity-40",
-                  )}
-                >
-                  <Copy size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                  Adresi kopyala
-                </button>
-              )}
-
-              {!isMobileShell && (
-              <button
-                type="button"
-                role="menuitem"
-                data-action="clean-pdf"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSavePdf();
-                }}
-                disabled={!canSave || savingPdf}
-                title="Menüleri, reklamları ve yan sütunları atlayıp yalnızca ana metni PDF olarak indir"
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
-                  (!canSave || savingPdf) && "pointer-events-none opacity-40",
-                )}
-              >
-                {savingPdf ? (
-                  <LoaderCircle size={14} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
-                ) : (
-                  <FileDown size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                )}
-                {savingPdf ? "PDF hazırlanıyor…" : "Temiz PDF olarak kaydet"}
-              </button>
-              )}
-
-              {!isMobileShell && <div className="my-1 h-px bg-ink/10" />}
-
-              {!isMobileShell && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSavePage();
-                }}
-                disabled={!canSave || saving}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
-                  (!canSave || saving) && "pointer-events-none opacity-40",
-                )}
-              >
-                <HardDriveDownload size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
-                Kasaya kaydet
-              </button>
-              )}
-            </div>
+            <MainMenu
+              panelRef={menuPanelRef}
+              onClose={() => setMenuOpen(false)}
+              privateWindow={privateWindow}
+              onNewTab={onNewTab}
+              onNewWindow={onNewWindow}
+              onNewPrivateWindow={onNewPrivateWindow}
+              sidebarMode={sidebarMode}
+              onSidebarMode={onSidebarMode}
+              onBookmarks={onBookmarks}
+              onHistory={onHistory}
+              onDownloads={onDownloads}
+              onPasswords={onPasswords}
+              onClearData={onClearData}
+              zoom={menuZoom}
+              onZoom={onMenuZoom}
+              fullscreen={menuFullscreen}
+              onFullscreen={onMenuFullscreen}
+              onFind={onFind}
+              onPrint={onSavePdf}
+              onSavePage={onSavePage}
+              canSave={canSave}
+              saving={saving}
+              onSettings={onSettings}
+              onQuit={onQuit}
+              mobile={isMobileShell}
+              onReload={onReload}
+              onCopyAddress={onCopyAddress}
+              printing={savingPdf}
+            />
           )}
         </div>
 

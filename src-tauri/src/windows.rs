@@ -63,6 +63,28 @@ pub async fn window_detach(
     crate::browser::open_detached_window(&app, &state, &url, &title)
 }
 
+/// Yeni pencere (isteğe bağlı gizli) açar.
+///
+/// Gizli pencerede gezinme geçmişe yazılmaz; pencere kapanırken çerez ve
+/// önbellek verisi silinir (`lib.rs` pencere olayı).
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn window_new(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    private: Option<bool>,
+) -> Result<String, String> {
+    crate::browser::open_window(&app, &state, None, "", private.unwrap_or(false))
+}
+
+/// Mobilde ayrı pencere yok.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn window_new(private: Option<bool>) -> Result<String, String> {
+    let _ = private;
+    Err("Bu sürümde ayrı pencere yok".to_string())
+}
+
 /// Mobilde pencere çoğaltma desteklenmez.
 #[cfg(mobile)]
 #[tauri::command]
