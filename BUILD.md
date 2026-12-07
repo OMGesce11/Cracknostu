@@ -236,6 +236,9 @@ npm run android:apk      # .apk üret
 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
 ```
 
+> Bu APK, keystore tanımlamadıysan **imzasızdır** (telefona kurulamaz).
+> GitHub Actions iş akışı bunu otomatik imzalar; yerelde imzalamak için §2.7.
+
 Tek mimari (daha küçük dosya, çoğu telefon arm64):
 
 ```bash
@@ -327,18 +330,22 @@ araçlarıdır); Linux'ta `.exe` çapraz derlemesi resmî olarak desteklenmez.
 
 ### 3.1 GitHub Actions ile (önerilen, ek makine gerekmez)
 
-Depoda `.github/workflows/build.yml` hazır: çalıştırınca hem Linux hem Windows
-paketleri üretilir.
+`.github/workflows/build.yml` tek bir iş akışıdır ve **üç platformu paralel**
+derler. Yalnız elle başlatılır (etikete/push'a bağlı değil):
 
-1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal: `arena/f99ce913-cracknostu` veya `main`).
-2. İş bitince sayfanın altındaki **Artifacts** bölümünden indir:
-   - `cracknostu-linux` → `.deb` + `.AppImage`
-   - `cracknostu-windows` → `.msi` + `-setup.exe`
-3. Etiket atarak da tetiklenir:
+1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal seç) → **Run**.
+2. ~15–25 dakika sonra iş sayfasının altındaki **Artifacts** bölümünden indir:
 
-   ```bash
-   git tag v1.0.0 && git push origin v1.0.0
-   ```
+   | Artifact | İçerik |
+   | --- | --- |
+   | `Cracknostu-Linux` | `.deb` + `.AppImage` |
+   | `Cracknostu-Windows` | `.msi` + `-setup.exe` |
+   | `Cracknostu-Android` | `Cracknostu-1.0.0-universal.apk` (imzalı, kurulabilir) |
+
+Hiçbir adım onay beklemez: `apt -y`, `sdkmanager --licenses` otomatik kabul,
+`keytool -noprompt`. Android işi APK'yı CI içinde tek kullanımlık bir anahtarla
+imzalar; **kendi anahtarınla imzalamak** için §2.7'yi uygula (`keystore.properties`
+varsa Tauri zaten imzalar, CI adımı da üzerine yazar).
 
 ### 3.2 Windows makinede / sanal makinede
 
