@@ -155,28 +155,7 @@ export function HomePage({ engine, showShortcuts, onNavigate }: HomePageProps) {
           </div>
         )}
 
-        {/* Klavye ipuçları */}
-        <div
-          className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[10.5px] text-inkmuted/70 animate-rise"
-          style={{ animationDelay: "210ms" }}
-        >
-          <Kbd keys="Ctrl T" label="yeni sekme" />
-          <Kbd keys="Ctrl L" label="adres çubuğu" />
-          <Kbd keys="Ctrl W" label="sekmeyi kapat" />
-          <Kbd keys="Alt ←" label="geri" />
-        </div>
       </div>
     </div>
-  );
-}
-
-function Kbd({ keys, label }: { keys: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <kbd className="rounded-md border border-line/80 bg-white/70 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-inkmuted shadow-[0_1px_0_rgba(15,23,42,0.06)]">
-        {keys}
-      </kbd>
-      <span>{label}</span>
-    </span>
   );
 }

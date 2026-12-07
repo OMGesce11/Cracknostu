@@ -17,7 +17,7 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStr
         <div
           role="tablist"
           aria-label="Sekmeler"
-          className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5"
+          className="no-scrollbar flex min-w-0 shrink items-center gap-1.5 overflow-x-auto pb-0.5"
         >
         {tabs.map((tab) => {
           const active = tab.id === activeId;
