@@ -414,6 +414,7 @@ derlenir. Android sürümü tek webview kullanır ve sayfa, arayüzün içindeki
 | `adb: no permissions` | udev kuralı + `plugdev` grubu + oturum yenileme |
 | `Unsupported class file major version` | Gradle'ın desteklemediği JDK: 17 kullan, `JAVA_HOME` ayarla |
 | `ring`/`cc` derleme hatası (Android) | NDK kurulu ve `NDK_HOME` doğru olmalı; `cargo clean` + tekrar |
+| Android: `no method named close found for Webview` | `Webview::close`/`hide`/`show`/`set_focus` yalnızca masaüstünde tanımlı; sekme kapatma `close_child_webview` yardımcısıyla `#[cfg]` ayrılmıştır |
 | Boş ekran / beyaz pencere | `npm run build` çalışmış mı? `frontendDist` (`../dist`) dolu mu? |
 | Wayland'de bulanık pencere | `WEBKIT_DISABLE_COMPOSITING_MODE=1 ./Cracknostu…AppImage` dene |
 
