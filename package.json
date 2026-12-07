@@ -11,14 +11,15 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "test:logic": "node --experimental-strip-types --test src/lib/split.test.ts src/lib/theme.test.ts",
+    "test:logic": "node --experimental-strip-types --test src/lib/split.test.ts src/lib/theme.test.ts src/lib/userscript.test.ts src/lib/overlay.test.ts",
     "test:pdf": "node --experimental-strip-types --test src/lib/pdf.test.ts",
     "android:init": "tauri android init",
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:logic && npm run test:pdf",
-    "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs"
+    "test": "npm run test:logic && npm run test:pdf && npm run test:ext",
+    "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
+    "test:ext": "node scripts/test-extensions.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -35,6 +36,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "vite": "^7.3.8"

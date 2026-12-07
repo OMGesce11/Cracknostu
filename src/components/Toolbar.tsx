@@ -11,10 +11,12 @@ import {
   LoaderCircle,
   Lock,
   MoreHorizontal,
+  Puzzle,
   RotateCw,
   Rows2,
   ShieldCheck,
   ShieldOff,
+  Sparkles,
   X,
   Zap,
 } from "lucide-react";
@@ -22,6 +24,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
 import type { ZapRule } from "../lib/bridge";
+import type { ExtensionItem } from "../lib/extensions";
+import { useOverlayLayer } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn, hostOf, isHttps } from "../lib/utils";
@@ -30,6 +34,7 @@ import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
 import { LayoutPopover } from "./LayoutPopover";
 import { ShieldPopover } from "./ShieldPopover";
+import { ExtensionsPanel } from "./ExtensionsPanel";
 import { ZapperPopover } from "./ZapperPopover";
 
 type ToolbarProps = {
@@ -73,6 +78,16 @@ type ToolbarProps = {
   savingPdf: boolean;
   /** Mobilde menüden adres kopyalama. */
   onCopyAddress: () => void;
+  /* Yapay zekâ yan paneli */
+  aiOpen: boolean;
+  onToggleAi: () => void;
+  /* Eklentiler */
+  extensions: ExtensionItem[];
+  extensionsBusy: boolean;
+  onToggleExtension: (id: string, enabled: boolean) => void;
+  onAddExtensionFromUrl: (url: string) => void;
+  onAddExtensionFromFile: (file: File) => void;
+  onRemoveExtension: (id: string) => void;
 };
 
 export function Toolbar({
@@ -111,6 +126,14 @@ export function Toolbar({
   onSavePdf,
   savingPdf,
   onCopyAddress,
+  aiOpen,
+  onToggleAi,
+  extensions,
+  extensionsBusy,
+  onToggleExtension,
+  onAddExtensionFromUrl,
+  onAddExtensionFromFile,
+  onRemoveExtension,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
@@ -118,8 +141,33 @@ export function Toolbar({
   const [splitOpen, setSplitOpen] = useState(false);
   const [zapperOpen, setZapperOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [extensionsOpen, setExtensionsOpen] = useState(false);
   const splitRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const extensionsRef = useRef<HTMLDivElement>(null);
+
+  // Açık bir menü varsa alt webview'ler gizlenir (menü sayfanın altında kalmasın).
+  useOverlayLayer(
+    "toolbar",
+    menuOpen || splitOpen || shieldOpen || zapperOpen || layoutOpen || extensionsOpen,
+  );
+
+  // Eklenti paneli dışına tıklanınca kapanır.
+  useEffect(() => {
+    if (!extensionsOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!extensionsRef.current?.contains(event.target as Node)) setExtensionsOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExtensionsOpen(false);
+    };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [extensionsOpen]);
 
   // Adres çubuğu, sekme değiştiğinde veya gezinme olduğunda güncel adresi gösterir.
   useEffect(() => {
@@ -135,6 +183,7 @@ export function Toolbar({
     setSplitOpen(false);
     setZapperOpen(false);
     setMenuOpen(false);
+    setExtensionsOpen(false);
   }, [tab.id]);
 
   // Seçim modu başlayınca menü kapanır; kullanıcı doğrudan sayfaya tıklar.
@@ -185,6 +234,7 @@ export function Toolbar({
   const offline = isVaultUrl(tab.url);
   const secure = isHttps(tab.url);
   const hint = offline || tab.draft.trim() === (tab.url ?? "") ? "" : hintFor(tab.draft, engine);
+  const activeExtensionCount = extensions.filter((item) => item.enabled).length;
   const blocked = shield?.total ?? 0;
   const shieldPaused = shield?.paused ?? false;
 
@@ -602,6 +652,60 @@ export function Toolbar({
               onClose={() => setLayoutOpen(false)}
             />
           )}
+        </div>
+
+        {/* Eklentiler (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")} ref={extensionsRef}>
+          <button
+            type="button"
+            onClick={() => setExtensionsOpen((value) => !value)}
+            aria-label="Eklentiler"
+            aria-expanded={extensionsOpen}
+            aria-haspopup="menu"
+            title="Eklentiler ve userscript'ler"
+            data-extensions-toggle
+            className={cn(
+              "relative grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+              extensionsOpen
+                ? "bg-accent/12 text-accent"
+                : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <Puzzle size={16} strokeWidth={1.5} />
+            {activeExtensionCount > 0 && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+            )}
+          </button>
+
+          {extensionsOpen && (
+            <ExtensionsPanel
+              extensions={extensions}
+              busy={extensionsBusy}
+              onToggle={onToggleExtension}
+              onAddFromUrl={onAddExtensionFromUrl}
+              onAddFromFile={onAddExtensionFromFile}
+              onRemove={onRemoveExtension}
+              onClose={() => setExtensionsOpen(false)}
+            />
+          )}
+        </div>
+
+        {/* Yapay zekâ yan paneli (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
+          <button
+            type="button"
+            onClick={onToggleAi}
+            aria-label="Yapay zekâ paneli"
+            aria-pressed={aiOpen}
+            title={aiOpen ? "Duck.ai panelini kapat" : "Duck.ai yapay zekâ panelini aç"}
+            data-ai-toggle
+            className={cn(
+              "grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+              aiOpen ? "bg-accent/12 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            <Sparkles size={16} strokeWidth={1.5} />
+          </button>
         </div>
       </div>
 

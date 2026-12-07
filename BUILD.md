@@ -369,11 +369,12 @@ NSIS paketi Türkçe/İngilizce kurulum dili sunar, yönetici izni istemez.
 ## 4. Doğrulama (önerilir)
 
 ```bash
-npm run test:logic     # panel geometrisi + canlı tema (13 kontrol)
+npm run test:logic     # panel/yan panel geometrisi, tema, userscript, katman (26 kontrol)
 npm run test:pdf       # PDF üreteci + font alt kümesi (6 kontrol)
+npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 12 kontrol)
 npx tsc -p tsconfig.json --noEmit
 npm run build          # arayüz üretim derlemesi
-npm test               # ilk ikisi birlikte
+npm test               # üçü birlikte
 ```
 
 ---
@@ -391,6 +392,8 @@ npm test               # ilk ikisi birlikte
 | Temiz PDF | Var | Yok (çerçeve DOM'una erişilemez) |
 | Adres kopyalama | Menüde yok | Menüde var |
 | Canlı tema / yerleşim | Var | Var |
+| Duck.ai yan paneli | Var (alt webview) | Yok |
+| Eklenti / userscript | Var (enjeksiyon) | Yok (panel gizlenir) |
 
 **Neden?** Tauri'nin çoklu webview API'si (`Window::add_child`) yalnızca masaüstünde
 derlenir. Android sürümü tek webview kullanır ve sayfa, arayüzün içindeki bir
