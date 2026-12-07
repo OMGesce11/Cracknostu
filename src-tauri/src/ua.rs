@@ -63,9 +63,15 @@ fn is_mobile() -> bool {
 /// “Chrome İndir” uyarısı çıkmaz ve eklenti sayfası tam açılır.
 pub fn chrome_user_agent() -> String {
     let mobile = if is_mobile() { " Mobile" } else { "" };
+    // Tüm parçalar **açık adlandırılmış** argüman olarak verilir: örtük
+    // yakalama ile sabit/fonksiyon karışması derleme sürprizi yaratmasın.
     format!(
-        "Mozilla/5.0 ({platform}) {ENGINE} Chrome/{CHROME_MAJOR}.0.0.0{mobile} {SAFARI}",
+        "Mozilla/5.0 ({platform}) {engine} Chrome/{major}.0.0.0{mobile} {safari}",
         platform = platform(),
+        engine = ENGINE,
+        major = CHROME_MAJOR,
+        mobile = mobile,
+        safari = SAFARI,
     )
 }
 

@@ -60,7 +60,18 @@ check("ua: Linux platform parçası", uaRs.includes('"X11; Linux x86_64"'));
 check("ua: Windows platform parçası", uaRs.includes('"Windows NT 10.0; Win64; x64"'));
 check("ua: macOS platform parçası", uaRs.includes('"Macintosh; Intel Mac OS X 10_15_7"'));
 check("ua: Android platform parçası", uaRs.includes('"Linux; Android 14; Pixel 8"'));
-check("ua: kimlik Chrome/Mozilla biçiminde kurulur", /Mozilla\/5\.0 \(\{platform\}\)/.test(uaRs) && /\.0\.0\.0\{mobile\}/.test(uaRs));
+check(
+  "ua: kimlik Chrome/Mozilla biçiminde kurulur",
+  /Mozilla\/5\.0 \(\{platform\}\) \{engine\} Chrome\/\{major\}\.0\.0\.0\{mobile\} \{safari\}/.test(uaRs),
+);
+check(
+  "ua: biçim argümanları açık (örtük yakalama yok)",
+  /platform = platform\(\)/.test(uaRs) &&
+    /engine = ENGINE/.test(uaRs) &&
+    /major = CHROME_MAJOR/.test(uaRs) &&
+    /mobile = mobile/.test(uaRs) &&
+    /safari = SAFARI/.test(uaRs),
+);
 check("ua: mobil işareti platforma bağlı", /fn is_mobile\(\) -> bool/.test(uaRs));
 check("ua: Chrome ana sürümü tek sabitte", /CHROME_MAJOR: &str = "131"/.test(uaRs));
 check("ua: uygulama izi taşımaz", /looks_like_chrome/.test(uaRs) && uaRs.includes('"Tauri"'));
