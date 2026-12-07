@@ -1,258 +1,277 @@
-# Cracknostu — kurulum paketleri (Windows + Android)
+# Cracknostu — kurulum paketleri (Linux + Android)
 
-Bu dosya, projeyi sıfırdan derleyip **Windows kurulum dosyaları** (`.msi` / `-setup.exe`)
-ve **Android `.apk`** üretmenin tamamını adım adım anlatır. Komutlar olduğu gibi
-kopyala-yapıştır yapılabilir.
+Proje **Linux** üzerinde geliştiriliyor; bu yüzden kılavuz Linux merkezli:
+`.deb` / `.rpm` / `.AppImage` ve **Android `.apk`** doğrudan Linux'ta üretilir.
+Windows `.msi` / `-setup.exe` Linux'ta derlenemez (bkz. §3) — onlar için hazır
+GitHub Actions iş akışı var.
 
 - Sürüm: **1.0.0**
-- Uygulama kimliği (paket adı): `com.cracknostu.browser`
+- Uygulama kimliği: `com.cracknostu.browser`
 - Teknoloji: Tauri v2 · Rust · React + Vite · Tailwind v4
-- İkonlar: `src-tauri/icons/` (Windows `.ico` + Mağaza boyutları, Android mipmap'leri,
-  macOS `.icns`) — hepsi `src-tauri/icons/app-icon.png` (1024×1024, korsan logosu)
-  kaynağından üretilir.
+- İkonlar: `src-tauri/icons/` — kaynak `app-icon.png` (1024×1024, korsan logosu);
+  `.ico`, `.icns`, Windows Mağaza boyutları, Android mipmap'leri ve iOS seti üretilir.
 
 ---
 
 ## 0. Projeyi alma
 
-### A) GitHub'dan klonla (önerilen)
-
 ```bash
 git clone https://github.com/OMGesce11/Cracknostu.git
 cd Cracknostu
+
+# dal henüz main'e birleşmediyse:
+git checkout arena/f99ce913-cracknostu
 ```
 
-Dallar: `main` ana daldır. Bu çalışma `arena/f99ce913-cracknostu` dalında:
+Diğer yollar:
 
 ```bash
-git checkout arena/f99ce913-cracknostu   # yalnızca dal henüz main'e birleşmediyse
-```
-
-### B) GitHub arayüzünden ZIP
-
-Depo sayfası → **Code → Download ZIP** → arşivi aç → klasöre gir.
-
-### C) Yerel bir kopyadan ZIP üretmek
-
-```bash
+# GitHub arayüzü: Code → Download ZIP
+# veya yerelde arşiv:
 git archive --format=zip -o Cracknostu-1.0.0.zip HEAD
 ```
 
-> `node_modules`, `dist`, `src-tauri/target` ve `src-tauri/gen` arşive girmez;
-> bunlar ilk derlemede yeniden üretilir. Bu bilinçli bir tercihtir (depo temiz kalır).
-
-### D) Başka bir bilgisayara taşımak
-
-```bash
-# taşıyan makinede
-git clone https://github.com/OMGesce11/Cracknostu.git
-cd Cracknostu && npm install
-
-# USB ile taşırken internet yoksa: node_modules ve Cargo önbelleğini birlikte kopyala
-#   ~/.cargo/registry      (Rust crate önbelleği, Windows'ta %USERPROFILE%\.cargo\registry)
-#   node_modules/
-```
-
-İlk `npm install` ve ilk `cargo build` internet ister (npm kaydı ve crates.io).
-Sonraki derlemeler önbellekten çevrimdışı çalışır.
+> `node_modules`, `dist`, `src-tauri/target`, `src-tauri/gen` arşive/repoya girmez;
+> ilk derlemede üretilir. `npm install` ve ilk `cargo build` internet ister,
+> sonrası önbellekten çevrimdışı çalışır.
 
 ---
 
-## 1. Windows: `.msi` + `-setup.exe`
+## 1. Linux masaüstü: `.deb` + `.rpm` + `.AppImage`
 
-### 1.1 Ön koşullar (tek seferlik)
+### 1.1 Sistem bağımlılıkları (tek seferlik)
 
-| Araç | Kurulum | Doğrulama |
-| --- | --- | --- |
-| Node.js 20+ (LTS) | <https://nodejs.org> veya `winget install OpenJS.NodeJS.LTS` | `node -v` |
-| Rust (MSVC) | `winget install Rustlang.Rustup` — ardından `rustup default stable-msvc` | `rustc -V` |
-| Visual Studio Build Tools 2022 | `winget install Microsoft.VisualStudio.2022.BuildTools` → kurulumda **“Desktop development with C++”** işaretle (MSVC + Windows 10/11 SDK) | — |
-| WebView2 Runtime | Windows 10/11'de genelde hazır; değilse `winget install Microsoft.EdgeWebView2Runtime` | — |
+**Debian / Ubuntu / Mint / Pop!_OS**
 
-PowerShell'de tek blok hâlinde:
-
-```powershell
-winget install OpenJS.NodeJS.LTS
-winget install Rustlang.Rustup
-winget install Microsoft.VisualStudio.2022.BuildTools
-winget install Microsoft.EdgeWebView2Runtime
-# Yeni bir PowerShell penceresi aç, sonra:
-rustup default stable-msvc
-rustup target add x86_64-pc-windows-msvc
+```bash
+sudo apt update
+sudo apt install -y build-essential curl wget file libssl-dev \
+  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+  librsvg2-dev patchelf libfuse2
 ```
 
-> **`link.exe not found` / `error: linker `link.exe` not found`** alırsan Visual Studio
-> Build Tools C++ iş yükü kurulmamıştır. Kurulumu “C++ ile masaüstü geliştirme”
-> seçeneğiyle tekrar çalıştır.
+**Fedora**
+
+```bash
+sudo dnf install -y gcc gcc-c++ make curl wget file openssl-devel \
+  webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel patchelf
+```
+
+**Arch / Manjaro**
+
+```bash
+sudo pacman -S --needed base-devel curl wget file openssl \
+  webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg patchelf fuse2
+```
+
+> `libwebkit2gtk-4.1-dev` bulunamıyorsa eski Ubuntu sürümlerinde paket adı
+> `libwebkit2gtk-4.0-dev`'dir; Tauri v2 **4.1** ister (Ubuntu 22.04+).
+
+**Rust** (rustup ile, sistem depolarındaki eski sürüm yerine):
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+source "$HOME/.cargo/env"
+rustc -V && cargo -V      # 1.92 veya üzeri olmalı
+```
+
+**Node.js 20+** (nvm ile):
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+source ~/.bashrc
+nvm install 20 && nvm use 20
+node -v
+```
 
 ### 1.2 Derleme
 
-```powershell
+```bash
 cd Cracknostu
 npm install
 npm run tauri build
 ```
 
-İlk derleme 5–15 dakika sürer (Rust bağımlılıkları derlenir). Sonrakiler hızlıdır.
+İlk derleme 5–15 dakika sürer (Rust bağımlılıkları derlenir). Çıktı paketleri:
 
-### 1.3 Çıktılar
-
-| Dosya | Yol |
+| Paket | Yol |
 | --- | --- |
-| Kurulum paketi (MSI) | `src-tauri\target\release\bundle\msi\Cracknostu_1.0.0_x64_en-US.msi` |
-| Kurulum paketi (NSIS `.exe`) | `src-tauri\target\release\bundle\nsis\Cracknostu_1.0.0_x64-setup.exe` |
-| Tek çalıştırılabilir dosya | `src-tauri\target\release\cracknostu.exe` (yanında `WebView2Loader.dll` gerekmez) |
+| Debian | `src-tauri/target/release/bundle/deb/Cracknostu_1.0.0_amd64.deb` |
+| RPM | `src-tauri/target/release/bundle/rpm/Cracknostu-1.0.0-1.x86_64.rpm` |
+| AppImage (taşınabilir) | `src-tauri/target/release/bundle/appimage/Cracknostu_1.0.0_amd64.AppImage` |
+| Ham ikili | `src-tauri/target/release/cracknostu` |
 
-MSI, Windows Installer (WiX) kullanır; CLI gerekli araçları ilk derlemede indirir.
-NSIS paketi **Türkçe/İngilizce** kurulum dili seçeneği sunar ve yönetici izni
-istemez (`installMode: currentUser`). Ayrıntı: `src-tauri/tauri.conf.json → bundle`.
+Yalnızca belirli bir biçim istiyorsan:
 
-### 1.4 Kurma / çalıştırma
-
-```powershell
-# doğrudan çalıştır
-.\src-tauri\target\release\cracknostu.exe
-
-# sessiz kurulum (MSI)
-msiexec /i .\src-tauri\target\release\bundle\msi\Cracknostu_1.0.0_x64_en-US.msi
-
-# sessiz kurulum (NSIS)
-.\src-tauri\target\release\bundle\nsis\Cracknostu_1.0.0_x64-setup.exe /S
+```bash
+npm run tauri -- build --bundles deb        # sadece .deb
+npm run tauri -- build --bundles appimage   # sadece AppImage
+npm run tauri -- build --no-bundle          # paketlemeden ikili üret
 ```
 
-> İmzasız çalıştırılabilir dosyalarda Windows SmartScreen “bilinmeyen yayıncı”
-> uyarısı verir: **More info → Run anyway**. Kod imzalama sertifikan varsa
-> `bundle.windows.certificateThumbprint` + `digestAlgorithm` alanlarını
-> `tauri.conf.json` içine ekleyerek imzalayabilirsin.
+> RPM paketi için `rpmbuild` gerekir (`sudo apt install rpm` veya Fedora'da hazır).
+> AppImage için CLI `linuxdeploy`/`appimagetool` araçlarını ilk derlemede indirir;
+> çevrimdışıysan `--bundles deb` kullan.
 
-### 1.5 Geliştirme modu
+### 1.3 Kurma ve çalıştırma
 
-```powershell
-npm run tauri dev
+```bash
+# Debian/Ubuntu
+sudo apt install ./src-tauri/target/release/bundle/deb/Cracknostu_1.0.0_amd64.deb
+
+# Fedora
+sudo dnf install ./src-tauri/target/release/bundle/rpm/Cracknostu-1.0.0-1.x86_64.rpm
+
+# AppImage (kurulum gerekmez)
+chmod +x src-tauri/target/release/bundle/appimage/Cracknostu_1.0.0_amd64.AppImage
+./src-tauri/target/release/bundle/appimage/Cracknostu_1.0.0_amd64.AppImage
+```
+
+Kurulumdan sonra uygulama menüsünde **Cracknostu** olarak görünür
+(`/usr/bin/cracknostu`, `.desktop` dosyası paketle birlikte gelir).
+
+> **AppImage çalışmıyorsa:** Ubuntu 22.04+ sistemlerde FUSE 2 eksiktir →
+> `sudo apt install libfuse2`, ya da AppImage'ı şöyle çalıştır:
+> `./Cracknostu_1.0.0_amd64.AppImage --appimage-extract-and-run`
+
+### 1.4 Geliştirme modu
+
+```bash
+npm run tauri dev      # masaüstü uygulaması (Rust + arayüz, sıcak yenileme)
+npm run dev            # yalnızca arayüz → http://localhost:1420
 ```
 
 ---
 
-## 2. Android: `.apk`
+## 2. Android `.apk` (Linux'tan)
 
-### 2.1 Ön koşullar (tek seferlik)
-
-1. **JDK 17 veya 21 (LTS)**
-
-   ```powershell
-   winget install EclipseAdoptium.Temurin.17.JDK
-   setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-17.0.13.11-hotspot"
-   ```
-
-   (`JAVA_HOME` yolunu kendi kurulum sürümüne göre düzelt; `java -version` ile doğrula.)
-
-2. **Android Studio** → SDK Manager'dan:
-   - *SDK Platforms*: **Android 15 (API 35)** ve **Android 14 (API 34)**
-   - *SDK Tools*: **Android SDK Build-Tools**, **Android SDK Platform-Tools**,
-     **NDK (Side by side)** — önerilen: **NDK 27.x**
-   - *SDK Tools*: **Android SDK Command-line Tools**
-
-3. **Ortam değişkenleri** (PowerShell, kalıcı):
-
-   ```powershell
-   setx ANDROID_HOME "$env:LOCALAPPDATA\Android\Sdk"
-   setx NDK_HOME "$env:LOCALAPPDATA\Android\Sdk\ndk\27.2.12479018"
-   setx PATH "$env:PATH;$env:LOCALAPPDATA\Android\Sdk\platform-tools"
-   ```
-
-   > `NDK_HOME` altındaki klasör adını `dir %LOCALAPPDATA%\Android\Sdk\ndk` ile
-   > kontrol et ve komutu gerçek sürümle çalıştır.
-
-4. **Rust mobil hedefleri**
-
-   ```powershell
-   rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-   ```
-
-5. **Değişikliklerin geçerli olması için** terminali kapat-aç, sonra doğrula:
-
-   ```powershell
-   java -version
-   echo $env:ANDROID_HOME
-   echo $env:NDK_HOME
-   rustup target list --installed
-   ```
-
-### 2.2 Android projesini üret (tek seferlik)
-
-```powershell
-cd Cracknostu
-npm install
-npm run android:init
-```
-
-Bu komut `src-tauri/gen/android/` klasörünü oluşturur (Gradle projesi).
-Paket adı `com.cracknostu.browser`, uygulama adı **Cracknostu**, ikonlar
-`src-tauri/icons/android/**` üzerinden mipmap'lere kopyalanır.
-
-> `src-tauri/gen/android` **git'e eklenmez** (üretilen dosyalardır). Silinirse
-> `npm run android:init` ile yeniden oluşturulur.
-
-İkonları yeniden üretmek gerekirse (ör. logoyu değiştirdikten sonra):
+### 2.1 JDK 17
 
 ```bash
-npm run icons      # tauri icon + Android adaptive ikon zemini (#0B2033)
+sudo apt install -y openjdk-17-jdk          # Debian/Ubuntu
+# sudo dnf install -y java-17-openjdk-devel # Fedora
+
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export PATH="$JAVA_HOME/bin:$PATH"
+java -version
 ```
 
-### 2.3 Cihazda çalıştırma
+### 2.2 Android SDK + NDK
 
-```powershell
-# Telefonda: Ayarlar → Geliştirici seçenekleri → USB hata ayıklama açık,
-# USB ile bağla, telefonda "Bu bilgisayara izin ver"i onayla.
-adb devices            # cihaz listelenmeli
-npm run android:dev    # geliştirme derlemesi cihaza kurulur ve açılır
+**A) Android Studio ile (en kolay):** *SDK Manager* → *SDK Platforms*: **Android 15 (API 35)**,
+*SDK Tools*: **Build-Tools**, **Platform-Tools**, **NDK (Side by side) 27.x**, **Command-line Tools**.
+
+**B) Komut satırından:**
+
+```bash
+mkdir -p ~/Android/Sdk/cmdline-tools
+cd /tmp
+# https://developer.android.com/studio#command-line-tools-only adresinden indir:
+unzip commandlinetools-linux-*.zip
+mv cmdline-tools ~/Android/Sdk/cmdline-tools/latest
+
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+yes | sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
 ```
 
-Emülatör için: Android Studio → Device Manager → cihaz oluştur → aynı komut.
+### 2.3 Ortam değişkenleri (kalıcı)
 
-### 2.4 APK üret
+`~/.bashrc` sonuna ekle:
 
-```powershell
-npm run android:apk            # tüm mimariler için tek "universal" APK
-# veya tek mimari (daha küçük dosya, çoğu telefon arm64):
-npm run tauri -- android build --apk --target aarch64
+```bash
+# --- Cracknostu / Android ---
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export ANDROID_HOME="$HOME/Android/Sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+```
+
+```bash
+source ~/.bashrc
+echo "$ANDROID_HOME" && echo "$NDK_HOME" && java -version
+ls "$NDK_HOME" | head        # NDK klasörü gerçekten var mı?
+```
+
+> `NDK_HOME` altındaki sürüm klasörünü `ls ~/Android/Sdk/ndk` ile doğrula;
+> farklıysa yolu güncelle. NDK yoksa: `sdkmanager "ndk;27.2.12479018"`.
+
+### 2.4 Telefonu tanıma (udev)
+
+```bash
+sudo usermod -aG plugdev $USER
+echo 'SUBSYSTEM=="usb", MODE="0666", GROUP="plugdev"' | \
+  sudo tee /etc/udev/rules.d/51-android.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+# oturumu kapat-aç (grup üyeliği için), telefonu USB'ye tak:
+adb devices      # cihaz "device" olarak görünmeli
+```
+
+Telefonda **Geliştirici seçenekleri → USB hata ayıklama** açık olmalı ve
+“Bu bilgisayara izin ver” onaylanmalı.
+
+### 2.5 Rust mobil hedefleri
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi \
+                  i686-linux-android x86_64-linux-android
+rustup target list --installed
+```
+
+### 2.6 Projeyi üret, çalıştır, paketle
+
+```bash
+cd Cracknostu
+npm install
+npm run android:init     # src-tauri/gen/android (Gradle projesi) üretir — tek seferlik
+npm run android:dev      # cihazda/emülatörde geliştirme derlemesi
+npm run android:apk      # .apk üret
 ```
 
 Çıktı:
 
 ```
 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
-src-tauri/gen/android/app/build/outputs/apk/aarch64/release/app-aarch64-release.apk   # --target aarch64
+```
+
+Tek mimari (daha küçük dosya, çoğu telefon arm64):
+
+```bash
+npm run tauri -- android build --apk --target aarch64
+# → .../apk/aarch64/release/app-aarch64-release.apk
 ```
 
 Play Store için `.aab`:
 
-```powershell
+```bash
 npm run tauri -- android build --aab
-# → src-tauri/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab
 ```
 
-### 2.5 İmzalama (yalnızca sürüm APK'sı için)
+> `src-tauri/gen/android` üretilen bir klasördür, git'e girmez.
+> Silinirse `npm run android:init` ile yeniden oluşturulur.
 
-Tauri, `keystore.properties` yoksa **debug anahtarıyla** imzalar; bu APK telefona
-kurulabilir ama Play Store'a yüklenemez. Kendi anahtarınla imzalamak için:
+### 2.7 İmzalama (sürüm APK'sı)
 
-```powershell
-keytool -genkey -v -keystore $env:USERPROFILE\cracknostu.keystore `
+Tauri, `keystore.properties` yoksa **debug anahtarıyla** imzalar: telefona kurulur,
+Play Store'a yüklenemez. Kendi anahtarınla imzalamak için:
+
+```bash
+keytool -genkey -v -keystore ~/cracknostu.keystore \
   -alias cracknostu -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-`src-tauri/gen/android/keystore.properties` dosyasını oluştur:
+`src-tauri/gen/android/keystore.properties`:
 
 ```properties
 password=ANAHTAR_SIFREN
 keyAlias=cracknostu
-storeFile=C:/Users/KULLANICI_ADI/cracknostu.keystore
+storeFile=/home/KULLANICI/cracknostu.keystore
 ```
 
-Ardından `src-tauri/gen/android/app/build.gradle.kts` içindeki `android { ... }`
-bloğunun başına imzalama tanımını ekle (dosyada `java.util.Properties` import'u
-zaten var, tekrar ekleme):
+`src-tauri/gen/android/app/build.gradle.kts` içindeki `android { ... }` bloğunun
+başına ekle (dosyada `java.util.Properties` import'u zaten var):
 
 ```kotlin
 val keystoreProperties = Properties().apply {
@@ -279,16 +298,15 @@ android {
 
 Sonra `npm run android:apk` komutunu tekrar çalıştır.
 
-### 2.6 Telefona kurma
+### 2.8 Telefona kurma
 
-```powershell
-adb install -r .\src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release.apk
+```bash
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
 ```
 
-veya APK'yı telefona kopyalayıp dosya yöneticisinden aç (“Bilinmeyen kaynaklara
-izin ver” onayı gerekebilir).
+veya APK'yı telefona kopyalayıp dosya yöneticisinden aç (“bilinmeyen kaynak” onayı).
 
-### 2.7 Sürüm numarası
+### 2.9 Sürüm numarası
 
 `src-tauri/tauri.conf.json`:
 
@@ -297,83 +315,117 @@ izin ver” onayı gerekebilir).
 "bundle": { "android": { "minSdkVersion": 24, "versionCode": 1 } }
 ```
 
-Her yeni APK'da `versionCode`'u artır (Play Store zorunlu kılar); `autoIncrementVersionCode: true`
-yaparak bunu otomatikleştirebilirsin.
+Her yeni APK'da `versionCode`'u artır (veya `autoIncrementVersionCode: true`).
 
 ---
 
-## 3. Doğrulama (isteğe bağlı ama önerilir)
+## 3. Windows `.msi` / `-setup.exe` (Linux'tan üretmek)
+
+Tauri, Windows yükleyicilerini **yalnızca Windows'ta** üretir (WiX/NSIS Windows
+araçlarıdır); Linux'ta `.exe` çapraz derlemesi resmî olarak desteklenmez.
+İki pratik yol var:
+
+### 3.1 GitHub Actions ile (önerilen, ek makine gerekmez)
+
+Depoda `.github/workflows/build.yml` hazır: çalıştırınca hem Linux hem Windows
+paketleri üretilir.
+
+1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal: `arena/f99ce913-cracknostu` veya `main`).
+2. İş bitince sayfanın altındaki **Artifacts** bölümünden indir:
+   - `cracknostu-linux` → `.deb` + `.AppImage`
+   - `cracknostu-windows` → `.msi` + `-setup.exe`
+3. Etiket atarak da tetiklenir:
+
+   ```bash
+   git tag v1.0.0 && git push origin v1.0.0
+   ```
+
+### 3.2 Windows makinede / sanal makinede
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools   # "Desktop development with C++"
+rustup default stable-msvc
+
+git clone https://github.com/OMGesce11/Cracknostu.git
+cd Cracknostu
+npm install
+npm run tauri build
+```
+
+Çıktılar: `src-tauri\target\release\bundle\msi\…msi` ve `…\bundle\nsis\…-setup.exe`.
+NSIS paketi Türkçe/İngilizce kurulum dili sunar, yönetici izni istemez.
+
+---
+
+## 4. Doğrulama (önerilir)
 
 ```bash
 npm run test:logic     # panel geometrisi + canlı tema (13 kontrol)
 npm run test:pdf       # PDF üreteci + font alt kümesi (6 kontrol)
 npx tsc -p tsconfig.json --noEmit
 npm run build          # arayüz üretim derlemesi
+npm test               # ilk ikisi birlikte
 ```
-
-Hepsi hatasız geçmelidir; `npm test` ikisini birlikte çalıştırır.
 
 ---
 
-## 4. Platform farkları (önemli)
+## 5. Platform farkları
 
-| Özellik | Windows / macOS / Linux | Android |
+| Özellik | Linux / Windows / macOS | Android |
 | --- | --- | --- |
 | Sekmeler | Her sekme ayrı alt webview | Arayüz içinde çerçeve (iframe) |
 | Bölünmüş ekran / ızgara | Var | Arayüzde var (iframe) |
-| "Yeni pencerede aç" | Var | Yok (sekme aynı pencerede kalır) |
-| Gizlilik kalkanı sayaçları | Var | Yok (sayfa eval'i yok) |
+| “Yeni pencerede aç” | Var | Yok |
+| Gizlilik kalkanı sayaçları | Var | Yok |
 | Element Zapper | Var | Yok (düğme gizlenir) |
-| Çevrimdışı kasa | Var | Yok (sekme webview'ü gerekir) |
-| Temiz PDF | Var | Yok (çerçeve içeriğine erişilemez) |
-| Adres kopyalama | Menüde yok (yer imi yok) | Menüde var |
+| Çevrimdışı kasa | Var | Yok |
+| Temiz PDF | Var | Yok (çerçeve DOM'una erişilemez) |
+| Adres kopyalama | Menüde yok | Menüde var |
 | Canlı tema / yerleşim | Var | Var |
 
 **Neden?** Tauri'nin çoklu webview API'si (`Window::add_child`) yalnızca masaüstünde
-derlenir. Bu yüzden Android sürümü tek webview kullanır ve sayfa içeriği arayüzün
-içindeki bir çerçevede gösterilir (`src/lib/platform.ts`, `src/components/WebStage.tsx`).
-Çerçevelemeye izin vermeyen siteler (`X-Frame-Options: DENY`) boş görünebilir;
-bu siteleri telefonda sistem tarayıcısında açman gerekir.
-
-Sayfa çerçevede (farklı kaynak) durduğu için uygulama, sayfanın DOM'una erişemez:
-bu yüzden zapper, kalkan sayaçları, kasa yakalama ve temiz PDF mobilde çalışmaz ve
-arayüzde gizlenir. Gerçek sayfa motoru (çoklu webview) masaüstü sürümündedir.
+derlenir. Android sürümü tek webview kullanır ve sayfa, arayüzün içindeki bir
+çerçevede gösterilir (`src/lib/platform.ts`, `src/components/WebStage.tsx`).
+`X-Frame-Options: DENY` gönderen siteler telefonda boş görünür.
 
 ---
 
-## 5. Sık karşılaşılan hatalar
+## 6. Sık karşılaşılan hatalar (Linux)
 
 | Belirti | Çözüm |
 | --- | --- |
-| `'cargo' is not recognized` | `rustup default stable-msvc` + yeni terminal |
-| `link.exe not found` | VS Build Tools → “Desktop development with C++” iş yükünü kur |
-| `failed to bundle project: MSI` | WiX indirilemedi; interneti kontrol et veya `npm run tauri build -- --bundles nsis` |
-| `ANDROID_HOME is not set` | Ortam değişkenini ayarla, terminali yeniden aç |
-| `NDK not found` / `no such file: …/ndk/…` | `NDK_HOME` yolunu gerçek sürüm klasörüne göre düzelt |
-| `Unsupported class file major version` | Gradle'ın desteklemediği JDK; JDK 17/21 kullan, `JAVA_HOME`'u ayarla |
-| `ring`/`cc` derleme hatası (Android) | NDK kurulu ve `NDK_HOME` doğru olmalı; `cargo clean` sonra tekrar dene |
-| `adb: no devices` | USB hata ayıklama + “Bu bilgisayara izin ver” onayı; `adb kill-server && adb devices` |
-| Uygulama açılışta boş ekran | `npm run build` önce çalışmalı; `frontendDist` (`../dist`) dolu mu? |
-| Türkçe karakterler bozuk | Depo UTF-8'dir; PowerShell'de `chcp 65001` kullan |
-| Android ikonu beyaz kare | `npm run icons` çalıştır (zemini marka lacivertine sabitler) |
+| `webkit2gtk-4.1` bulunamadı / `pkg-config` hatası | `libwebkit2gtk-4.1-dev` (Debian) veya `webkit2gtk4.1-devel` (Fedora) kur |
+| `error: linker cc not found` | `build-essential` / `base-devel` kur |
+| `'cargo' is not recognized` | `source "$HOME/.cargo/env"` ve yeni terminal |
+| AppImage “FUSE yok” hatası | `sudo apt install libfuse2` veya `--appimage-extract-and-run` |
+| `failed to bundle project: rpm` | `rpmbuild` yok → `sudo apt install rpm` ya da `--bundles deb,appimage` |
+| AppImage indirme hatası (çevrimdışı) | `--bundles deb` kullan |
+| `ANDROID_HOME is not set` | `~/.bashrc` bloğunu ekle, `source ~/.bashrc` |
+| `NDK not found` | `NDK_HOME` yolunu `ls ~/Android/Sdk/ndk` çıktısına göre düzelt |
+| `adb: no permissions` | udev kuralı + `plugdev` grubu + oturum yenileme |
+| `Unsupported class file major version` | Gradle'ın desteklemediği JDK: 17 kullan, `JAVA_HOME` ayarla |
+| `ring`/`cc` derleme hatası (Android) | NDK kurulu ve `NDK_HOME` doğru olmalı; `cargo clean` + tekrar |
+| Boş ekran / beyaz pencere | `npm run build` çalışmış mı? `frontendDist` (`../dist`) dolu mu? |
+| Wayland'de bulanık pencere | `WEBKIT_DISABLE_COMPOSITING_MODE=1 ./Cracknostu…AppImage` dene |
 
 ---
 
-## 6. Hızlı referans
+## 7. Hızlı referans
 
 ```bash
-# tek seferlik hazırlık
-npm install
+npm install                    # bağımlılıklar
 
-# Windows paketleri
-npm run tauri build
+npm run tauri build            # Linux: .deb + .rpm + .AppImage
+npm run tauri -- build --bundles deb,appimage
 
-# Android
-npm run android:init          # gen/android üret
-npm run android:dev           # cihazda dene
-npm run android:apk           # .apk üret
+npm run android:init           # gen/android üret (tek seferlik)
+npm run android:dev            # cihazda dene
+npm run android:apk            # .apk üret
 
-# geliştirme
-npm run dev                   # yalnızca arayüz (tarayıcı)
-npm run tauri dev             # masaüstü uygulaması
+npm run icons                  # ikonları yeniden üret (app-icon.png kaynağından)
+
+npm run tauri dev              # geliştirme (masaüstü)
+npm run dev                    # yalnızca arayüz (tarayıcı)
 ```

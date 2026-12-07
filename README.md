@@ -81,11 +81,14 @@
 
 Örnek çıktı: [`docs/ornek-temiz-okuma.pdf`](docs/ornek-temiz-okuma.pdf)
 
-### ADIM 5 — kurulum paketleri (Windows + Android)
+### ADIM 5 — kurulum paketleri (Linux + Android + Windows)
 
-- [x] **Windows paketleri** — `npm run tauri build` iki kurulum dosyası üretir:
-  `Cracknostu_1.0.0_x64_en-US.msi` (WiX) ve `Cracknostu_1.0.0_x64-setup.exe`
-  (NSIS, Türkçe/İngilizce, yönetici izni istemez).
+- [x] **Linux paketleri** — `npm run tauri build` → `Cracknostu_1.0.0_amd64.deb`
+  ve `Cracknostu_1.0.0_amd64.AppImage` (`src-tauri/tauri.linux.conf.json`).
+  `.rpm` de istenirse `--bundles rpm`.
+- [x] **Windows paketleri** — aynı komut Windows'ta `Cracknostu_1.0.0_x64_en-US.msi`
+  (WiX) ve `Cracknostu_1.0.0_x64-setup.exe` (NSIS, Türkçe/İngilizce, yönetici
+  izni istemez) üretir; Linux'tan üretmek için `.github/workflows/build.yml`.
 - [x] **Android `.apk`** — `npm run android:apk`; paket adı
   `com.cracknostu.browser`, minSdk 24, imzalama adımları `BUILD.md`'de.
 - [x] **Tek kaynaktan ikon seti** — `src-tauri/icons/app-icon.png` (1024×1024,
@@ -123,12 +126,14 @@ Platform bağımlılıkları:
 ```bash
 npm install
 npm run tauri dev      # masaüstü uygulaması (Rust + arayüz)
-npm run tauri build    # Windows: .msi + -setup.exe
-npm run android:apk    # Android: imzalı .apk
+npm run tauri build    # Linux: .deb + .AppImage   (Windows'da: .msi + -setup.exe)
+npm run android:apk    # Android: .apk
 ```
 
-> **Windows ve Android kurulum paketlerinin tamamı** (ön koşullar, adım adım
-> komutlar, imzalama, telefona kurma, sık hatalar) → [`BUILD.md`](BUILD.md).
+> **Linux, Windows ve Android kurulum paketlerinin tamamı** (ön koşullar, adım
+> adım komutlar, imzalama, telefona kurma, sık hatalar) → [`BUILD.md`](BUILD.md).
+> Windows paketleri Linux'ta derlenemez; `.github/workflows/build.yml` ile
+> GitHub Actions üzerinden üretilir.
 
 Yalnızca arayüzü tarayıcıda görmek için:
 
@@ -380,7 +385,9 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 
 ```
 .
-├── BUILD.md                  # Windows + Android paketleme kılavuzu
+├── BUILD.md                  # Linux + Android + Windows paketleme kılavuzu
+├── .github/workflows/
+│   └── build.yml             # CI: Linux (.deb/.AppImage) + Windows (.msi/.exe)
 ├── scripts/
 │   └── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
 ├── index.html
@@ -440,6 +447,7 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
     ├── Cargo.toml            # tauri = { features = ["unstable"] }, reqwest, base64
     ├── build.rs
     ├── tauri.conf.json
+    ├── tauri.linux.conf.json # Linux paket hedefleri (deb + appimage)
     ├── capabilities/default.json
     ├── scripts/
     │   ├── vault_capture.js  # sayfa yakalama (DOM → tek dosya)
