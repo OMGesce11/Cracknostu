@@ -15,6 +15,15 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ExtensionItem, ScriptHit } from "../lib/extensions";
+import {
+  bridgeActionLabel,
+  bridgeDetail,
+  chromeStoreInput,
+  pickBestHit,
+  POPULAR_CARDS,
+  type BridgeTarget,
+  type PopularCard,
+} from "../lib/extensionBridge";
 import { useOverlayPanel } from "../lib/overlay";
 import {
   CHROME_STORE_HOME,
@@ -41,6 +50,12 @@ type ExtensionsPanelProps = {
   /** Bağlantıyı yeni sekmede açar (Chrome Web Store, GreasyFork…). */
   onOpenLink: (url: string) => void;
   onClose: () => void;
+  /** Açık sayfada kurulabilir eklenti algılandıysa hedefi. */
+  bridge?: BridgeTarget | null;
+  /** “Bu sayfadaki eklentiyi kur” akışı (ara → en iyi sonucu kur). */
+  onInstallFromPage?: () => Promise<void>;
+  /** Popüler kart: GreasyFork'ta ara, en yakın betiği kur. */
+  onQuickInstall?: (card: PopularCard) => Promise<void>;
 };
 
 type SearchState =
@@ -75,6 +90,9 @@ export function ExtensionsPanel({
   onInstallHit,
   onOpenLink,
   onClose,
+  bridge = null,
+  onInstallFromPage,
+  onQuickInstall,
 }: ExtensionsPanelProps) {
   // Açık panelin alt kenarı ölçülür: alt webview tam buradan başlar.
   const panelRef = useOverlayPanel("extensions-store", true);
@@ -83,6 +101,11 @@ export function ExtensionsPanel({
   const [state, setState] = useState<SearchState>({ kind: "idle" });
   const [installing, setInstalling] = useState<string | null>(null);
   const [installed, setInstalled] = useState<string | null>(null);
+  // Sayfadaki eklenti + popüler kartlar için ayrı ilerleme durumları.
+  const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [bridgeDone, setBridgeDone] = useState(false);
+  const [cardBusy, setCardBusy] = useState<string | null>(null);
+  const [cardDone, setCardDone] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -103,6 +126,34 @@ export function ExtensionsPanel({
       const text = raw.trim();
       if (!text) {
         setState({ kind: "idle" });
+        return;
+      }
+
+      // Chrome Web Store adresi yapıştırıldıysa: ada göre eşdeğerini ara ve
+      // en yakın betiği doğrudan kur (kullanıcı ek adım atmaz).
+      const chromeTarget = chromeStoreInput(text);
+      if (chromeTarget) {
+        setState({ kind: "loading", query: chromeTarget.query });
+        try {
+          const hits = await onSearch(chromeTarget.query);
+          const best = pickBestHit(hits, chromeTarget);
+          if (best) {
+            setInstalling(best.id);
+            await onInstallHit(best);
+            setInstalled(best.id);
+            setState({ kind: "empty", query: text });
+          } else {
+            setState(hits.length > 0 ? { kind: "results", query: chromeTarget.query, hits } : { kind: "empty", query: text });
+          }
+        } catch (error) {
+          setState({
+            kind: "error",
+            query: text,
+            message: error instanceof Error ? error.message : "Eşdeğer betik bulunamadı",
+          });
+        } finally {
+          setInstalling(null);
+        }
         return;
       }
 
@@ -137,7 +188,7 @@ export function ExtensionsPanel({
         });
       }
     },
-    [onInstallUrl, onSearch],
+    [onInstallHit, onInstallUrl, onSearch],
   );
 
   const installHit = useCallback(
@@ -157,6 +208,39 @@ export function ExtensionsPanel({
       }
     },
     [onInstallHit],
+  );
+
+  /** Sayfada algılanan eklentiyi kur. */
+  const installFromPage = useCallback(async () => {
+    if (!onInstallFromPage) return;
+    setBridgeBusy(true);
+    setBridgeDone(false);
+    try {
+      await onInstallFromPage();
+      setBridgeDone(true);
+    } catch {
+      /* hata App katmanında bildirim olarak gösterilir */
+    } finally {
+      setBridgeBusy(false);
+    }
+  }, [onInstallFromPage]);
+
+  /** Popüler karttan tek tıkla kur. */
+  const quickInstall = useCallback(
+    async (card: PopularCard) => {
+      if (!onQuickInstall) return;
+      setCardBusy(card.id);
+      setCardDone(null);
+      try {
+        await onQuickInstall(card);
+        setCardDone(card.id);
+      } catch {
+        /* hata App katmanında bildirim olarak gösterilir */
+      } finally {
+        setCardBusy(null);
+      }
+    },
+    [onQuickInstall],
   );
 
   return (
@@ -189,6 +273,49 @@ export function ExtensionsPanel({
           <X size={12} strokeWidth={1.5} />
         </button>
       </div>
+
+      {/* Bu sayfadaki eklenti (Chrome Web Store / GreasyFork köprüsü) */}
+      {bridge && (
+        <div
+          data-extension-bridge
+          className="shrink-0 border-b border-accent/15 bg-accent/8 px-3 py-2"
+        >
+          <div className="flex items-center gap-1.5">
+            <Sparkles size={12} strokeWidth={1.5} className="shrink-0 text-accent" />
+            <span className="text-[calc(9.5px*var(--cn-text))] font-semibold uppercase tracking-[0.1em] text-accent/85">
+              Bu sayfada eklenti algılandı
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[calc(12px*var(--cn-text))] font-semibold text-ink">
+            {bridge.name}
+          </p>
+          <p className="truncate text-[calc(10px*var(--cn-text))] text-inkmuted/80">
+            {bridgeDetail(bridge)}
+          </p>
+          <button
+            type="button"
+            onClick={() => void installFromPage()}
+            disabled={bridgeBusy || bridgeDone}
+            data-bridge-install
+            className={cn(
+              "mt-1.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[calc(11.5px*var(--cn-text))] font-semibold transition",
+              bridgeDone
+                ? "bg-accent/12 text-accent"
+                : "bg-accent text-surface hover:bg-accent/90 active:scale-[0.98]",
+              bridgeBusy && "opacity-70",
+            )}
+          >
+            {bridgeBusy ? (
+              <LoaderCircle size={12} strokeWidth={1.5} className="animate-spin" />
+            ) : bridgeDone ? (
+              <Check size={12} strokeWidth={2} />
+            ) : (
+              <Download size={12} strokeWidth={1.5} />
+            )}
+            {bridgeDone ? "Kuruldu ve etkinleştirildi" : bridgeActionLabel(bridge)}
+          </button>
+        </div>
+      )}
 
       {/* Arama */}
       <div className="shrink-0 px-3 pt-2.5">
@@ -256,6 +383,59 @@ export function ExtensionsPanel({
             label="GreasyFork"
             onClick={() => onOpenLink(GREASYFORK_HOME)}
           />
+        </div>
+
+        {/* Popüler eklentiler: tek tıkla kurulabilir kartlar */}
+        <div data-popular-cards className="mt-2">
+          <p className="pb-1 text-[calc(9.5px*var(--cn-text))] font-semibold uppercase tracking-[0.1em] text-inkmuted/60">
+            Popüler eklentiler · tek tıkla
+          </p>
+          <div className="grid max-h-[172px] grid-cols-2 gap-1 overflow-y-auto pr-0.5 scroll-quiet">
+            {POPULAR_CARDS.map((card) => {
+              const busyCard = cardBusy === card.id;
+              const doneCard = cardDone === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => void quickInstall(card)}
+                  disabled={Boolean(cardBusy) || !onQuickInstall}
+                  data-popular-card={card.id}
+                  title={`${card.description} · GreasyFork'ta “${card.query}” aranır`}
+                  className={cn(
+                    "group flex flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left ring-1 transition-colors",
+                    doneCard
+                      ? "bg-accent/12 ring-accent/25"
+                      : "bg-surface/60 ring-ink/8 hover:bg-accent/8 hover:ring-accent/25",
+                    cardBusy && !busyCard && "pointer-events-none opacity-45",
+                  )}
+                >
+                  <span className="flex w-full items-center gap-1">
+                    <span className="min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] font-semibold text-ink">
+                      {card.name}
+                    </span>
+                    {busyCard ? (
+                      <LoaderCircle size={10} strokeWidth={1.5} className="shrink-0 animate-spin text-accent" />
+                    ) : doneCard ? (
+                      <Check size={10} strokeWidth={2} className="shrink-0 text-accent" />
+                    ) : (
+                      <Download
+                        size={10}
+                        strokeWidth={1.5}
+                        className="shrink-0 text-inkmuted/60 transition group-hover:text-accent"
+                      />
+                    )}
+                  </span>
+                  <span className="w-full truncate text-[calc(9.5px*var(--cn-text))] leading-tight text-inkmuted/70">
+                    {card.description}
+                  </span>
+                  <span className="w-full truncate text-[calc(9px*var(--cn-text))] font-semibold uppercase tracking-wide text-accent/70">
+                    {card.tag}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {pastedUrl && (
@@ -426,8 +606,9 @@ export function ExtensionsPanel({
       <p className="flex shrink-0 items-start gap-1.5 border-t border-ink/8 px-3 py-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/65">
         <ShieldCheck size={11} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent/80" />
         <span>
-          Chrome eklentileri (.crx) motor tarafından çalıştırılamaz; Web Store bağlantısı keşif
-          içindir. Değişiklikler açık sayfaya hemen uygulanır.
+          Chrome eklentileri (.crx) motor tarafından çalıştırılamaz; Web Store'da gezdiğin
+          eklentinin açık kaynak karşılığı GreasyFork'tan kurulur. Değişiklikler açık sayfaya
+          hemen uygulanır.
         </span>
       </p>
     </div>

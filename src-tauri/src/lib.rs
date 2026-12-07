@@ -8,6 +8,7 @@ mod reader;
 mod seal;
 mod shield;
 mod state;
+mod ua;
 mod vault;
 mod windows;
 mod zapper;

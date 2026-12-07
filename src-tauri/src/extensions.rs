@@ -491,7 +491,7 @@ pub fn extensions_apply(app: AppHandle, label: String, url: String) -> Result<()
 pub async fn extensions_fetch(url: String) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .user_agent("Mozilla/5.0 (compatible; Cracknostu/1.0; userscript)")
+        .user_agent(&crate::ua::chrome_user_agent())
         .build()
         .map_err(|error| format!("HTTP istemcisi kurulamadı: {error}"))?;
 
@@ -742,7 +742,7 @@ pub async fn extensions_search(query: String, limit: Option<usize>) -> Result<Ve
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .user_agent("Mozilla/5.0 (compatible; Cracknostu/1.0; extension-store)")
+        .user_agent(&crate::ua::chrome_user_agent())
         .build()
         .map_err(|error| format!("HTTP istemcisi kurulamadı: {error}"))?;
 

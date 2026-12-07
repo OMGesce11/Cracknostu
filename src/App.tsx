@@ -36,6 +36,7 @@ import {
   type SealTest,
 } from "./lib/seal";
 import { nextZoom, zoomLabel } from "./lib/records";
+import { bridgeTarget, pickBestHit, type PopularCard } from "./lib/extensionBridge";
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { useContentRect } from "./hooks/useContentRect";
 import { useShieldStats } from "./hooks/useShieldStats";
@@ -233,6 +234,8 @@ export default function App() {
   } = browser;
   const activeLabel = activeTab.label;
   const activeUrl = activeTab.url;
+  // Chrome Web Store / GreasyFork sayfası açıksa yapboz düğmesi vurgulanır.
+  const extensionBridge = useMemo(() => bridgeTarget(activeUrl ?? ""), [activeUrl]);
 
   const offline = isVaultUrl(activeUrl);
   const vaultId = vaultIdFromUrl(activeUrl);
@@ -575,6 +578,47 @@ export default function App() {
   const handleInstallExtensionHit = useCallback(
     (hit: ScriptHit) => installExtensionFromUrl(hit.codeUrl || hit.url, hit.name),
     [installExtensionFromUrl],
+  );
+
+  /**
+   * Açık sayfadaki eklentiyi kur.
+   *
+   * - GreasyFork/OpenUserJS/.js sayfası → betik doğrudan kurulur.
+   * - Chrome Web Store eklentisi → adından GreasyFork karşılığı aranır,
+   *   `pickBestHit` en yakın **çalışan** betiği seçer; alakasız sonuç kurulmaz.
+   */
+  const handleInstallExtensionFromPage = useCallback(async () => {
+    const target = extensionBridge;
+    if (!target) return;
+
+    if (target.kind === "userscript") {
+      await installExtensionFromUrl(target.installUrl, target.name);
+      return;
+    }
+
+    const hits = await searchExtensions(target.query, 8);
+    const best = pickBestHit(hits, target);
+    if (!best) {
+      const message = `“${target.name}” için GreasyFork'ta eşdeğer betik bulunamadı`;
+      notify(message, "error");
+      throw new Error(message);
+    }
+    await installExtensionFromUrl(best.codeUrl || best.url, best.name);
+  }, [extensionBridge, installExtensionFromUrl, notify]);
+
+  /** Popüler kart: GreasyFork'ta ara, en yakın betiği kur ve etkinleştir. */
+  const handleQuickInstallExtension = useCallback(
+    async (card: PopularCard) => {
+      const hits = await searchExtensions(card.query, 8);
+      const best = pickBestHit(hits, card);
+      if (!best) {
+        const message = `“${card.name}” için GreasyFork'ta betik bulunamadı`;
+        notify(message, "error");
+        throw new Error(message);
+      }
+      await installExtensionFromUrl(best.codeUrl || best.url, best.name);
+    },
+    [installExtensionFromUrl, notify],
   );
 
   /** Mağaza: Chrome Web Store / GreasyFork bağlantısını yeni sekmede aç. */
@@ -1471,6 +1515,9 @@ export default function App() {
       onSearchExtensions={handleSearchExtensions}
       onInstallExtensionHit={handleInstallExtensionHit}
       onOpenExtensionLink={handleOpenExtensionLink}
+      extensionBridge={extensionBridge}
+      onInstallExtensionFromPage={handleInstallExtensionFromPage}
+      onQuickInstallExtension={handleQuickInstallExtension}
       privateWindow={false}
       onNewTab={() => handleNewTab()}
       onNewWindow={() => void handleNewWindow(false)}
