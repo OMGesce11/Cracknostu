@@ -117,6 +117,12 @@ const videoTag = (video.match(/<video[^>]*>/) || [""])[0].toLowerCase();
 check("video sessiz ve döngüde", videoTag.includes("autoplay") && videoTag.includes("loop") && videoTag.includes("muted"), videoTag);
 check("video playsinline", videoTag.includes("playsinline"));
 check("video kapak ölçeklenir", videoTag.includes("object-cover"));
+check(
+  "video tüm ekranı kaplar (fixed inset-0 h-full w-full -z-10)",
+  videoTag.includes("fixed inset-0") && videoTag.includes("h-full w-full") && videoTag.includes("-z-10"),
+  (videoTag.match(/class="[^"]*"/) || [""])[0],
+);
+check("arka plan katmanı da tam ekran", video.includes("pointer-events-none fixed inset-0 -z-10"));
 check("bulanıklık uygulanır", video.includes("filter:blur(12px)"), video.match(/filter:[^";]*/)?.[0] ?? "");
 check("karartma katmanı uygulanır", video.includes("rgba(6, 18, 30, 0.4)"), video.match(/rgba\(6, 18, 30[^)]*\)/)?.[0] ?? "");
 
@@ -130,7 +136,42 @@ check("GIF katmanı da karartılır", gif.includes("rgba(6, 18, 30, 0.2)"));
 const minimal = render({ home: { clock: false, search: false, shortcuts: false, order: [] } });
 check("kapatılan öğeler çizilmez", minimal.includes('data-stage-item="logo"') && !minimal.includes('data-stage-item="search"'));
 
-/* 5) Arama kutusu metin ölçeği değişkenini kullanır */
+/* 5) Video yolu: base64 yok, disk yolu + asset:// var */
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const homeSource = read("src/components/HomePage.tsx");
+const storeSource = read("src/lib/mediaStore.ts");
+const guardSource = read("src/lib/backgroundMedia.ts");
+const desktopSource = read("src/lib/desktopMedia.ts");
+const backgroundSources = [homeSource, storeSource, guardSource, desktopSource].join("\n");
+
+check(
+  "arka plan yolunda base64/DataURL üretimi yok",
+  !/readAsDataURL|FileReader|btoa\(|toDataURL/.test(backgroundSources),
+  /readAsDataURL|FileReader|btoa\(|toDataURL/.exec(backgroundSources)?.[0] ?? "temiz",
+);
+check(
+  "dosya seçici Tauri dialog eklentisini kullanır",
+  desktopSource.includes("@tauri-apps/plugin-dialog") && desktopSource.includes("dialog.open"),
+);
+check(
+  "masaüstü oynatma convertFileSrc (asset://) ile yapılır",
+  desktopSource.includes("convertFileSrc") && homeSource.includes("playbackUrlForPath"),
+);
+check(
+  "tarayıcı önizlemesi ham blob + createObjectURL kullanır",
+  storeSource.includes("URL.createObjectURL") && homeSource.includes("loadWebBackground"),
+);
+check(
+  "seçici yolu kaydeder (source: \"path\")",
+  homeSource.includes('source: "path"') && homeSource.includes("pickBackgroundPath"),
+);
+check(
+  "açılışta 2 MB üstü kayıt temizlenir",
+  guardSource.includes("MAX_INLINE_BYTES") && guardSource.includes("removeItem"),
+);
+check("kurtarma metni Türkçe bildirir", guardSource.includes("Bozuk arka plan kaydı temizlendi"));
+
+/* 6) Arama kutusu metin ölçeği değişkenini kullanır */
 check("arama kutusu --cn-text ölçeğini kullanır", markup.includes("text-[calc(14px*var(--cn-text))]"));
 
 const failed = results.filter(([ok]) => !ok);

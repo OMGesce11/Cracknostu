@@ -24,7 +24,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # `unstable` özelliği çoklu webview (Window::add_child) API'sini açar.
 # Mobilde bu API derlenmez (bkz. src/browser.rs), özellik zararsızdır.
-tauri = { version = "2", features = ["unstable"] }
+# `protocol-asset`: yerel arka plan videosu `asset://` ile diskten okunur
+# (base64/DataURL yok). `unstable`: çoklu webview API'si.
+tauri = { version = "2", features = ["unstable", "protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Kasaya kaydederken sayfanın uzak görsellerini/stil dosyalarını indirmek için.
@@ -36,6 +38,8 @@ reqwest = { version = "0.12", default-features = false, features = [
   "deflate",
 ] }
 base64 = "0.22"
+# Yerel dosya seçici (arka plan videosu yalnızca yol olarak saklanır).
+tauri-plugin-dialog = "2"
 
 # --- Cihaza özgü şifreli kasa motoru -------------------------------------
 # AES-256-GCM: her kayıt tek kullanımlık nonce ile şifrelenir.

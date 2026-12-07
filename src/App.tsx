@@ -85,6 +85,12 @@ import {
   normalizeStage,
 } from "./lib/homeLayout";
 import {
+  acceptsStoredBackground,
+  describeRecovery,
+  takeRecoveryReport,
+} from "./lib/backgroundMedia";
+import { backgroundStore } from "./lib/mediaStore";
+import {
   usePersistentFlag,
   usePersistentJson,
   usePersistentNumber,
@@ -152,6 +158,8 @@ export default function App() {
     "cracknostu.home.background.v1",
     DEFAULT_BACKGROUND,
     normalizeBackground,
+    // Donma koruması: 2 MB üstü / base64 gömülü kayıt açılışta silinir.
+    { accepts: acceptsStoredBackground },
   );
   const updateBackground = useCallback(
     (patch: Partial<typeof homeBackground>) =>
@@ -254,6 +262,16 @@ export default function App() {
     },
     [],
   );
+
+  /* ---------- Arka plan kurtarma ---------- */
+  // Açılışta bozuk (2 MB üstü ya da base64 gömülü) arka plan kaydı silindiyse
+  // kullanıcıya söylenir ve IndexedDB'de kalan şişkin blob da temizlenir.
+  useEffect(() => {
+    const problem = takeRecoveryReport();
+    if (!problem) return;
+    void backgroundStore.clear();
+    notify(describeRecovery(problem), "info");
+  }, [notify]);
 
   /* ---------- Canlı sayfa düzenleyici (varsayılan KAPALI) ---------- */
   const [editorActive, setEditorActive] = useState(false);

@@ -88,7 +88,12 @@ export function isDefaultStage(layout: HomeStageLayout): boolean {
  * ------------------------------------------------------------------ */
 
 export type BackgroundKind = "none" | "video" | "image";
-export type BackgroundSource = "none" | "local" | "url";
+/**
+ * `local`: IndexedDB'deki ham blob (tarayıcı önizlemesi),
+ * `url`: uzak adres, `path`: diskteki dosya yolu (masaüstü, `asset://`).
+ * Gömülü medya (base64/DataURL) **hiçbir zaman** kaynak olamaz.
+ */
+export type BackgroundSource = "none" | "local" | "url" | "path";
 
 export type HomeBackground = {
   kind: BackgroundKind;
@@ -96,6 +101,8 @@ export type HomeBackground = {
   source: BackgroundSource;
   /** `source === "url"` iken adres. */
   url: string;
+  /** `source === "path"` iken diskteki dosya yolu (base64 değil). */
+  path: string;
   /** Seçilen dosyanın adı (arayüzde gösterilir). */
   name: string;
   /** Bulanıklık (px, 0–30). */
@@ -110,6 +117,7 @@ export const DEFAULT_BACKGROUND: HomeBackground = {
   kind: "none",
   source: "none",
   url: "",
+  path: "",
   name: "",
   blur: 0,
   dim: 0.25,
@@ -155,18 +163,34 @@ export function normalizeBackground(input: unknown): HomeBackground {
   const raw = (input ?? {}) as Partial<HomeBackground>;
   const kind: BackgroundKind =
     raw.kind === "video" || raw.kind === "image" ? raw.kind : "none";
-  const source: BackgroundSource =
-    raw.source === "local" || raw.source === "url" ? raw.source : "none";
-  const url = typeof raw.url === "string" && /^https?:\/\//i.test(raw.url) ? raw.url.trim() : "";
+
+  // Gömülü medya (data:) hiçbir koşulda kabul edilmez: eski sürümün base64
+  // kaydı burada düşer, böylece açılışta megabaytlarca metin taşınmaz.
+  const rawUrl = typeof raw.url === "string" ? raw.url.trim() : "";
+  const url = /^https?:\/\//i.test(rawUrl) && !/^data:/i.test(rawUrl) ? rawUrl : "";
+
+  const rawPath = typeof raw.path === "string" ? raw.path.trim() : "";
+  const path =
+    rawPath && rawPath.length <= 1024 && !/^data:/i.test(rawPath) && !/^https?:/i.test(rawPath)
+      ? rawPath
+      : "";
+
+  const requested: BackgroundSource =
+    raw.source === "local" || raw.source === "url" || raw.source === "path" ? raw.source : "none";
 
   // Tür ile kaynak tutarsızsa arka planı güvenli biçimde kapat.
   const valid =
-    kind !== "none" && ((source === "url" && url) || source === "local");
+    kind !== "none" &&
+    ((requested === "url" && url) ||
+      (requested === "path" && path) ||
+      requested === "local");
+  const source: BackgroundSource = valid ? requested : "none";
 
   return {
     kind: valid ? kind : "none",
-    source: valid ? source : "none",
-    url: valid ? url : "",
+    source,
+    url: valid && source === "url" ? url : "",
+    path: valid && source === "path" ? path : "",
     name: typeof raw.name === "string" ? raw.name.slice(0, 120) : "",
     blur: clampBlur(typeof raw.blur === "number" && Number.isFinite(raw.blur) ? raw.blur : 0),
     dim: clampDim(typeof raw.dim === "number" && Number.isFinite(raw.dim) ? raw.dim : DEFAULT_BACKGROUND.dim),

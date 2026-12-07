@@ -15,6 +15,18 @@ import {
   STAGE_MARGIN,
 } from "./homeLayout.ts";
 import { createBackgroundStore, createMemoryBackend, BACKGROUND_KEY } from "./mediaStore.ts";
+import {
+  acceptsStoredBackground,
+  describeRecovery,
+  inspectStoredBackground,
+  isFilePath,
+  MAX_INLINE_BYTES,
+  recoverBackgroundRaw,
+  resetRecoveryReport,
+  takeRecoveryReport,
+  videoPlaybackSource,
+  type StorageLike,
+} from "./backgroundMedia.ts";
 
 /* ------------------------------ yerleşim ------------------------------ */
 
@@ -135,4 +147,122 @@ test("blob kalıcı depoya yazılır, okunur, silinir", async () => {
 test("boş dosya reddedilir", async () => {
   const store = createBackgroundStore(createMemoryBackend());
   await assert.rejects(() => store.save(new Blob([])), /Dosya boş/);
+});
+
+/* ------------------- base64 yasağı ve donma koruması ------------------- */
+
+/** Testler için bellek içi `localStorage` taklidi. */
+function memoryStorage(initial: Record<string, string> = {}): StorageLike & {
+  dump(): Record<string, string>;
+} {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    removeItem: (key) => void map.delete(key),
+    dump: () => Object.fromEntries(map),
+  };
+}
+
+test("2 MB üstü arka plan kaydı açılışta silinir", () => {
+  const huge = "x".repeat(MAX_INLINE_BYTES + 1);
+  const storage = memoryStorage({ "cracknostu.home.background.v1": huge });
+
+  const report = recoverBackgroundRaw(storage);
+  assert.equal(report.recovered, true, "bozuk kayıt bildirildi");
+  assert.equal(report.problem, "size");
+  assert.equal(report.raw, null, "kayıt ayrıştırılmadı");
+  assert.deepEqual(storage.dump(), {}, "anahtar silindi");
+});
+
+test("base64 gömülü medya kaydı temizlenir", () => {
+  const inline = JSON.stringify({
+    kind: "video",
+    source: "local",
+    url: "data:video/mp4;base64,AAAAAAAA",
+  });
+  const storage = memoryStorage({ "cracknostu.home.background.v1": inline });
+
+  const report = recoverBackgroundRaw(storage);
+  assert.equal(report.recovered, true);
+  assert.equal(report.problem, "data-url");
+  assert.deepEqual(storage.dump(), {}, "gömülü medya silindi");
+});
+
+test("normal (yol taşıyan) kayıt korunur", () => {
+  const good = JSON.stringify({
+    kind: "video",
+    source: "path",
+    url: "",
+    path: "/home/ali/videolar/arka-plan.mp4",
+  });
+  const storage = memoryStorage({ "cracknostu.home.background.v1": good });
+
+  const report = recoverBackgroundRaw(storage);
+  assert.equal(report.recovered, false);
+  assert.equal(report.raw, good, "kayıt aynen döndü");
+  assert.ok(report.raw!.length < MAX_INLINE_BYTES);
+});
+
+test("kabul filtresi nedeni bir kez bildirir", () => {
+  resetRecoveryReport();
+  assert.equal(acceptsStoredBackground('{"kind":"video"}'), true);
+  assert.equal(takeRecoveryReport(), null, "sağlam kayıtta bildirim yok");
+
+  assert.equal(acceptsStoredBackground("data:video/mp4;base64,AAAA"), false);
+  assert.equal(takeRecoveryReport(), "data-url");
+  assert.equal(takeRecoveryReport(), null, "bildirim tüketildi");
+
+  assert.equal(inspectStoredBackground(null).bloated, false);
+  assert.match(describeRecovery("size"), /2 MB/);
+  assert.match(describeRecovery("data-url"), /Base64/);
+  assert.equal(describeRecovery(null), "");
+});
+
+test("dosya yolu ile adres ayrılır", () => {
+  assert.equal(isFilePath("/home/ali/klip.mp4"), true);
+  assert.equal(isFilePath("C:\\Klipler\\klip.mp4"), true);
+  assert.equal(isFilePath("https://ornek.com/klip.mp4"), false);
+  assert.equal(isFilePath("data:video/mp4;base64,AAAA"), false);
+  assert.equal(isFilePath(""), false);
+});
+
+test("oynatma kaynağı kaynağa göre seçilir", () => {
+  const path = { source: "path" as const, url: "", path: "/home/ali/klip.mp4" };
+  assert.equal(
+    videoPlaybackSource(path, { assetUrl: (value) => `asset://localhost/${value}` }),
+    "asset://localhost//home/ali/klip.mp4",
+  );
+  assert.equal(videoPlaybackSource(path), null, "masaüstü yardımcısı yoksa adres yok");
+  assert.equal(
+    videoPlaybackSource({ source: "local", url: "", path: "" }, { blobUrl: "blob:test" }),
+    "blob:test",
+  );
+  assert.equal(
+    videoPlaybackSource({ source: "url", url: "https://ornek.com/a.mp4", path: "" }),
+    "https://ornek.com/a.mp4",
+  );
+  assert.equal(
+    videoPlaybackSource({ source: "url", url: "data:video/mp4;base64,AAAA", path: "" }),
+    null,
+    "gömülü medya oynatılmaz",
+  );
+});
+
+test("normalizeBackground base64 kaydı reddeder, yolu kabul eder", () => {
+  const inline = normalizeBackground({
+    kind: "video",
+    source: "url",
+    url: "data:video/mp4;base64,AAAA",
+  });
+  assert.equal(inline.kind, "none");
+  assert.equal(inline.url, "", "data: adresi atıldı");
+
+  const stored = normalizeBackground({ kind: "video", source: "path", path: "data:video/mp4;base64,AA" });
+  assert.equal(stored.source, "none", "base64 yol olarak saklanmaz");
+
+  const fromDisk = normalizeBackground({ kind: "video", source: "path", path: "/home/ali/klip.mp4" });
+  assert.equal(fromDisk.kind, "video");
+  assert.equal(fromDisk.source, "path");
+  assert.equal(fromDisk.path, "/home/ali/klip.mp4");
+  assert.equal(fromDisk.url, "", "yol kaydında adres boş");
 });
