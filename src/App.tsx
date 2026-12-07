@@ -402,7 +402,7 @@ export default function App() {
               onOpenPrivacy={() => setSection("privacy")}
               onSavePage={handleSavePage}
               saving={saving}
-              canSave={Boolean(activeUrl) && !offline}
+              canSave={Boolean(activeUrl) && !offline && !vaultOpen}
               shield={shield}
               shieldBusy={shieldBusy}
               onToggleShield={(enabled) => void setShield(enabled)}
