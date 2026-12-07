@@ -31,6 +31,7 @@ import {
   type ZapRule,
 } from "./lib/bridge";
 import { isVerticalTabBar } from "./lib/layout";
+import { isMobileShell } from "./lib/platform";
 import { usePersistentFlag, usePreferences } from "./lib/preferences";
 import { fileNameOf, saveCleanPdf } from "./lib/reader";
 import { computePaneRects } from "./lib/split";
@@ -52,9 +53,10 @@ type Notice = { text: string; tone: "info" | "error" };
 export default function App() {
   const { preferences, update, updateLayout, updateHome, updateTheme, resetTheme } = usePreferences();
   const browser = useBrowser(preferences.engine);
+  // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
     "cracknostu.sidebar.collapsed",
-    false,
+    isMobileShell,
   );
   const [section, setSection] = useState<PreferenceSection | null>(null);
 
@@ -251,6 +253,19 @@ export default function App() {
         : "Silinecek kural yok",
     );
   }, [notify, zapperSite]);
+
+  const handleCopyAddress = useCallback(async () => {
+    if (!activeUrl) {
+      notify("Kopyalanacak adres yok", "error");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(activeUrl);
+      notify("Adres kopyalandı");
+    } catch {
+      notify("Adres kopyalanamadı", "error");
+    }
+  }, [activeUrl, notify]);
 
   /* ---------- Temiz PDF ---------- */
   const handleCleanPdf = useCallback(async () => {
@@ -758,6 +773,7 @@ export default function App() {
       onZapperClear={() => void clearZapperRules()}
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
+      onCopyAddress={() => void handleCopyAddress()}
     />
   );
 

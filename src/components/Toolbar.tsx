@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
+  Copy,
   FileDown,
   Globe,
   HardDriveDownload,
@@ -24,6 +25,7 @@ import type { ZapRule } from "../lib/bridge";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn, hostOf, isHttps } from "../lib/utils";
+import { isMobileShell } from "../lib/platform";
 import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
 import { LayoutPopover } from "./LayoutPopover";
@@ -69,6 +71,8 @@ type ToolbarProps = {
   /* Temiz okuma */
   onSavePdf: () => void;
   savingPdf: boolean;
+  /** Mobilde menüden adres kopyalama. */
+  onCopyAddress: () => void;
 };
 
 export function Toolbar({
@@ -106,6 +110,7 @@ export function Toolbar({
   onZapperClear,
   onSavePdf,
   savingPdf,
+  onCopyAddress,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
@@ -137,14 +142,24 @@ export function Toolbar({
     if (zapperArmed) setZapperOpen(false);
   }, [zapperArmed]);
 
-  // Adres çubuğu menüsü dışına tıklanınca kapanır.
+  // Adres çubuğu menüsü dışına tıklanınca ya da Esc ile kapanır.
   useEffect(() => {
     if (!menuOpen) return;
     const close = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
     window.addEventListener("pointerdown", close, true);
-    return () => window.removeEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -175,23 +190,32 @@ export function Toolbar({
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-1 px-2.5 py-2">
+      <div
+        className={cn(
+          "flex items-center gap-1 px-2.5 py-2",
+          // Telefonda adres çubuğu kendi satırına iner, tam genişlik kullanır.
+          isMobileShell && "flex-wrap gap-y-1.5",
+        )}
+      >
         <div className="flex items-center gap-0.5">
           <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
           <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
-          <IconButton
-            icon={RotateCw}
-            label="Yenile (Ctrl+R)"
-            onClick={onReload}
-            disabled={!tab.url}
-            className={cn(tab.loading && "text-accent")}
-          />
+          {!isMobileShell && (
+            <IconButton
+              icon={RotateCw}
+              label="Yenile (Ctrl+R)"
+              onClick={onReload}
+              disabled={!tab.url}
+              className={cn(tab.loading && "text-accent")}
+            />
+          )}
         </div>
 
         <form
           className={cn(
             "group flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface/70 px-3.5",
             "transition-colors duration-150 focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/25",
+            isMobileShell && "order-last basis-full",
           )}
           onSubmit={(event) => {
             event.preventDefault();
@@ -261,6 +285,7 @@ export function Toolbar({
             </span>
           )}
 
+          {!isMobileShell && (
           <button
             type="button"
             onClick={onSavePage}
@@ -279,10 +304,11 @@ export function Toolbar({
               <HardDriveDownload size={13} strokeWidth={1.5} />
             )}
           </button>
+          )}
         </form>
 
         {/* Adres çubuğu menüsü */}
-        <div className="relative" ref={menuRef}>
+        <div className={cn("relative", isMobileShell && "ml-auto")} ref={menuRef}>
           <button
             type="button"
             onClick={() => setMenuOpen((value) => !value)}
@@ -305,6 +331,45 @@ export function Toolbar({
               aria-label="Sayfa menüsü"
               className="absolute right-0 top-[calc(100%+6px)] z-40 w-[232px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
             >
+              {isMobileShell && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onReload();
+                  }}
+                  disabled={!tab.url}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                    !tab.url && "pointer-events-none opacity-40",
+                  )}
+                >
+                  <RotateCw size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                  Yenile
+                </button>
+              )}
+
+              {isMobileShell && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onCopyAddress();
+                  }}
+                  disabled={!tab.url}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                    !tab.url && "pointer-events-none opacity-40",
+                  )}
+                >
+                  <Copy size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
+                  Adresi kopyala
+                </button>
+              )}
+
+              {!isMobileShell && (
               <button
                 type="button"
                 role="menuitem"
@@ -327,9 +392,11 @@ export function Toolbar({
                 )}
                 {savingPdf ? "PDF hazırlanıyor…" : "Temiz PDF olarak kaydet"}
               </button>
+              )}
 
-              <div className="my-1 h-px bg-ink/10" />
+              {!isMobileShell && <div className="my-1 h-px bg-ink/10" />}
 
+              {!isMobileShell && (
               <button
                 type="button"
                 role="menuitem"
@@ -346,12 +413,13 @@ export function Toolbar({
                 <HardDriveDownload size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
                 Kasaya kaydet
               </button>
+              )}
             </div>
           )}
         </div>
 
-        {/* Bölünmüş ekran */}
-        <div className="relative" ref={splitRef}>
+        {/* Bölünmüş ekran (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")} ref={splitRef}>
           <button
             type="button"
             onClick={() => setSplitOpen((value) => !value)}
@@ -415,8 +483,8 @@ export function Toolbar({
           )}
         </div>
 
-        {/* Gizlilik kalkanı */}
-        <div className="relative">
+        {/* Gizlilik kalkanı (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
           <button
             type="button"
             onClick={() => setShieldOpen((value) => !value)}
@@ -462,8 +530,8 @@ export function Toolbar({
           )}
         </div>
 
-        {/* Element zapper */}
-        <div className="relative">
+        {/* Element zapper (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
           <button
             type="button"
             onClick={() => setZapperOpen((value) => !value)}
@@ -506,8 +574,8 @@ export function Toolbar({
           )}
         </div>
 
-        {/* Düzen */}
-        <div className="relative">
+        {/* Düzen (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
           <button
             type="button"
             onClick={() => setLayoutOpen((value) => !value)}

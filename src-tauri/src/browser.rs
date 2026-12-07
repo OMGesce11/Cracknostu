@@ -11,6 +11,15 @@
 //!
 //! Bu yaklaşım sayesinde sayfalar gerçek bir tarayıcı gibi çalışır:
 //! X-Frame-Options / CSP engelleri yoktur, çerezler ve oturumlar korunur.
+//!
+//! ## Mobil (Android/iOS)
+//!
+//! Tauri'nin alt webview API'si (`Window::add_child`) yalnızca masaüstünde
+//! derlenir. Bu yüzden mobilde `tab_sync` sessizce hiçbir şey yapmaz; sayfa
+//! içeriği arayüzün kendi katmanında (`src/components/WebStage.tsx`) çerçeve
+//! (iframe) ile gösterilir. Arayüz, sekmeler, kasa ve temiz PDF akışı aynıdır.
+
+#![cfg_attr(mobile, allow(dead_code, unused_imports))]
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -98,6 +107,7 @@ fn parse_url(raw: &str) -> Result<Url, String> {
 }
 
 /// Yeni bir sekme webview'i oluşturur ve verilen dikdörtgene yerleştirir.
+#[cfg(desktop)]
 fn create_tab_webview(
     app: &AppHandle,
     ui_label: &str,
@@ -221,6 +231,7 @@ fn create_tab_webview(
 }
 
 /// Bu arayüz penceresine ait, o an görünmeyen sekmeleri gizler.
+#[cfg(desktop)]
 fn hide_tabs(app: &AppHandle, state: &AppState, ui_label: &str, keep: &[String]) {
     let mut alive: Vec<String> = Vec::new();
 
@@ -251,6 +262,7 @@ fn hide_tabs(app: &AppHandle, state: &AppState, ui_label: &str, keep: &[String])
 /// * `request.panes` — aynı anda görünecek paneller ve dikdörtgenleri
 /// * `request.visible` — `false` ise bu pencerenin tüm sekmeleri gizlenir
 /// * `request.focus` — klavye odağı verilecek panel
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn tab_sync(
     app: AppHandle,
@@ -324,6 +336,14 @@ pub async fn tab_sync(
     Ok(())
 }
 
+/// Mobilde ayrı webview yoktur; sayfa arayüz katmanında gösterilir.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn tab_sync(request: TabSyncRequest) -> Result<(), String> {
+    let _ = request;
+    Ok(())
+}
+
 /// Sekmeyi (alt webview'i) kapatır.
 #[tauri::command]
 pub async fn tab_close(
@@ -380,6 +400,9 @@ pub async fn tabs_close_all(
 
 /// Arayüz penceresinin ilk açılışta hangi adresi göstereceğini (`window_boot`)
 /// ve ayrı pencerelerin yönetimini sağlayan yardımcı.
+///
+/// Mobilde pencere çoğaltma yoktur; `windows::window_detach` hata döndürür.
+#[cfg(desktop)]
 pub fn open_detached_window(
     app: &AppHandle,
     state: &AppState,

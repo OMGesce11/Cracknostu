@@ -81,6 +81,25 @@
 
 Örnek çıktı: [`docs/ornek-temiz-okuma.pdf`](docs/ornek-temiz-okuma.pdf)
 
+### ADIM 5 — kurulum paketleri (Windows + Android)
+
+- [x] **Windows paketleri** — `npm run tauri build` iki kurulum dosyası üretir:
+  `Cracknostu_1.0.0_x64_en-US.msi` (WiX) ve `Cracknostu_1.0.0_x64-setup.exe`
+  (NSIS, Türkçe/İngilizce, yönetici izni istemez).
+- [x] **Android `.apk`** — `npm run android:apk`; paket adı
+  `com.cracknostu.browser`, minSdk 24, imzalama adımları `BUILD.md`'de.
+- [x] **Tek kaynaktan ikon seti** — `src-tauri/icons/app-icon.png` (1024×1024,
+  korsan logosu) → Windows `.ico` + Mağaza boyutları, Android mipmap'leri
+  (`ic_launcher`, `_round`, adaptive `_foreground`, zemin `#0B2033`), macOS `.icns`.
+  Yenilemek için: `npm run icons`.
+- [x] **Mobil kabuk** — telefonda sayfa içeriği arayüz katmanında çerçeve (iframe)
+  ile gösterilir; araç çubuğu iki satıra iner, kenar çubuğu daraltılmış başlar,
+  masaüstüne özgü düğmeler (bölme, düzen, zapper, kalkan) gizlenir.
+
+| Telefon görünümü |
+| --- |
+| ![Mobil](docs/screenshot-mobile.jpg) |
+
 ---
 
 ## Hızlı başlangıç
@@ -104,8 +123,12 @@ Platform bağımlılıkları:
 ```bash
 npm install
 npm run tauri dev      # masaüstü uygulaması (Rust + arayüz)
-npm run tauri build    # sürüm paketi (installer)
+npm run tauri build    # Windows: .msi + -setup.exe
+npm run android:apk    # Android: imzalı .apk
 ```
+
+> **Windows ve Android kurulum paketlerinin tamamı** (ön koşullar, adım adım
+> komutlar, imzalama, telefona kurma, sık hatalar) → [`BUILD.md`](BUILD.md).
 
 Yalnızca arayüzü tarayıcıda görmek için:
 
@@ -357,6 +380,9 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 
 ```
 .
+├── BUILD.md                  # Windows + Android paketleme kılavuzu
+├── scripts/
+│   └── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
 ├── index.html
 ├── package.json
 ├── vite.config.ts
@@ -401,6 +427,7 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
 │   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
 │   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
 │   │   ├── smartUrl.ts       # akıllı adres/arama çözümleyici
+│   │   ├── platform.ts       # masaüstü/mobil kabuk algılama
 │   │   ├── reader.ts         # temiz okuma akışı (font + PDF + kayıt)
 │   │   ├── pdf.ts            # sade A4 PDF üreteci (pdf-lib + gömülü fontlar)
 │   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
@@ -419,7 +446,7 @@ sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında
     │   ├── shield_guard.js   # sayfa bağlamındaki kalkan
     │   ├── zapper.js         # kutu seçimi, vurgulama, kalıcı kurallar
     │   └── reader.js         # menü/reklam atlayan içerik çıkarıcı
-    ├── icons/
+    ├── icons/                # app-icon.png (1024) + .ico + .icns + android/ + ios/
     └── src/
         ├── main.rs
         ├── lib.rs            # Builder, durum, protokol kaydı, komut listesi
@@ -500,6 +527,16 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
   kısıtlı veya kaldırılmış) 1×1 saydam yer tutucuyla değiştirilir.
 - Tek arşiv üst sınırı 96 MB; yakalama için toplam 90 s bütçe vardır.
 - Kayıtlar diskte düz HTML olarak durur; şifreleme henüz yok.
+
+**Android / mobil**
+
+- Tauri'nin alt webview API'si (`Window::add_child`) yalnızca masaüstünde derlenir;
+  bu yüzden Android sürümünde sayfa, arayüzün içindeki bir çerçevede gösterilir.
+  `X-Frame-Options: DENY` / `frame-ancestors` gönderen siteler boş görünür.
+- Mobilde gizlilik kalkanı sayaçları, element zapper, çevrimdışı kasa ve
+  "yeni pencerede aç" yoktur (hepsi sayfa webview'üne bağlıdır); düğmeleri
+  mobilde gizlenir. Temiz PDF ve canlı tema çalışır.
+- Ses/video oynatma ve dosya indirme mobil WebView'in kendi davranışına bağlıdır.
 
 **Zapper**
 

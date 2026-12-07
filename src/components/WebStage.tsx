@@ -1,6 +1,7 @@
 import { House, Lock } from "lucide-react";
 import type { Tab } from "../hooks/useBrowser";
 import { isTauriRuntime } from "../lib/bridge";
+import { isMobileShell } from "../lib/platform";
 import { cn, hostOf, isHttps } from "../lib/utils";
 import { Favicon } from "./Favicon";
 
@@ -21,6 +22,22 @@ type WebStageProps = {
 export function WebStage({ tab, onHome, compact = false }: WebStageProps) {
   const url = tab.url ?? "";
   const host = hostOf(url) || "Yeni Sekme";
+
+  // Mobilde alt webview yok: sayfa arayüzün içinde çerçeveyle gösterilir.
+  if (isMobileShell && url) {
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-content" data-mobile-stage>
+        <iframe
+          key={url}
+          src={url}
+          title={host}
+          referrerPolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+          className="h-full w-full border-0 bg-surface"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

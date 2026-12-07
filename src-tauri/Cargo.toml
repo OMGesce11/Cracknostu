@@ -1,25 +1,34 @@
 [package]
 name = "cracknostu"
-version = "0.1.0"
-description = "Cracknostu — hafif, hesapsız ve gizlilik odaklı masaüstü tarayıcı"
+version = "1.0.0"
+description = "Cracknostu — hafif, hesapsız ve gizlilik odaklı tarayıcı"
 authors = ["Cracknostu"]
 edition = "2021"
 rust-version = "1.92"
 
-# `cargo tauri dev` / `cargo tauri build` bu crate'i derler.
+# Masaüstü (Windows/macOS/Linux) ve mobil (Android/iOS) aynı crate'ten derlenir.
+# - staticlib: Android/iOS'un uygulama ikilisine gömülmesi için
+# - cdylib:    mobil platformların dinamik kütüphane olarak yüklemesi için
+# - rlib:      masaüstü ikilisi (main.rs) için
 [lib]
 name = "cracknostu_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "cracknostu"
+path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # `unstable` özelliği çoklu webview (Window::add_child) API'sini açar.
+# Mobilde bu API derlenmez (bkz. src/browser.rs), özellik zararsızdır.
 tauri = { version = "2", features = ["unstable"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Kasaya kaydederken sayfanın uzak görsellerini/stil dosyalarını indirmek için.
+# rustls kullanılır: Android'de OpenSSL gerekmez, NDK ile derlenir.
 reqwest = { version = "0.12", default-features = false, features = [
   "rustls-tls",
   "gzip",
@@ -27,6 +36,9 @@ reqwest = { version = "0.12", default-features = false, features = [
   "deflate",
 ] }
 base64 = "0.22"
+
+# Mobil hedeflerde ek bağımlılık gerekmez; Tauri'nin mobil çalışma zamanı
+# `tauri` crate'i üzerinden gelir.
 
 [profile.release]
 codegen-units = 1

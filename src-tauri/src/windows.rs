@@ -51,7 +51,8 @@ pub async fn window_report_tabs(
     Ok(())
 }
 
-/// Bir sekmeyi ayrı pencerede açar.
+/// Bir sekmeyi ayrı pencerede açar (yalnızca masaüstü).
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn window_detach(
     app: AppHandle,
@@ -60,6 +61,14 @@ pub async fn window_detach(
     title: String,
 ) -> Result<String, String> {
     browser::open_detached_window(&app, &state, &url, &title)
+}
+
+/// Mobilde pencere çoğaltma desteklenmez.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn window_detach(url: String, title: String) -> Result<String, String> {
+    let _ = (url, title);
+    Err("Bu sürümde ayrı pencere yok; sekme aynı pencerede açılır".to_string())
 }
 
 /// Açık tüm ayrı pencerelerin sekmelerini ana pencerede toplar.
