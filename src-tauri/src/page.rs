@@ -123,9 +123,9 @@ pub async fn window_fullscreen(app: AppHandle, label: String, on: bool) -> Resul
         let webview = app
             .get_webview(&label)
             .ok_or_else(|| "Sekme bulunamadı".to_string())?;
-        let window = webview
-            .window()
-            .ok_or_else(|| "Pencere bulunamadı".to_string())?;
+        // Tauri 2'de `Webview::window()` doğrudan `Window` döndürür (Option değil);
+        // masaüstünde webview her zaman bir pencerenin içindedir.
+        let window = webview.window();
         window
             .set_fullscreen(on)
             .map_err(|error| format!("Tam ekran değiştirilemedi: {error}"))?;
