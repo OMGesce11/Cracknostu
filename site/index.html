@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <!-- JS varsa süzülme animasyonları devreye girer (yoksa içerik görünür kalır). -->
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cracknostu — Sakin, hızlı ve hesapsız gezinme deneyimi</title>
+    <meta
+      name="description"
+      content="Cracknostu; hesap açmadan, izlenmeden ve sınırlandırılmadan gezinmen için tasarlanmış açık kaynak masaüstü tarayıcı. Canlı web stüdyosu, çevrimdışı kasa, bölünmüş ekran ve cihaza özgü gizli dil."
+    />
+    <meta name="theme-color" content="#1A1429" />
+    <meta name="color-scheme" content="light" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cracknostu — Özgürlük senin hakkın" />
+    <meta
+      property="og:description"
+      content="Hesapsız, izlenmeyen ve sınırlandırılmayan bir tarayıcı. Windows, Linux ve Android için doğrudan indir."
+    />
+    <meta property="og:image" content="assets/logo.png" />
+    <meta property="og:url" content="https://cracknostu.pages.dev/" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="icon" type="image/png" href="assets/logo-mark.png" />
+    <link rel="apple-touch-icon" href="assets/logo-mark.png" />
+
+    <!-- Pikselli konsol fontu: Google Fonts (istenen) + aynı ailenin yerel kopyası -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <link
+      rel="preload"
+      href="assets/fonts/silkscreen-latin-ext-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="assets/fonts/silkscreen-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body id="top">
+    <a class="skip-link" href="#main">İçeriğe geç</a>
+
+    <!-- ==================== SVG ikon paleti (1.5px çizgi) ==================== -->
+    <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+      <defs>
+        <symbol id="i-win" viewBox="0 0 24 24">
+          <path d="M3 5.5 10.5 4.4v7.1H3V5.5ZM12 4.1 21 3v8.5h-9V4.1ZM3 12.5h7.5v7.1L3 18.5v-6ZM12 12.5h9V21l-9-1.1v-7.4Z" />
+        </symbol>
+        <symbol id="i-package" viewBox="0 0 24 24">
+          <path d="M12 2.8 20.5 7v10L12 21.2 3.5 17V7L12 2.8Z" />
+          <path d="M3.7 7.1 12 11.4l8.3-4.3M12 11.4v9.6" />
+        </symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24">
+          <path d="M3.5 4.5h17v15h-17z" />
+          <path d="m7 9.5 3 2.5-3 2.5M13 15h4" />
+        </symbol>
+        <symbol id="i-android" viewBox="0 0 24 24">
+          <path d="M5.5 13.5a6.5 6.5 0 0 1 13 0v4.5h-13z" />
+          <path d="m8.5 4.5-1.6-2.2M15.5 4.5l1.6-2.2M9 10.5v.01M15 10.5v.01" />
+          <path d="M8 18v3M16 18v3" />
+        </symbol>
+        <symbol id="i-github" viewBox="0 0 24 24">
+          <path
+            d="M12 2.6a9.4 9.4 0 0 0-3 18.3c.5.1.6-.2.6-.5v-1.7c-2.5.5-3-1.2-3-1.2-.4-1-1-1.3-1-1.3q-1.2-.9.1-.9c.9.1 1.3.9 1.3.9.8 1.3 2.1.9 2.6.7.1-.6.3-1 .6-1.3-2-.2-4.1-1-4.1-4.4 0-1 .3-1.8.9-2.4-.1-.2-.4-1.1.1-2.3 0 0 .7-.2 2.4.9a8.3 8.3 0 0 1 4.4 0c1.7-1.1 2.4-.9 2.4-.9.5 1.2.2 2.1.1 2.3.6.6.9 1.4.9 2.4 0 3.4-2.1 4.2-4.1 4.4.3.3.6.9.6 1.8v2.6c0 .3.1.6.6.5A9.4 9.4 0 0 0 12 2.6Z"
+          />
+        </symbol>
+        <symbol id="i-external" viewBox="0 0 24 24">
+          <path d="M14 4h6v6M20 4l-8.5 8.5" />
+          <path d="M18.5 14.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1h4.5" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" />
+          <path d="M5.5 10.5h13v9.5h-13z" />
+          <path d="M12 14v2.5" />
+        </symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24">
+          <path d="M13.5 2.5 4.5 14H10l-1 7.5L19.5 10H14l-.5-7.5Z" />
+        </symbol>
+        <symbol id="i-split" viewBox="0 0 24 24">
+          <path d="M3.5 4.5h17v15h-17z" />
+          <path d="M12 4.5v15M3.5 12h17" />
+        </symbol>
+        <symbol id="i-wand" viewBox="0 0 24 24">
+          <path d="M4.5 19.5 15 9M17 3v3M17 12v3M20.5 7.5h-3M13.5 7.5h-1M17 15.5h3" />
+          <path d="m15 9-2.5-2.5" />
+        </symbol>
+        <symbol id="i-cloud-off" viewBox="0 0 24 24">
+          <path d="M7.5 18.5h9a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 8 8.4" />
+          <path d="M4 4l16 16" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path d="m5 12.5 4.5 4.5L19 6.5" />
+        </symbol>
+        <symbol id="i-arrow-down" viewBox="0 0 24 24">
+          <path d="M12 4v15M6.5 13.5 12 19l5.5-5.5" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="M12 2.8 20 6v6.5c0 4.4-3.3 7.4-8 8.7-4.7-1.3-8-4.3-8-8.7V6l8-3.2Z" />
+          <path d="m8.5 12 2.5 2.5 4.5-5" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <!-- ==================== Üst menü ==================== -->
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="brand" href="#top" aria-label="Cracknostu — başa dön">
+          <span class="logo logo--ink brand-logo" aria-hidden="true"></span>
+          <span class="brand-name">Cracknostu</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Ana menü">
+          <a href="#ozellikler">Özellikler</a>
+          <a href="#indir">İndir</a>
+          <a
+            class="nav-github"
+            href="https://github.com/OMGesce11/Cracknostu"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+            <svg class="ico" aria-hidden="true"><use href="#i-external" /></svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ==================== Karşılama: pikselli gün batımı ==================== -->
+      <section class="hero" aria-labelledby="hero-title">
+        <canvas id="sunset" class="hero-canvas" width="384" height="216" aria-hidden="true"></canvas>
+        <div class="hero-veil" aria-hidden="true"></div>
+
+        <div class="hero-inner">
+          <span class="logo logo--cream hero-logo" aria-hidden="true"></span>
+
+          <h1 id="hero-title" class="visually-hidden">Cracknostu — hesapsız tarayıcı</h1>
+
+          <div class="typewriter">
+            <p class="tw-line" id="tw-line-1"><span class="tw-text"></span></p>
+            <p class="tw-line" id="tw-line-2"><span class="tw-text"></span></p>
+          </div>
+          <p class="visually-hidden">
+            Özgür olmalısın neden mi? Çünkü özgürlük senin hakkın. Hesapsız olmalısın neden mi?
+            Çünkü gizlilik senin hakkın. Sınır tanımaz olmalısın neden mi? Çünkü hız senin hakkın.
+            Kontrol sahibi olmalısın neden mi? Çünkü internet senin hakkın.
+          </p>
+
+          <div class="dl-wrap" data-dl-root>
+            <p class="dl-detect" data-dl-detect>Cihazın algılanıyor…</p>
+
+            <div class="dl-grid" data-dl-grid>
+              <a
+                class="dl-btn"
+                data-platform="windows"
+                data-file="exe"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_x64-setup.exe"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-win" /></svg>
+                <span class="dl-text">
+                  <strong>Windows</strong>
+                  <small>.exe kurulum</small>
+                </span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+
+              <a
+                class="dl-btn"
+                data-platform="windows"
+                data-file="msi"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_x64_en-US.msi"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-package" /></svg>
+                <span class="dl-text">
+                  <strong>Windows</strong>
+                  <small>.msi paketi</small>
+                </span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+
+              <a
+                class="dl-btn"
+                data-platform="linux"
+                data-file="appimage"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_amd64.AppImage"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-terminal" /></svg>
+                <span class="dl-text">
+                  <strong>Linux</strong>
+                  <small>.AppImage</small>
+                </span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+
+              <a
+                class="dl-btn"
+                data-platform="linux"
+                data-file="deb"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_amd64.deb"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-package" /></svg>
+                <span class="dl-text">
+                  <strong>Linux</strong>
+                  <small>.deb paketi</small>
+                </span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+
+              <a
+                class="dl-btn"
+                data-platform="android"
+                data-file="apk"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu-1.0.0-universal.apk"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-android" /></svg>
+                <span class="dl-text">
+                  <strong>Android</strong>
+                  <small>.apk · evrensel</small>
+                </span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+            </div>
+
+            <a
+              class="dl-primary"
+              data-dl-primary
+              href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_x64-setup.exe"
+            >
+              <svg class="ico" aria-hidden="true"><use href="#i-arrow-down" /></svg>
+              <span data-dl-primary-text>Windows için indir (.exe)</span>
+            </a>
+
+            <div class="counter" id="download-counter" role="status" aria-live="polite">
+              <span class="counter-dot" aria-hidden="true"></span>
+              <strong class="counter-num" id="counter-num">0</strong>
+              <span class="counter-label">Kez İndirildi</span>
+              <span class="counter-src" id="counter-src">GitHub · canlı</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Koyu ufuk → gökyüzü mavisi geçiş -->
+      <div class="horizon-fade" aria-hidden="true"></div>
+
+      <!-- ==================== Özellikler: zikzak vitrin ==================== -->
+      <section class="features" id="ozellikler" aria-labelledby="features-title">
+        <div class="container">
+          <header class="section-head" data-reveal>
+            <p class="eyebrow">Dört süper güç</p>
+            <h2 id="features-title">Tarayıcı değil, senin alanın.</h2>
+            <p class="section-lead">
+              Cracknostu'nun her parçası tek bir soruyla yazıldı: bu, kullanıcıya ne kazandırıyor?
+              İşte seni bekleyen dört güç.
+            </p>
+          </header>
+
+          <!-- 1. satır: Sol yazı / Sağ video -->
+          <article class="feature">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">01 · Canlı web stüdyosu</p>
+              <h3>Sınırsız Kişiselleştirme ve Canlı Web Stüdyosu</h3>
+              <p>
+                Girdiğin herhangi bir web sitesini oyun hamuru gibi düzenle; yazılarını değiştir,
+                fotoğraflarını sürükle veya kendi görselini yapıştır. Yeni sekme ekranına canlı
+                <code>.mp4</code> video koy ve tüm öğeleri dilediğin köşeye taşı.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-wand" /></svg>
+                  Sayfadaki yazıyı tıkla, yaz; düzen anında kaydedilir.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Görselleri sürükle-bırak ile taşı, kendi fotoğrafını yapıştır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Yeni sekmede döngüde oynayan sessiz video arka plan.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="studio">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">cracknostu://web-studyo</span>
+                  <span class="browser-tag">demo</span>
+                </div>
+                <div class="browser-body">
+                  <video
+                    class="demo-video"
+                    data-demo-video
+                    src="videos/demo1.mp4"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    preload="metadata"
+                    aria-label="Canlı web stüdyosu demosu"
+                  ></video>
+
+                  <!-- Yedek: canlı mini simülasyon -->
+                  <div class="demo-fallback demo-studio" aria-hidden="true">
+                    <div class="studio-page">
+                      <div class="studio-nav"><b></b><b></b><b></b></div>
+                      <h4 class="studio-title" data-studio-title>Yazıyı değiştir</h4>
+                      <p class="studio-sub" data-studio-sub>tıkla · yaz · kaydet</p>
+                      <div class="studio-canvas">
+                        <div class="studio-photo" data-studio-photo>
+                          <span class="studio-photo-hole"></span>
+                        </div>
+                        <div class="studio-tools">
+                          <span><svg class="ico" aria-hidden="true"><use href="#i-wand" /></svg></span>
+                          <span><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg></span>
+                          <span><svg class="ico" aria-hidden="true"><use href="#i-split" /></svg></span>
+                        </div>
+                        <span class="studio-cursor" data-studio-cursor></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Canlı web stüdyosu · düzenlenebilir her sayfa</figcaption>
+            </figure>
+          </article>
+
+          <!-- 2. satır: Sol video / Sağ yazı -->
+          <article class="feature feature--reverse">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">02 · Gizlilik</p>
+              <h3>Cihaza Özgü Gizli Dil ve Tam Gizlilik</h3>
+              <p>
+                Hesap açma zorunluluğu ve bulut takibi yok. Geçmişin, şifrelerin ve çevrimdışı
+                kasan; ilk kurulumda sadece senin cihazına özel üretilen benzersiz gizli dille
+                (AES-256-GCM + Zeroize) 64+ karakterlik dinamik kodlara dönüştürülerek korunur.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg>
+                  Zeroize: anahtar işi bitince bellekte sıfırlanır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
+                  Her kayıt tek kullanımlık nonce ile şifrelenir.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Cihazdan çıkmayan veri: bulutta kopyası yok.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="vault">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">cracknostu://kasa</span>
+                  <span class="browser-tag">demo</span>
+                </div>
+                <div class="browser-body">
+                  <video
+                    class="demo-video"
+                    data-demo-video
+                    src="videos/demo2.mp4"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    preload="metadata"
+                    aria-label="Şifreli kasa demosu"
+                  ></video>
+
+                  <div class="demo-fallback demo-vault" aria-hidden="true">
+                    <div class="terminal">
+                      <div class="terminal-head">
+                        <span class="terminal-title">kasa · aes-256-gcm</span>
+                        <span class="terminal-lock"><svg class="ico"><use href="#i-lock" /></svg></span>
+                      </div>
+                      <div class="terminal-body">
+                        <p class="term-line"><span class="term-prompt">&gt;</span> <span data-vault-plain>bağlantı kuruluyor…</span></p>
+                        <p class="term-line term-muted" data-vault-status>cihaza özgü anahtar bekleniyor</p>
+                        <p class="term-code" data-vault-code></p>
+                      </div>
+                      <div class="terminal-foot">
+                        <span class="pill">64+ karakter</span>
+                        <span class="pill pill--ghost">nonce: tek kullanım</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Yerel kasa · AES-256-GCM + Zeroize</figcaption>
+            </figure>
+          </article>
+
+          <!-- 3. satır: Sol yazı / Sağ video -->
+          <article class="feature">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">03 · Çevrimdışı kasa</p>
+              <h3>İnternetsiz Site Kasası (Offline Vault)</h3>
+              <p>
+                Beğendiğin makaleleri, belgeleri ve sayfaları tek tıkla yerel kasana paketle.
+                Metroda, uçakta veya internet tamamen kesildiğinde bile sayfalarını eksiksiz ve
+                ışık hızında aç.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-cloud-off" /></svg>
+                  Tek tıkla tek dosya arşiv; bağlantı gerekmez.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg>
+                  Sayfa diskten açılır: ağ beklemesi yok.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Uzak görseller ve stiller arşive gömülür.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="offline">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">cracknostu://cevrimdisi-kasa</span>
+                  <span class="browser-tag">demo</span>
+                </div>
+                <div class="browser-body">
+                  <video
+                    class="demo-video"
+                    data-demo-video
+                    src="videos/demo3.mp4"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    preload="metadata"
+                    aria-label="Çevrimdışı kasa demosu"
+                  ></video>
+
+                  <div class="demo-fallback demo-offline" aria-hidden="true">
+                    <div class="offline-scene">
+                      <div class="offline-net">
+                        <svg class="ico offline-wifi"><use href="#i-cloud-off" /></svg>
+                        <span data-offline-label>bağlantı var</span>
+                      </div>
+                      <div class="offline-sheet">
+                        <div class="offline-ribbon" data-offline-ribbon>
+                          <svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg>
+                          Çevrimdışı Kasa Modu
+                        </div>
+                        <div class="offline-article">
+                          <span class="skeleton" data-skeleton></span>
+                          <span class="skeleton" data-skeleton></span>
+                          <span class="skeleton" data-skeleton></span>
+                          <p class="offline-text" data-offline-text>
+                            Arşiv diskten okundu. İnternet yok, sayfa burada.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Offline vault · uçak modunda bile açılır</figcaption>
+            </figure>
+          </article>
+
+          <!-- 4. satır: Sol video / Sağ yazı -->
+          <article class="feature feature--reverse">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">04 · Bölünmüş ekran</p>
+              <h3>Sınırsız Bölünmüş Ekran ve Esnek Düzen</h3>
+              <p>
+                Ekranını dikey, yatay veya 4'lü ızgara olarak böl; istediğin sekmeyi bağımsız
+                pencereye ayır veya tek pencerede topla. Sekme ve araç çubuklarını ekranın dilediğin
+                kenarına taşı.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-split" /></svg>
+                  Dikey, yatay ve 4'lü ızgara yerleşimleri.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Orta çizgi fareyle kaydırılır, oran saklanır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Sekmeyi ayrı pencereye ayır, sonra geri topla.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="split">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">cracknostu://bolunmus-ekran</span>
+                  <span class="browser-tag">demo</span>
+                </div>
+                <div class="browser-body">
+                  <video
+                    class="demo-video"
+                    data-demo-video
+                    src="videos/demo4.mp4"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    preload="metadata"
+                    aria-label="Bölünmüş ekran demosu"
+                  ></video>
+
+                  <div class="demo-fallback demo-split" aria-hidden="true">
+                    <div class="split-scene" data-split-scene>
+                      <div class="split-pane" data-pane="1"><span>A</span></div>
+                      <div class="split-pane" data-pane="2"><span>B</span></div>
+                      <div class="split-pane" data-pane="3"><span>C</span></div>
+                      <div class="split-pane" data-pane="4"><span>D</span></div>
+                      <div class="split-divider" data-divider></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Bölünmüş ekran · dikey, yatay, 4'lü ızgara</figcaption>
+            </figure>
+          </article>
+        </div>
+      </section>
+
+      <!-- ==================== Kapanış ==================== -->
+      <section class="cta" id="indir" aria-labelledby="cta-title">
+        <div class="container cta-inner">
+          <p class="eyebrow" data-reveal>Hazırsan</p>
+          <h2 id="cta-title" data-reveal>Senin özgürlüğün çok önemli.</h2>
+          <p class="cta-lead" data-reveal>
+            Hiçbir hesaba bağlı kalmadan, izlenmeden ve sınırlandırılmadan internette gezinmeye
+            hemen başla.
+          </p>
+
+          <div class="dl-wrap dl-wrap--cta" data-dl-root data-reveal>
+            <p class="dl-detect" data-dl-detect>Cihazın algılanıyor…</p>
+
+            <div class="dl-grid" data-dl-grid>
+              <a
+                class="dl-btn"
+                data-platform="windows"
+                data-file="exe"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_x64-setup.exe"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-win" /></svg>
+                <span class="dl-text"><strong>Windows</strong><small>.exe kurulum</small></span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+              <a
+                class="dl-btn"
+                data-platform="windows"
+                data-file="msi"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_x64_en-US.msi"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-package" /></svg>
+                <span class="dl-text"><strong>Windows</strong><small>.msi paketi</small></span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+              <a
+                class="dl-btn"
+                data-platform="linux"
+                data-file="appimage"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_amd64.AppImage"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-terminal" /></svg>
+                <span class="dl-text"><strong>Linux</strong><small>.AppImage</small></span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+              <a
+                class="dl-btn"
+                data-platform="linux"
+                data-file="deb"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_amd64.deb"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-package" /></svg>
+                <span class="dl-text"><strong>Linux</strong><small>.deb paketi</small></span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+              <a
+                class="dl-btn"
+                data-platform="android"
+                data-file="apk"
+                href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu-1.0.0-universal.apk"
+              >
+                <svg class="ico dl-ico" aria-hidden="true"><use href="#i-android" /></svg>
+                <span class="dl-text"><strong>Android</strong><small>.apk · evrensel</small></span>
+                <span class="dl-badge">Senin cihazın</span>
+              </a>
+            </div>
+
+            <a
+              class="dl-primary"
+              data-dl-primary
+              href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu_1.0.0_x64-setup.exe"
+            >
+              <svg class="ico" aria-hidden="true"><use href="#i-arrow-down" /></svg>
+              <span data-dl-primary-text>Windows için indir (.exe)</span>
+            </a>
+
+            <p class="cta-note">
+              Sürüm 1.0.0 · Windows 10/11 (x64) · Linux (deb / AppImage) · Android 7+
+              <br />
+              Açık kaynak, telemetri yok.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== Alt bilgi ==================== -->
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="logo logo--ink footer-logo" aria-hidden="true"></span>
+          <p>Cracknostu — Sakin, hızlı ve hesapsız gezinme deneyimi.</p>
+        </div>
+        <a
+          class="footer-link"
+          href="https://github.com/OMGesce11/Cracknostu"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg class="ico ico--fill" aria-hidden="true"><use href="#i-github" /></svg>
+          Açık kaynak · GitHub
+          <svg class="ico" aria-hidden="true"><use href="#i-external" /></svg>
+        </a>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
