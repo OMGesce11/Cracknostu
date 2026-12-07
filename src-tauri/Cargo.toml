@@ -1,0 +1,28 @@
+[package]
+name = "cracknostu"
+version = "0.1.0"
+description = "Cracknostu — hafif, hesapsız ve gizlilik odaklı masaüstü tarayıcı"
+authors = ["Cracknostu"]
+edition = "2021"
+rust-version = "1.92"
+
+# `cargo tauri dev` / `cargo tauri build` bu crate'i derler.
+[lib]
+name = "cracknostu_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# `unstable` özelliği çoklu webview (Window::add_child) API'sini açar.
+tauri = { version = "2", features = ["unstable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
