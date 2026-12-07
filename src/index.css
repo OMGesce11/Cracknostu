@@ -70,9 +70,24 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Tüm Lucide ikonları tek kalınlıkta: ince, zarif 1.5px çizgi. */
+  /* Tüm Lucide ikonları tek kalınlıkta: ince, zarif çizgi (varsayılan 1.5px).
+     Ayarlar → Görünüm'deki "ikon çizgisi" bu değişkeni canlı günceller. */
   .lucide {
-    stroke-width: 1.5;
+    stroke-width: var(--cn-stroke, 1.5);
+  }
+
+  /* Tipografi ayarları: yazı tipi, kalınlık, harf aralığı, satır yüksekliği.
+     Metin boyutları `text-[calc(13px*var(--cn-text))]` biçiminde ölçeklenir. */
+  body {
+    font-family: var(--cn-font, var(--font-sans));
+    font-weight: var(--cn-weight, 400);
+    letter-spacing: var(--cn-tracking, 0em);
+    line-height: var(--cn-leading, 1.45);
+  }
+
+  :focus-visible {
+    outline: var(--cn-ring, 2px) solid color-mix(in srgb, var(--color-accent) 75%, transparent);
+    outline-offset: 2px;
   }
 }
 
@@ -84,12 +99,12 @@
   }
 
   .scroll-quiet::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: var(--cn-scrollbar, 8px);
+    height: var(--cn-scrollbar, 8px);
   }
 
   .scroll-quiet::-webkit-scrollbar-thumb {
-    background: rgba(15, 41, 66, 0.24);
+    background: color-mix(in srgb, var(--color-scrollbar, #1f5ea8) 55%, transparent);
     border-radius: 999px;
   }
 
@@ -156,19 +171,19 @@
 }
 
 .animate-pop {
-  animation: cn-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cn-pop calc(220ms * var(--cn-anim, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-fade {
-  animation: cn-fade 180ms ease-out both;
+  animation: cn-fade calc(180ms * var(--cn-anim, 1)) ease-out both;
 }
 
 .animate-rise {
-  animation: cn-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cn-rise calc(420ms * var(--cn-anim, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-progress {
-  animation: cn-progress 1.25s ease-in-out infinite;
+  animation: cn-progress calc(1.25s * var(--cn-anim, 1)) ease-in-out infinite;
 }
 
 /* Zapper seçim modu: yıldırım simgesi nazikçe nabız atar. */
@@ -185,7 +200,7 @@
 }
 
 .animate-pulse-soft {
-  animation: cn-pulse-soft 1.6s ease-in-out infinite;
+  animation: cn-pulse-soft calc(1.6s * var(--cn-anim, 1)) ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -196,4 +211,66 @@
   .animate-pulse-soft {
     animation: none;
   }
+}
+
+
+/* ------------------------------------------------------------------ *
+ * Kişiselleştirme katmanı (Ayarlar → Görünüm)
+ *
+ * `applyAppearance()` yukarıdaki değişkenleri köke yazar; buradaki kurallar
+ * onları okur. Böylece 50+ ayar kaydet düğmesi olmadan **anında** uygulanır.
+ * ------------------------------------------------------------------ */
+
+/* Buzlu cam: kenar çubuğu, ana alan ve paneller. */
+main[data-glass],
+aside[data-glass] {
+  backdrop-filter: blur(var(--cn-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--cn-blur, 0px));
+}
+
+/* Aktif / pasif sekme renkleri. */
+[data-tab][data-active="true"] {
+  background-color: var(--color-tab-active, var(--color-surface)) !important;
+}
+
+[data-tab][data-active="false"] {
+  color: var(--color-tab-inactive, var(--color-inkmuted)) !important;
+}
+
+/* Sekme yüksekliği ve sekme etiket harf dönüşümü. */
+[data-tab] {
+  height: var(--cn-tab-h, 32px);
+  text-transform: var(--cn-transform, none);
+}
+
+/* Adres çubuğu: renk, yükseklik ve yazı hizası. */
+[data-address-bar] {
+  background-color: var(--color-address, var(--color-surface));
+  height: var(--cn-address-h, 40px);
+}
+
+[data-address-bar] input {
+  text-align: var(--cn-address-align, left);
+}
+
+/* İnce çizgiler: kenarlık kalınlığı ayarı. */
+.border-ink\/8 {
+  border-width: var(--cn-border, 1px);
+}
+
+/* Ana sayfa başlığı ölçeği. */
+[data-heading] {
+  font-size: calc(var(--cn-h1, 26px) * var(--cn-heading, 1));
+}
+
+/* Yoğun yerleşim: araç çubuğu ve satır aralıkları sıkışır. */
+html[data-density="compact"] [data-compactable] {
+  padding-top: calc(var(--cn-density, 1) * 0.375rem);
+  padding-bottom: calc(var(--cn-density, 1) * 0.375rem);
+}
+
+/* Araç çubuğu ikon boyu (14–20 px). Lucide varsayılan ölçülerini geçersiz kılar. */
+[data-toolbar-icons] svg.lucide {
+  width: var(--cn-icon, 16px);
+  height: var(--cn-icon, 16px);
 }

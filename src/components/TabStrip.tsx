@@ -57,6 +57,8 @@ export function TabStrip({
               key={tab.id}
               role="tab"
               aria-selected={active}
+              data-tab
+              data-active={active ? "true" : "false"}
               tabIndex={0}
               title={tab.title}
               onClick={() => onSelect(tab.id)}
@@ -95,7 +97,7 @@ export function TabStrip({
 
               <span
                 className={cn(
-                  "min-w-0 flex-1 truncate text-[12px]",
+                  "min-w-0 flex-1 truncate text-[calc(12px*var(--cn-text))]",
                   active ? "font-medium text-ink" : "font-normal",
                 )}
               >

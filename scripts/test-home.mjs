@@ -1,0 +1,147 @@
+/**
+ * Yeni sekme (ana sayfa) — **gerçek** render testi.
+ *
+ * `HomePage` `react-dom/server` ile HTML'e çevrilir; sürükle-bırak yerleşimin,
+ * canlı arka plan katmanının ve araç düğmelerinin arayüzde gerçekten
+ * bulunduğu doğrulanır. Konumlar sahne yüzdesidir, bu yüzden kaydedilen
+ * yerleşim birebir `style` olarak geri gelir.
+ */
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { build } from "esbuild";
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+
+const results = [];
+const check = (name, condition, extra = "") => results.push([Boolean(condition), name, extra]);
+
+const bundle = await build({
+  entryPoints: [path.join(root, "src", "components", "HomePage.tsx")],
+  bundle: true,
+  write: false,
+  platform: "node",
+  format: "cjs",
+  jsx: "automatic",
+  external: ["react", "react-dom", "react/jsx-runtime"],
+  loader: { ".png": "dataurl", ".svg": "dataurl" },
+  logLevel: "silent",
+});
+
+const code = bundle.outputFiles[0].text;
+const moduleFile = path.join(root, "node_modules", ".cache-cracknostu-home.cjs");
+fs.mkdirSync(path.dirname(moduleFile), { recursive: true });
+fs.writeFileSync(moduleFile, code);
+const { HomePage } = require(moduleFile);
+
+const HOME = { clock: true, search: true, shortcuts: true, order: ["clock", "search", "shortcuts"] };
+const STAGE = {
+  logo: { x: 18, y: 12 },
+  clock: { x: 72, y: 24 },
+  search: { x: 50, y: 50 },
+  shortcuts: { x: 22, y: 82 },
+  console: { x: 88, y: 88 },
+};
+const NO_BACKGROUND = {
+  kind: "none",
+  source: "none",
+  url: "",
+  name: "",
+  blur: 0,
+  dim: 0.25,
+  revision: 0,
+};
+
+const render = (props) =>
+  renderToStaticMarkup(
+    React.createElement(HomePage, {
+      engine: "google",
+      home: HOME,
+      onNavigate: () => {},
+      stage: STAGE,
+      onStage: () => {},
+      background: NO_BACKGROUND,
+      onBackground: () => {},
+      ...props,
+    }),
+  );
+
+/* 1) Sahne ve öğeler */
+const markup = render();
+check("sahne kökü var", markup.includes("data-home-stage"));
+
+const items = [...markup.matchAll(/data-stage-item="([^"]+)"[^>]*style="([^"]*)"/g)].map((m) => ({
+  id: m[1],
+  style: m[2],
+}));
+check("beş sürüklenebilir öğe var", items.length === 5, items.map((i) => i.id).join(","));
+check(
+  "öğe kimlikleri doğru",
+  ["logo", "clock", "search", "shortcuts", "console"].every((id) => items.some((i) => i.id === id)),
+  items.map((i) => i.id).join(","),
+);
+for (const item of items) {
+  const point = STAGE[item.id];
+  check(
+    `${item.id} kaydedilen konumdan gelir`,
+    item.style.includes(`left:${point.x}%`) && item.style.includes(`top:${point.y}%`),
+    item.style,
+  );
+}
+check("öğeler ortadan hizalanır", markup.includes("translate(-50%, -50%)"));
+check("geniş öğeler --cn-home-max kullanır", markup.includes("min(var(--cn-home-max, 560px)"));
+check("logo öğesi marka adını taşır", markup.includes(">Cracknostu</h1>"));
+check("konsol yazısı istem satırıdır", markup.includes("pirate@cracknostu") && markup.includes(":~$"));
+
+/* 2) Araç düğmeleri */
+check("arka plan düğmesi var", markup.includes('aria-label="Arka plan seç (video, GIF, fotoğraf)"'));
+check("yerleşim düzenleme düğmesi var", markup.includes("Yerleşimi düzenle (sürükle-bırak)"));
+check("varsayılan konuma sıfırla düğmesi düzenleme moduna bağlı", !markup.includes("Varsayılan Konuma Sıfırla"));
+check("arka plan paneli başlangıçta kapalı", !markup.includes("data-home-background-panel"));
+
+/* 3) Arka plan katmanı */
+check("arka plan yoksa katman çizilmez", !markup.includes("data-home-background"));
+
+const video = render({
+  background: { kind: "video", source: "url", url: "https://ornek.com/klip.mp4", name: "klip.mp4", blur: 12, dim: 0.4, revision: 1 },
+});
+check("video arka planı katmanı var", video.includes("data-home-background"));
+// Sunucu tarafı render React özniteliklerini camelCase yazar (autoPlay,
+// playsInline); HTML ayrıştırıcısı bunları küçük harfe indirir. Bu yüzden
+// karşılaştırma büyük/küçük harf duyarsızdır.
+const videoTag = (video.match(/<video[^>]*>/) || [""])[0].toLowerCase();
+check("video sessiz ve döngüde", videoTag.includes("autoplay") && videoTag.includes("loop") && videoTag.includes("muted"), videoTag);
+check("video playsinline", videoTag.includes("playsinline"));
+check("video kapak ölçeklenir", videoTag.includes("object-cover"));
+check("bulanıklık uygulanır", video.includes("filter:blur(12px)"), video.match(/filter:[^";]*/)?.[0] ?? "");
+check("karartma katmanı uygulanır", video.includes("rgba(6, 18, 30, 0.4)"), video.match(/rgba\(6, 18, 30[^)]*\)/)?.[0] ?? "");
+
+const gif = render({
+  background: { kind: "image", source: "url", url: "https://ornek.com/animasyon.gif", name: "animasyon.gif", blur: 0, dim: 0.2, revision: 2 },
+});
+check("GIF/fotoğraf img ile çizilir", gif.includes("<img") && gif.includes("animasyon.gif"));
+check("GIF katmanı da karartılır", gif.includes("rgba(6, 18, 30, 0.2)"));
+
+/* 4) Görünürlük anahtarları */
+const minimal = render({ home: { clock: false, search: false, shortcuts: false, order: [] } });
+check("kapatılan öğeler çizilmez", minimal.includes('data-stage-item="logo"') && !minimal.includes('data-stage-item="search"'));
+
+/* 5) Arama kutusu metin ölçeği değişkenini kullanır */
+check("arama kutusu --cn-text ölçeğini kullanır", markup.includes("text-[calc(14px*var(--cn-text))]"));
+
+const failed = results.filter(([ok]) => !ok);
+const line = "─".repeat(58);
+console.log(line);
+for (const [ok, name, extra] of results) console.log(`${ok ? "✓" : "✗"} ${name}${extra ? `  ·  ${extra}` : ""}`);
+console.log(line);
+console.log(`${results.length - failed.length}/${results.length} kontrol geçti`);
+
+if (failed.length > 0) {
+  console.error(`\n${failed.length} kontrol başarısız:`);
+  for (const [, name, extra] of failed) console.error(` - ${name}${extra ? ` (${extra})` : ""}`);
+  process.exit(1);
+}

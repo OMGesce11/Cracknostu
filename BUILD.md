@@ -381,13 +381,16 @@ NSIS paketi Türkçe/İngilizce kurulum dili sunar, yönetici izni istemez.
 ## 4. Doğrulama (önerilir)
 
 ```bash
-npm run test:logic     # geometri, menü kaydırması, tema, userscript, katman, mağaza adresleri (51)
-npm run test:pdf       # PDF üreteci + font alt kümesi (6 kontrol)
-npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 kontrol)
-npm run test:panel     # Eklenti Mağazası paneli gerçek render (17 kontrol)
+npm run test:logic      # geometri, tema, görünüm ayarları, ana sayfa sahnesi, userscript, katman (71)
+npm run test:pdf        # PDF üreteci + font alt kümesi (6 kontrol)
+npm run test:ext        # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 kontrol)
+npm run test:panel      # Eklenti Mağazası paneli gerçek render (17 kontrol)
+npm run test:appearance # Görünüm Stüdyosu: 53 ayarın arayüzde olduğu (44 kontrol)
+npm run test:home       # Yeni sekme: sürükle-bırak sahne + canlı arka plan (25 kontrol)
+npm run test:editor     # Sayfa düzenleyici: jsdom'da gerçek davranış (53 kontrol)
 npx tsc -p tsconfig.json --noEmit
-npm run build          # arayüz üretim derlemesi
-npm test               # dördü birlikte
+npm run build           # arayüz üretim derlemesi
+npm test                # yedisi birlikte
 ```
 
 ---

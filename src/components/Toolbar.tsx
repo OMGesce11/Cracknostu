@@ -11,6 +11,7 @@ import {
   LoaderCircle,
   Lock,
   MoreHorizontal,
+  Paintbrush,
   Puzzle,
   RotateCw,
   Rows2,
@@ -73,6 +74,13 @@ type ToolbarProps = {
   onZapperStop: () => void;
   onZapperForget: (selector: string) => void;
   onZapperClear: () => void;
+  /* Canlı sayfa düzenleyici (varsayılan kapalı) */
+  editorActive: boolean;
+  editorBusy: boolean;
+  /** Sayfadaki değişiklik sayısı / son mesaj (düğme ipucunda gösterilir). */
+  editorHint: string;
+  onToggleEditor: () => void;
+  editorDisabled: boolean;
   /* Temiz okuma */
   onSavePdf: () => void;
   savingPdf: boolean;
@@ -130,6 +138,11 @@ export function Toolbar({
   onZapperStop,
   onZapperForget,
   onZapperClear,
+  editorActive,
+  editorBusy,
+  editorHint,
+  onToggleEditor,
+  editorDisabled,
   onSavePdf,
   savingPdf,
   onCopyAddress,
@@ -251,13 +264,14 @@ export function Toolbar({
   return (
     <div className="relative">
       <div
+        data-compactable
         className={cn(
           "flex items-center gap-1 px-2.5 py-2",
           // Telefonda adres çubuğu kendi satırına iner, tam genişlik kullanır.
           isMobileShell && "flex-wrap gap-y-1.5",
         )}
       >
-        <div className="flex items-center gap-0.5">
+        <div data-toolbar-icons className="flex items-center gap-0.5">
           <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
           <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
           {!isMobileShell && (
@@ -272,8 +286,9 @@ export function Toolbar({
         </div>
 
         <form
+          data-address-bar
           className={cn(
-            "group flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface/70 px-3.5",
+            "group flex min-w-0 flex-1 items-center gap-2.5 rounded-full px-3.5",
             "transition-colors duration-150 focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/25",
             isMobileShell && "order-last basis-full",
           )}
@@ -317,7 +332,7 @@ export function Toolbar({
             autoCorrect="off"
             aria-label="Adres çubuğu"
             placeholder="Ara veya bir adres yaz"
-            className="h-full min-w-0 flex-1 select-text bg-transparent text-[12.5px] font-normal text-ink outline-none placeholder:text-inkmuted/70"
+            className="h-full min-w-0 flex-1 select-text bg-transparent text-[calc(12.5px*var(--cn-text))] font-normal text-ink outline-none placeholder:text-inkmuted/70"
           />
 
           {tab.draft && (
@@ -340,7 +355,7 @@ export function Toolbar({
           )}
 
           {hint && (
-            <span className="hidden shrink-0 text-[10.5px] font-medium text-inkmuted/60 md:block">
+            <span className="hidden shrink-0 text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted/60 md:block">
               {hint}
             </span>
           )}
@@ -402,7 +417,7 @@ export function Toolbar({
                   }}
                   disabled={!tab.url}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
                     !tab.url && "pointer-events-none opacity-40",
                   )}
                 >
@@ -421,7 +436,7 @@ export function Toolbar({
                   }}
                   disabled={!tab.url}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
                     !tab.url && "pointer-events-none opacity-40",
                   )}
                 >
@@ -442,7 +457,7 @@ export function Toolbar({
                 disabled={!canSave || savingPdf}
                 title="Menüleri, reklamları ve yan sütunları atlayıp yalnızca ana metni PDF olarak indir"
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
                   (!canSave || savingPdf) && "pointer-events-none opacity-40",
                 )}
               >
@@ -467,7 +482,7 @@ export function Toolbar({
                 }}
                 disabled={!canSave || saving}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12",
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12",
                   (!canSave || saving) && "pointer-events-none opacity-40",
                 )}
               >
@@ -568,7 +583,7 @@ export function Toolbar({
             {blocked > 0 && (
               <span
                 className={cn(
-                  "text-[10px] font-semibold leading-none tabular-nums",
+                  "text-[calc(10px*var(--cn-text))] font-semibold leading-none tabular-nums",
                   shieldPaused ? "text-amber-700" : "text-accent",
                 )}
               >
@@ -614,7 +629,7 @@ export function Toolbar({
           >
             <Zap size={16} strokeWidth={1.5} className={cn(zapperArmed && "animate-pulse-soft")} />
             {zapperRules.length > 0 && (
-              <span className="text-[10px] font-semibold leading-none tabular-nums text-accent">
+              <span className="text-[calc(10px*var(--cn-text))] font-semibold leading-none tabular-nums text-accent">
                 {zapperRules.length > 99 ? "99+" : zapperRules.length}
               </span>
             )}
@@ -635,6 +650,37 @@ export function Toolbar({
             />
           )}
         </div>
+
+        {/* Canlı Sayfa Düzenleyici (mobilde yok, varsayılan KAPALI) */}
+        <button
+          type="button"
+          onClick={onToggleEditor}
+          disabled={editorDisabled || editorBusy}
+          aria-label={editorActive ? "Sayfa düzenlemeyi kapat" : "Sayfayı düzenle"}
+          aria-pressed={editorActive}
+          data-editor-toggle
+          title={
+            editorDisabled
+              ? "Sayfa düzenlemek için önce bir site aç"
+              : editorActive
+                ? `Canlı Sayfa Düzenleyici açık${editorHint ? ` · ${editorHint}` : ""}`
+                : "Sayfayı düzenle (canlı düzenleme stüdyosu)"
+          }
+          className={cn(
+            "h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+            isMobileShell ? "hidden" : "grid",
+            editorActive
+              ? "bg-accent/12 text-accent"
+              : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            (editorDisabled || editorBusy) && "pointer-events-none opacity-35",
+          )}
+        >
+          {editorBusy ? (
+            <LoaderCircle size={16} strokeWidth={1.5} className="animate-spin" />
+          ) : (
+            <Paintbrush size={16} strokeWidth={1.5} />
+          )}
+        </button>
 
         {/* Düzen (mobilde yok) */}
         <div className={cn("relative", isMobileShell && "hidden")}>
@@ -748,7 +794,7 @@ function SplitItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:bg-accent/12"
+      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[calc(12px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12"
     >
       <Icon size={14} strokeWidth={1.5} className="shrink-0 text-inkmuted" />
       {label}

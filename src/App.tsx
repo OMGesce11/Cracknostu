@@ -24,11 +24,17 @@ import {
   reportWindowTabs,
   syncTab,
   windowBoot,
+  editorClose,
+  editorOpen,
+  editorReset,
+  editorSave,
+  editorStatus,
   zapperArm,
   zapperClear,
   zapperDisarm,
   zapperForget,
   zapperPoll,
+  type EditorStatus,
   type ZapRule,
 } from "./lib/bridge";
 import {
@@ -45,10 +51,21 @@ import {
 import { isVerticalTabBar } from "./lib/layout";
 import { overlayInset, setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
-import { usePersistentFlag, usePersistentNumber, usePreferences } from "./lib/preferences";
+import {
+  DEFAULT_STAGE,
+  DEFAULT_BACKGROUND,
+  normalizeBackground,
+  normalizeStage,
+} from "./lib/homeLayout";
+import {
+  usePersistentFlag,
+  usePersistentJson,
+  usePersistentNumber,
+  usePreferences,
+} from "./lib/preferences";
 import { fileNameOf, saveCleanPdf } from "./lib/reader";
 import { AI_DEFAULT, computePaneRects, insetPaneRects, layoutWithAi } from "./lib/split";
-import { applyTheme } from "./lib/theme";
+import { applyAppearance } from "./lib/appearance";
 import { cn, hostOf } from "./lib/utils";
 import { nameFromInstallUrl } from "./lib/store";
 import { parseUserscript, scriptNameFromFile, scriptNameFromUrl } from "./lib/userscript";
@@ -69,7 +86,14 @@ type Notice = { text: string; tone: "info" | "error" };
 const AI_URL = "https://duck.ai";
 
 export default function App() {
-  const { preferences, update, updateLayout, updateHome, updateTheme, resetTheme } = usePreferences();
+  const {
+    preferences,
+    update,
+    updateLayout,
+    updateHome,
+    updateAppearance,
+    resetAppearance,
+  } = usePreferences();
   const browser = useBrowser(preferences.engine);
   // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
@@ -78,12 +102,29 @@ export default function App() {
   );
   const [section, setSection] = useState<PreferenceSection | null>(null);
 
-  const { layout, theme } = preferences;
+  const { layout, appearance } = preferences;
 
-  /* ---------- Canlı tema ---------- */
+  /* ---------- Ana sayfa sahnesi: konumlar + canlı arka plan ---------- */
+  const [homeStage, setHomeStage] = usePersistentJson(
+    "cracknostu.home.stage.v1",
+    DEFAULT_STAGE,
+    normalizeStage,
+  );
+  const [homeBackground, setHomeBackground] = usePersistentJson(
+    "cracknostu.home.background.v1",
+    DEFAULT_BACKGROUND,
+    normalizeBackground,
+  );
+  const updateBackground = useCallback(
+    (patch: Partial<typeof homeBackground>) =>
+      setHomeBackground((current) => normalizeBackground({ ...current, ...patch })),
+    [setHomeBackground],
+  );
+
+  /* ---------- Canlı görünüm (50+ ayar, anında) ---------- */
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    applyAppearance(appearance);
+  }, [appearance]);
 
   /* ---------- Kasa durumu ---------- */
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -173,6 +214,114 @@ export default function App() {
     },
     [],
   );
+
+  /* ---------- Canlı sayfa düzenleyici (varsayılan KAPALI) ---------- */
+  const [editorActive, setEditorActive] = useState(false);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const [editorStatusState, setEditorStatusState] = useState<EditorStatus | null>(null);
+  const editorTab = useRef<string | null>(null);
+
+  const toggleEditor = useCallback(async () => {
+    if (isMobileShell) {
+      notify("Canlı sayfa düzenleyici mobil kabukta kullanılamaz", "error");
+      return;
+    }
+    if (!isTauriRuntime) {
+      notify("Canlı sayfa düzenleyici yalnızca masaüstü uygulamasında çalışır", "error");
+      return;
+    }
+    if (!activeUrl || offline) {
+      notify("Önce bir site açın", "error");
+      return;
+    }
+
+    if (editorActive) {
+      const label = editorTab.current ?? activeLabel;
+      editorTab.current = null;
+      setEditorActive(false);
+      setEditorStatusState(null);
+      await editorClose(label);
+      notify("Sayfa düzenleme kapatıldı");
+      return;
+    }
+
+    setEditorBusy(true);
+    const status = await editorOpen(activeLabel);
+    setEditorBusy(false);
+
+    if (!status) {
+      notify("Düzenleyici bu sayfada açılamadı", "error");
+      return;
+    }
+
+    editorTab.current = activeLabel;
+    setEditorStatusState(status);
+    setEditorActive(true);
+    notify("Canlı Sayfa Düzenleyici açık · kaydetmek için sayfadaki araç çubuğunu kullanın");
+  }, [activeLabel, activeUrl, editorActive, notify, offline]);
+
+  // Sekme değişirse düzenleme modu eski sekmede açık kalmasın.
+  useEffect(() => {
+    if (!editorActive) return;
+    if (editorTab.current && editorTab.current !== activeLabel) {
+      const previous = editorTab.current;
+      editorTab.current = null;
+      setEditorActive(false);
+      setEditorStatusState(null);
+      void editorClose(previous);
+    }
+  }, [activeLabel, editorActive]);
+
+  // Açıkken durum yoklanır; sayfadaki “Kaydet”/“Sıfırla” istekleri burada
+  // gerçek işleme dönüşür.
+  useEffect(() => {
+    if (!editorActive) return;
+
+    let stopped = false;
+    let inFlight = false;
+
+    const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const status = await editorStatus(activeLabel);
+        if (stopped || !status) return;
+
+        if (status.saveRequested) {
+          const saved = await editorSave(activeLabel);
+          if (stopped) return;
+          if (saved) {
+            setEditorStatusState(saved);
+            notify(saved.message || "Sayfa düzenlemesi kaydedildi");
+          } else {
+            notify("Düzenleme kaydedilemedi", "error");
+          }
+          return;
+        }
+
+        if (status.resetRequested) {
+          const reset = await editorReset(activeLabel);
+          if (stopped) return;
+          if (reset) {
+            setEditorStatusState(reset);
+            notify(reset.message || "Sayfa orijinaline döndürüldü");
+          }
+          return;
+        }
+
+        setEditorStatusState(status);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 1200);
+    void tick();
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [activeLabel, editorActive, notify]);
 
   /* ---------- Element zapper akışı ---------- */
   const startZapper = useCallback(async () => {
@@ -911,6 +1060,11 @@ export default function App() {
         else void startZapper();
         return;
       }
+      if (meta && event.shiftKey && key === "p") {
+        event.preventDefault();
+        void toggleEditor();
+        return;
+      }
       if (meta && event.shiftKey && key === "d") {
         event.preventDefault();
         void handleCleanPdf();
@@ -951,6 +1105,7 @@ export default function App() {
     startZapper,
     stopZapper,
     zapperArmed,
+    toggleEditor,
     section,
     vaultOpen,
   ]);
@@ -1013,6 +1168,19 @@ export default function App() {
       onZapperStop={() => void stopZapper()}
       onZapperForget={(selector) => void forgetZapperRule(selector)}
       onZapperClear={() => void clearZapperRules()}
+      editorActive={editorActive}
+      editorBusy={editorBusy}
+      editorHint={
+        editorStatusState
+          ? editorStatusState.changes > 0
+            ? `${editorStatusState.changes} değişiklik`
+            : editorStatusState.saved
+              ? "kayıtlı düzenleme var"
+              : "değişiklik yok"
+          : ""
+      }
+      onToggleEditor={() => void toggleEditor()}
+      editorDisabled={!activeUrl || offline}
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
       onCopyAddress={() => void handleCopyAddress()}
@@ -1056,7 +1224,7 @@ export default function App() {
       >
         {tabBarFirst && tabStrip}
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
+        <main data-glass className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
           {toolbarTop && toolbar}
 
           {offline && (
@@ -1072,7 +1240,7 @@ export default function App() {
           {zapperArmed && (
             <div
               data-zapper-banner
-              className="mx-3 mb-1.5 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-1.5 text-[11.5px] font-medium text-accent animate-fade"
+              className="mx-3 mb-1.5 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-1.5 text-[calc(11.5px*var(--cn-text))] font-medium text-accent animate-fade"
             >
               <Zap size={12} strokeWidth={1.5} className="shrink-0 animate-pulse-soft" />
               <span className="truncate">
@@ -1081,7 +1249,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void stopZapper()}
-                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-accent/15"
+                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[calc(11px*var(--cn-text))] font-semibold transition hover:bg-accent/15"
               >
                 Bitir
               </button>
@@ -1091,7 +1259,7 @@ export default function App() {
           {notice && (
             <div
               className={cn(
-                "mx-3 mb-1.5 flex items-center gap-2 text-[11.5px] font-medium",
+                "mx-3 mb-1.5 flex items-center gap-2 text-[calc(11.5px*var(--cn-text))] font-medium",
                 notice.tone === "error" ? "text-[#7a1d24]" : "text-[#14503a]",
               )}
               role="status"
@@ -1153,6 +1321,10 @@ export default function App() {
                 engine={preferences.engine}
                 home={layout.home}
                 onNavigate={handleSubmitAddress}
+                stage={homeStage}
+                onStage={setHomeStage}
+                background={homeBackground}
+                onBackground={updateBackground}
               />
             )}
             </div>
@@ -1182,8 +1354,9 @@ export default function App() {
           onUpdate={update}
           onLayout={updateLayout}
           onHome={updateHome}
-          onTheme={updateTheme}
-          onResetTheme={resetTheme}
+          appearance={appearance}
+          onAppearance={updateAppearance}
+          onResetAppearance={resetAppearance}
           onMergeWindows={() => void handleMergeWindows()}
           onClose={() => setSection(null)}
         />

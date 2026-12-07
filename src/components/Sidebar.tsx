@@ -46,9 +46,11 @@ export function Sidebar({
   return (
     <aside
       aria-label="Yan menü"
+      data-glass
+      style={{ width: collapsed ? 60 : "var(--cn-sidebar-w, 214px)" }}
       className={cn(
         "flex h-full shrink-0 flex-col transition-[width] duration-200",
-        collapsed ? "w-[60px]" : "w-[214px]",
+        collapsed && "w-[60px]",
       )}
     >
       <div
@@ -76,14 +78,17 @@ export function Sidebar({
               draggable={false}
               className="h-[22px] w-[22px] shrink-0 object-contain opacity-90"
             />
-            <span className="truncate text-[13.5px] font-medium tracking-[-0.01em] text-ink/90">
+            <span className="truncate text-[calc(13.5px*var(--cn-text))] font-medium tracking-[-0.01em] text-ink/90">
               Cracknostu
             </span>
           </div>
         )}
       </div>
 
-      <nav className={cn("mt-5 flex flex-col gap-0.5", collapsed ? "items-center px-1" : "px-0")}>
+      <nav
+        data-compactable
+        className={cn("mt-5 flex flex-col gap-0.5", collapsed ? "items-center px-1" : "px-0")}
+      >
         <NavItem icon={House} label="Ana Sayfa" active={homeActive} collapsed={collapsed} onClick={onHome} />
         <NavItem icon={Plus} label="Yeni Sekme" collapsed={collapsed} onClick={onNewTab} />
         <NavItem
@@ -137,7 +142,7 @@ function NavItem({ icon: Icon, label, active, collapsed, onClick, badge }: NavIt
       title={label}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-9 items-center gap-2.5 rounded-lg text-[13px] transition-colors duration-150",
+        "relative flex h-9 items-center gap-2.5 rounded-lg text-[calc(13px*var(--cn-text))] transition-colors duration-150",
         collapsed ? "w-9 justify-center" : "w-full px-2.5",
         active ? "bg-surface/85 font-medium text-ink" : "font-normal text-inkmuted hover:bg-ink/7 hover:text-ink",
       )}
@@ -145,7 +150,7 @@ function NavItem({ icon: Icon, label, active, collapsed, onClick, badge }: NavIt
       <Icon size={16} strokeWidth={1.5} className="shrink-0" />
       {!collapsed && <span className="truncate">{label}</span>}
       {!collapsed && badge !== undefined && (
-        <span className="ml-auto text-[11px] font-medium text-inkmuted/80 tabular-nums">{badge}</span>
+        <span className="ml-auto text-[calc(11px*var(--cn-text))] font-medium text-inkmuted/80 tabular-nums">{badge}</span>
       )}
     </button>
   );

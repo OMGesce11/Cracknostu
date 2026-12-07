@@ -1,7 +1,25 @@
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, ImagePlus, LoaderCircle, Move, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SHORTCUTS } from "../data/shortcuts";
-import type { HomeConfig, HomeItemId } from "../lib/layout";
+import type { HomeConfig } from "../lib/layout";
+import {
+  BACKGROUND_ACCEPT,
+  backgroundStyles,
+  BLUR_RANGE,
+  clampBlur,
+  clampDim,
+  DIM_RANGE,
+  HOME_STAGE_ITEMS,
+  isDefaultStage,
+  kindFromFile,
+  kindFromUrl,
+  moveStageItem,
+  resetStage,
+  type HomeBackground,
+  type HomeStageItemId,
+  type HomeStageLayout,
+} from "../lib/homeLayout";
+import { backgroundStore, blobUrl } from "../lib/mediaStore";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn } from "../lib/utils";
 import { Clock } from "./Clock";
@@ -11,18 +29,50 @@ type HomePageProps = {
   engine: SearchEngineId;
   home: HomeConfig;
   onNavigate: (value: string) => void;
+  /** Öğe konumları (sahne yüzdesi) — sürükle-bırak ile güncellenir. */
+  stage: HomeStageLayout;
+  onStage: (layout: HomeStageLayout) => void;
+  /** Canlı arka plan (video/GIF/fotoğraf + bulanıklık/karartma). */
+  background: HomeBackground;
+  onBackground: (patch: Partial<HomeBackground>) => void;
 };
 
 /**
  * Giriş ekranı.
  *
- * Bilinçli olarak çok sade: logo doğrudan zeminin üzerinde durur, kısayollar
- * kutusuz gerçek favicon'lardan oluşur. Öğelerin sırası ve görünürlüğü
- * Ayarlar → Görünüm'den değiştirilebilir.
+ * Bilinçli olarak sade: logo, saat, arama ve kısayollar doğrudan zeminin
+ * üzerinde durur. **ADIM 8** ile iki yetenek eklendi:
+ *
+ *  - **Canlı arka plan:** yerel dosyadan (IndexedDB'de saklanır) veya URL'den
+ *    gelen video / GIF / fotoğraf; sessiz + döngüde oynar, bulanıklık ve
+ *    karartma kaydırıcıları vardır.
+ *  - **Sürükle-bırak yerleşim:** “Yerleşimi düzenle” açıkken beş öğenin her biri
+ *    fareyle taşınır; konum yüzde olarak saklanır, pencere boyutu değişse de
+ *    aynı oranda kalır. “Varsayılan Konuma Sıfırla” tek tıkla geri alır.
  */
-export function HomePage({ engine, home, onNavigate }: HomePageProps) {
+export function HomePage({
+  engine,
+  home,
+  onNavigate,
+  stage,
+  onStage,
+  background,
+  onBackground,
+}: HomePageProps) {
   const [value, setValue] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [dragging, setDragging] = useState<HomeStageItemId | null>(null);
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [urlDraft, setUrlDraft] = useState("");
+
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: HomeStageItemId; rect: DOMRect } | null>(null);
+
   const hint = hintFor(value, engine);
 
   // Arama alanına otomatik odaklan; ancak kullanıcı başka bir alana
@@ -38,9 +88,149 @@ export function HomePage({ engine, home, onNavigate }: HomePageProps) {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const shortcuts = useMemo(() => SHORTCUTS.slice(0, 5), []);
+  /* ---------- Arka plan: IndexedDB'deki blob'u nesne adresine çevir ---------- */
+  useEffect(() => {
+    let cancelled = false;
+    let revoke: (() => void) | null = null;
 
-  const blocks: Record<HomeItemId, ReactNode> = {
+    if (background.source !== "local" || background.kind === "none") {
+      setMediaUrl(null);
+      return;
+    }
+
+    void (async () => {
+      const blob = await backgroundStore.load();
+      if (!blob || cancelled) return;
+      const handle = blobUrl(blob);
+      revoke = handle.revoke;
+      setMediaUrl(handle.url);
+    })();
+
+    return () => {
+      cancelled = true;
+      revoke?.();
+    };
+  }, [background.source, background.kind, background.revision]);
+
+  /* ---------- Sürükleme: imleç sahnenin dışına çıksa da takip edilir ---------- */
+  useEffect(() => {
+    if (!dragging) return;
+
+    const move = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const x = ((event.clientX - drag.rect.left) / drag.rect.width) * 100;
+      const y = ((event.clientY - drag.rect.top) / drag.rect.height) * 100;
+      onStage(moveStageItem(stage, drag.id, x, y));
+    };
+
+    const up = () => {
+      dragRef.current = null;
+      setDragging(null);
+    };
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, [dragging, onStage, stage]);
+
+  const startDrag = (id: HomeStageItemId) => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!editing) return;
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    event.preventDefault();
+    dragRef.current = { id, rect };
+    setDragging(id);
+  };
+
+  /* ---------- Arka plan seçimi ---------- */
+  const pickFile = async (file: File) => {
+    setMediaError(null);
+    const kind = kindFromFile(file.name, file.type);
+    if (!kind) {
+      setMediaError("Yalnızca video (.mp4, .webm), GIF veya fotoğraf seçebilirsin");
+      return;
+    }
+
+    setMediaBusy(true);
+    try {
+      await backgroundStore.save(file);
+      onBackground({
+        kind,
+        source: "local",
+        url: "",
+        name: file.name,
+        revision: background.revision + 1,
+      });
+      setPanelOpen(false);
+    } catch (error) {
+      setMediaError(error instanceof Error ? error.message : "Dosya kaydedilemedi");
+    } finally {
+      setMediaBusy(false);
+    }
+  };
+
+  const applyUrl = () => {
+    setMediaError(null);
+    const clean = urlDraft.trim();
+    const kind = kindFromUrl(clean);
+    if (!kind) {
+      setMediaError("Geçerli bir adres gir (https://…/klip.mp4 veya …/foto.jpg)");
+      return;
+    }
+    onBackground({
+      kind,
+      source: "url",
+      url: clean,
+      name: clean.split("/").pop() ?? clean,
+      revision: background.revision + 1,
+    });
+    setUrlDraft("");
+    setPanelOpen(false);
+  };
+
+  const clearBackground = () => {
+    void backgroundStore.clear();
+    setMediaUrl(null);
+    onBackground({ kind: "none", source: "none", url: "", name: "", revision: background.revision + 1 });
+    setPanelOpen(false);
+  };
+
+  const shortcuts = useMemo(() => SHORTCUTS.slice(0, 5), []);
+  const styles = backgroundStyles(background);
+  const mediaSource = background.source === "url" ? background.url : mediaUrl;
+
+  const blocks: Record<HomeStageItemId, ReactNode> = {
+    logo: (
+      <div className="flex flex-col items-center gap-4">
+        <img
+          src="/logo-ink.png"
+          alt="Cracknostu"
+          draggable={false}
+          className="h-[74px] w-[74px] object-contain opacity-90 animate-fade"
+        />
+        <h1
+          data-heading
+          className="text-center font-medium leading-none tracking-[-0.03em] text-ink/90"
+          style={{ fontSize: "calc(26px * var(--cn-heading, 1))" }}
+        >
+          Cracknostu
+        </h1>
+      </div>
+    ),
+    // Konsol yazısı: klasik istem satırı, ince bir imleçle.
+    console: (
+      <div className="flex items-center gap-1.5 rounded-lg bg-surface/55 px-2.5 py-1 font-mono text-[calc(11px*var(--cn-text))] text-inkmuted/85">
+        <span className="text-accent/80">pirate@cracknostu</span>
+        <span className="text-inkmuted/60">:~$</span>
+        <span className="animate-pulse-soft text-accent">▌</span>
+      </div>
+    ),
     clock: home.clock ? <Clock /> : null,
     search: home.search ? (
       <form
@@ -66,7 +256,7 @@ export function HomePage({ engine, home, onNavigate }: HomePageProps) {
             aria-label="Ara veya adres yaz"
             spellCheck={false}
             autoComplete="off"
-            className="h-full min-w-0 flex-1 select-text bg-transparent text-[14px] font-normal text-ink outline-none placeholder:text-inkmuted/70"
+            className="h-full min-w-0 flex-1 select-text bg-transparent text-[calc(14px*var(--cn-text))] font-normal text-ink outline-none placeholder:text-inkmuted/70"
           />
           {value.trim() && (
             <button
@@ -78,7 +268,7 @@ export function HomePage({ engine, home, onNavigate }: HomePageProps) {
             </button>
           )}
           {!value.trim() && hint ? (
-            <span className="hidden shrink-0 text-[11px] font-medium text-inkmuted/60 sm:block">
+            <span className="hidden shrink-0 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted/60 sm:block">
               {hint}
             </span>
           ) : null}
@@ -97,7 +287,7 @@ export function HomePage({ engine, home, onNavigate }: HomePageProps) {
               className="group flex w-[74px] flex-col items-center gap-2 rounded-xl py-1 transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95"
             >
               <Favicon domain={shortcut.domain} size={26} />
-              <span className="max-w-full truncate text-[11.5px] font-medium text-inkmuted transition-colors group-hover:text-ink">
+              <span className="max-w-full truncate text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors group-hover:text-ink">
                 {shortcut.label}
               </span>
             </button>
@@ -106,29 +296,272 @@ export function HomePage({ engine, home, onNavigate }: HomePageProps) {
       ) : null,
   };
 
-  const visible = home.order.filter((item) => blocks[item]);
-
   return (
-    <div className="scroll-quiet h-full overflow-y-auto overflow-x-hidden">
-      <div className="mx-auto flex min-h-full w-full max-w-[640px] flex-col items-center justify-center px-8 py-12">
-        <img
-          src="/logo-ink.png"
-          alt="Cracknostu"
-          draggable={false}
-          className="h-[74px] w-[74px] object-contain opacity-90 animate-fade"
-        />
-        <h1 className="mt-4 text-[26px] font-medium leading-none tracking-[-0.03em] text-ink/90">
-          Cracknostu
-        </h1>
-
-        <div className="mt-10 flex w-full flex-col items-center gap-9">
-          {visible.map((item) => (
-            <div key={item} className="w-full animate-rise">
-              {blocks[item]}
-            </div>
-          ))}
+    <div className="relative h-full w-full overflow-hidden" data-home-stage>
+      {/* Canlı arka plan */}
+      {background.kind !== "none" && mediaSource && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden data-home-background>
+          {background.kind === "video" ? (
+            <video
+              key={mediaSource}
+              src={mediaSource}
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              className="h-full w-full scale-[1.04] object-cover"
+              style={{ filter: styles.filter }}
+            />
+          ) : (
+            <img
+              key={mediaSource}
+              src={mediaSource}
+              alt=""
+              draggable={false}
+              className="h-full w-full scale-[1.04] object-cover"
+              style={{ filter: styles.filter }}
+            />
+          )}
+          <div className="absolute inset-0" style={{ background: styles.overlay }} />
         </div>
+      )}
+
+      {/* Sahne: öğeler yüzde koordinatlarla serbest yerleşir */}
+      <div ref={stageRef} className="absolute inset-0">
+        {HOME_STAGE_ITEMS.map((item) => {
+          const block = blocks[item.id];
+          if (!block) return null;
+          const point = stage[item.id];
+          const wide = item.id === "search" || item.id === "shortcuts";
+
+          return (
+            <div
+              key={item.id}
+              data-stage-item={item.id}
+              onPointerDown={startDrag(item.id)}
+              style={{
+                left: `${point.x}%`,
+                top: `${point.y}%`,
+                transform: "translate(-50%, -50%)",
+                width: wide ? "min(var(--cn-home-max, 560px), 84%)" : "auto",
+              }}
+              className={cn(
+                "absolute flex items-center justify-center",
+                editing && "cursor-grab rounded-2xl outline outline-1 outline-dashed outline-accent/45",
+                dragging === item.id && "cursor-grabbing outline-2 outline-accent",
+                editing && "bg-panel/40 backdrop-blur-[2px]",
+              )}
+            >
+              {block}
+            </div>
+          );
+        })}
       </div>
+
+      {/* Sahne araçları */}
+      <div className="absolute right-3 top-2 z-20 flex items-center gap-1">
+        {editing && (
+          <>
+            <span className="mr-1 hidden rounded-full bg-panel/85 px-2.5 py-1 text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted shadow-soft ring-1 ring-ink/10 sm:block">
+              Öğeleri fareyle taşı
+            </span>
+            <HomeTool
+              icon={RotateCcw}
+              label="Varsayılan Konuma Sıfırla"
+              disabled={isDefaultStage(stage)}
+              onClick={() => onStage(resetStage())}
+            />
+          </>
+        )}
+        <HomeTool
+          icon={ImagePlus}
+          label="Arka plan seç (video, GIF, fotoğraf)"
+          active={panelOpen}
+          onClick={() => setPanelOpen((open) => !open)}
+        />
+        <HomeTool
+          icon={Move}
+          label={editing ? "Yerleşim düzenlemeyi bitir" : "Yerleşimi düzenle (sürükle-bırak)"}
+          active={editing}
+          onClick={() => setEditing((open) => !open)}
+        />
+      </div>
+
+      {/* Arka plan paneli */}
+      {panelOpen && (
+        <div
+          role="dialog"
+          aria-label="Ana sayfa arka planı"
+          data-home-background-panel
+          className="absolute right-3 top-12 z-30 w-[302px] rounded-2xl bg-panel p-3 shadow-lift ring-1 ring-ink/10 animate-pop"
+        >
+          <div className="mb-2 flex items-center gap-2">
+            <ImagePlus size={13} strokeWidth={1.5} className="text-accent" />
+            <span className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">Canlı arka plan</span>
+            <button
+              type="button"
+              onClick={() => setPanelOpen(false)}
+              aria-label="Arka plan panelini kapat"
+              className="ml-auto grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+            >
+              <X size={12} strokeWidth={1.5} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={mediaBusy}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-lg bg-accent/10 px-2.5 py-2 text-left text-[calc(11.5px*var(--cn-text))] font-medium text-accent transition",
+              "hover:bg-accent/16",
+              mediaBusy && "pointer-events-none opacity-50",
+            )}
+          >
+            {mediaBusy ? (
+              <LoaderCircle size={13} strokeWidth={1.5} className="animate-spin" />
+            ) : (
+              <ImagePlus size={13} strokeWidth={1.5} />
+            )}
+            Bilgisayardan video / GIF / fotoğraf seç
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept={BACKGROUND_ACCEPT}
+            className="hidden"
+            data-home-background-file
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void pickFile(file);
+              event.target.value = "";
+            }}
+          />
+
+          <div className="mt-2 flex items-center gap-1.5">
+            <input
+              value={urlDraft}
+              onChange={(event) => setUrlDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  applyUrl();
+                }
+              }}
+              placeholder="https://…/klip.mp4"
+              spellCheck={false}
+              aria-label="Arka plan adresi"
+              className="h-8 min-w-0 flex-1 select-text rounded-lg bg-surface/70 px-2 text-[calc(11px*var(--cn-text))] text-ink outline-none ring-1 ring-ink/10 placeholder:text-inkmuted/60 focus:ring-accent/40"
+            />
+            <button
+              type="button"
+              onClick={applyUrl}
+              disabled={!urlDraft.trim()}
+              className="h-8 shrink-0 rounded-lg bg-accent px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-surface transition hover:bg-accent/90 disabled:pointer-events-none disabled:opacity-40"
+            >
+              Uygula
+            </button>
+          </div>
+
+          <div className="mt-2.5 flex flex-col gap-1.5">
+            <label className="flex items-center gap-2">
+              <span className="w-[64px] shrink-0 text-[calc(11px*var(--cn-text))] text-inkmuted">Bulanıklık</span>
+              <input
+                type="range"
+                min={BLUR_RANGE[0]}
+                max={BLUR_RANGE[1]}
+                step={1}
+                value={background.blur}
+                onChange={(event) => onBackground({ blur: clampBlur(Number(event.target.value)) })}
+                aria-label="Arka plan bulanıklığı"
+                className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-ink/15 accent-[var(--color-accent)]"
+              />
+              <span className="w-[34px] shrink-0 text-right text-[calc(10.5px*var(--cn-text))] tabular-nums text-inkmuted">
+                {clampBlur(background.blur)}px
+              </span>
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="w-[64px] shrink-0 text-[calc(11px*var(--cn-text))] text-inkmuted">Karartma</span>
+              <input
+                type="range"
+                min={DIM_RANGE[0]}
+                max={DIM_RANGE[1]}
+                step={0.05}
+                value={background.dim}
+                onChange={(event) => onBackground({ dim: clampDim(Number(event.target.value)) })}
+                aria-label="Arka plan karartması"
+                className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-ink/15 accent-[var(--color-accent)]"
+              />
+              <span className="w-[34px] shrink-0 text-right text-[calc(10.5px*var(--cn-text))] tabular-nums text-inkmuted">
+                {Math.round(background.dim * 100)}%
+              </span>
+            </label>
+          </div>
+
+          {background.kind !== "none" && (
+            <div className="mt-2 flex items-center gap-2 rounded-lg bg-ink/5 px-2 py-1.5">
+              <span className="min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] text-inkmuted">
+                {background.kind === "video" ? "Video" : "Görsel"} ·{" "}
+                {background.source === "local" ? "bu cihazda saklı" : "bağlantıdan"} ·{" "}
+                {background.name || "adsız"}
+              </span>
+              <button
+                type="button"
+                onClick={clearBackground}
+                aria-label="Arka planı kaldır"
+                title="Arka planı kaldır"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted/70 transition hover:bg-ink/10 hover:text-ink"
+              >
+                <Trash2 size={12} strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
+
+          {mediaError && (
+            <p className="mt-2 rounded-lg bg-[#f6e2e2] px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] text-[#7a1d24]">
+              {mediaError}
+            </p>
+          )}
+
+          <p className="mt-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/60">
+            Video sessiz ve döngüde oynar. Yerel dosya bu cihazda (IndexedDB) saklanır; uygulama
+            kapanıp açıldığında arka plan ve öğe konumları aynen geri gelir.
+          </p>
+        </div>
+      )}
     </div>
+  );
+}
+
+function HomeTool({
+  icon: Icon,
+  label,
+  onClick,
+  active = false,
+  disabled = false,
+}: {
+  icon: typeof Move;
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      className={cn(
+        "grid h-8 w-8 place-items-center rounded-lg transition-colors active:scale-95",
+        active ? "bg-accent/15 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+        disabled && "pointer-events-none opacity-30",
+      )}
+    >
+      <Icon size={15} strokeWidth={1.5} />
+    </button>
   );
 }

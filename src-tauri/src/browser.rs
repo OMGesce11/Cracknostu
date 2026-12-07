@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{extensions, reader, shield, vault, zapper};
+use crate::{editor, extensions, reader, shield, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -132,6 +132,8 @@ fn create_tab_webview(
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
         .initialization_script(zapper::script())
+        // Canlı sayfa düzenleyici: varsayılan KAPALI, yalnızca tanım enjekte edilir.
+        .initialization_script(editor::script())
         // Temiz okuma: menüleri/reklamları atlayan içerik çıkarıcısı.
         .initialization_script(reader::script())
         // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
@@ -177,6 +179,8 @@ fn create_tab_webview(
             // Kayıtlı zapper kuralları her yüklemede yeniden uygulanır.
             if matches!(payload.event(), PageLoadEvent::Finished) {
                 zapper::apply_for(&webview, payload.url().as_str());
+                // Kaydedilmiş sayfa düzenlemeleri (düzenleme modu kapalı olsa da).
+                editor::apply_for(&webview, payload.url().as_str());
             }
 
             // Etkin eklentiler (gece modu, reklam atlama, userscript'ler …).

@@ -167,7 +167,7 @@ export function ExtensionsPanel({
       data-extensions-panel
       className={cn(
         "absolute right-0 top-[calc(100%+6px)] z-40 flex w-[366px] flex-col overflow-hidden rounded-xl bg-panel",
-        "max-h-[min(72vh,600px)] text-[12px] shadow-lift ring-1 ring-ink/10 animate-pop",
+        "max-h-[min(72vh,600px)] text-[calc(12px*var(--cn-text))] shadow-lift ring-1 ring-ink/10 animate-pop",
       )}
     >
       {/* Başlık */}
@@ -176,7 +176,7 @@ export function ExtensionsPanel({
           <Puzzle size={13} strokeWidth={1.5} />
         </span>
         <span className="font-semibold text-ink">Eklenti Mağazası</span>
-        <span className="text-[10.5px] font-normal text-inkmuted/75">
+        <span className="text-[calc(10.5px*var(--cn-text))] font-normal text-inkmuted/75">
           {activeCount > 0 ? `${activeCount} etkin` : "hepsi kapalı"}
         </span>
         <button
@@ -213,7 +213,7 @@ export function ExtensionsPanel({
               spellCheck={false}
               aria-label={STORE_SEARCH_PLACEHOLDER}
               data-store-search
-              className="h-full min-w-0 flex-1 select-text bg-transparent text-[11.5px] text-ink outline-none placeholder:text-inkmuted/60"
+              className="h-full min-w-0 flex-1 select-text bg-transparent text-[calc(11.5px*var(--cn-text))] text-ink outline-none placeholder:text-inkmuted/60"
             />
             {query && (
               <button
@@ -235,7 +235,7 @@ export function ExtensionsPanel({
             type="submit"
             disabled={state.kind === "loading" || Boolean(installing)}
             className={cn(
-              "h-9 shrink-0 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-surface transition",
+              "h-9 shrink-0 rounded-lg bg-accent px-2.5 text-[calc(11.5px*var(--cn-text))] font-semibold text-surface transition",
               "hover:bg-accent/90 active:scale-95",
               (state.kind === "loading" || Boolean(installing)) && "pointer-events-none opacity-40",
             )}
@@ -259,7 +259,7 @@ export function ExtensionsPanel({
         </div>
 
         {pastedUrl && (
-          <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-accent/8 px-2 py-1 text-[10.5px] text-accent">
+          <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-accent/8 px-2 py-1 text-[calc(10.5px*var(--cn-text))] text-accent">
             <Download size={11} strokeWidth={1.5} className="shrink-0" />
             Adres algılandı · “Kur” ile tek tıkla kurulur
           </p>
@@ -270,13 +270,13 @@ export function ExtensionsPanel({
       {state.kind !== "idle" && (
         <div className="mt-2 shrink-0 px-3">
           {state.kind === "loading" && (
-            <p className="rounded-lg bg-surface/60 px-2.5 py-2 text-[11px] text-inkmuted">
+            <p className="rounded-lg bg-surface/60 px-2.5 py-2 text-[calc(11px*var(--cn-text))] text-inkmuted">
               “{state.query}” GreasyFork'ta aranıyor…
             </p>
           )}
 
           {state.kind === "error" && (
-            <div className="rounded-lg bg-[#f6e2e2] px-2.5 py-2 text-[11px] text-[#7a1d24]">
+            <div className="rounded-lg bg-[#f6e2e2] px-2.5 py-2 text-[calc(11px*var(--cn-text))] text-[#7a1d24]">
               <p className="flex items-center gap-1.5 font-medium">
                 <TriangleAlert size={12} strokeWidth={1.5} className="shrink-0" />
                 {state.message}
@@ -292,7 +292,7 @@ export function ExtensionsPanel({
           )}
 
           {state.kind === "empty" && (
-            <p className="rounded-lg bg-surface/60 px-2.5 py-2 text-[11px] text-inkmuted">
+            <p className="rounded-lg bg-surface/60 px-2.5 py-2 text-[calc(11px*var(--cn-text))] text-inkmuted">
               {installed
                 ? "Betik kuruldu ve etkinleştirildi. Liste aşağıda."
                 : `“${state.query}” için sonuç yok. GreasyFork'ta deneyin.`}
@@ -302,13 +302,13 @@ export function ExtensionsPanel({
           {state.kind === "results" && (
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
+                <span className="text-[calc(10px*var(--cn-text))] font-semibold uppercase tracking-wide text-inkmuted/60">
                   Mağaza sonuçları ({state.hits.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => onOpenLink(`https://greasyfork.org/tr/scripts?q=${encodeURIComponent(state.query)}`)}
-                  className="inline-flex items-center gap-0.5 text-[10px] font-medium text-accent hover:underline"
+                  className="inline-flex items-center gap-0.5 text-[calc(10px*var(--cn-text))] font-medium text-accent hover:underline"
                 >
                   tümü <ArrowUpRight size={9} strokeWidth={1.5} />
                 </button>
@@ -320,8 +320,8 @@ export function ExtensionsPanel({
                     className="group flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-accent/8"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[11.5px] font-medium text-ink">{hit.name}</p>
-                      <p className="truncate text-[10.5px] text-inkmuted/75">
+                      <p className="truncate text-[calc(11.5px*var(--cn-text))] font-medium text-ink">{hit.name}</p>
+                      <p className="truncate text-[calc(10.5px*var(--cn-text))] text-inkmuted/75">
                         {hit.author || "bilinmeyen yazar"} · {formatInstalls(hit.installs)} kurulum
                       </p>
                     </div>
@@ -331,7 +331,7 @@ export function ExtensionsPanel({
                       disabled={Boolean(installing)}
                       aria-label={`${hit.name} betiğini kur`}
                       className={cn(
-                        "mt-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[10.5px] font-semibold text-surface transition",
+                        "mt-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[calc(10.5px*var(--cn-text))] font-semibold text-surface transition",
                         "hover:bg-accent/90 active:scale-95",
                         installing === hit.id && "opacity-60",
                         installing && installing !== hit.id && "pointer-events-none opacity-40",
@@ -354,7 +354,7 @@ export function ExtensionsPanel({
 
       {/* Hazır eklenti rafı */}
       <div className="mt-2 shrink-0 px-3">
-        <p className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
+        <p className="pb-1 text-[calc(10px*var(--cn-text))] font-semibold uppercase tracking-wide text-inkmuted/60">
           Hazır eklentiler
         </p>
       </div>
@@ -363,14 +363,14 @@ export function ExtensionsPanel({
           <ExtensionRow key={item.id} item={item} busy={busy} onToggle={onToggle} />
         ))}
         {builtins.length === 0 && (
-          <p className="px-2 py-2 text-[11px] text-inkmuted/70">Hazır eklenti listesi yüklenemedi.</p>
+          <p className="px-2 py-2 text-[calc(11px*var(--cn-text))] text-inkmuted/70">Hazır eklenti listesi yüklenemedi.</p>
         )}
       </div>
 
       {/* Eklenen betikler + dosya */}
       <div className="shrink-0 border-t border-ink/8 px-1.5 pb-1.5 pt-1.5">
         <div className="flex items-center justify-between px-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-inkmuted/60">
+          <p className="text-[calc(10px*var(--cn-text))] font-semibold uppercase tracking-wide text-inkmuted/60">
             Eklenen betikler ({scripts.length})
           </p>
           <button
@@ -378,7 +378,7 @@ export function ExtensionsPanel({
             onClick={() => fileRef.current?.click()}
             disabled={busy}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-ink transition",
+              "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[calc(10.5px*var(--cn-text))] font-medium text-ink transition",
               "hover:bg-accent/12",
               busy && "pointer-events-none opacity-40",
             )}
@@ -417,13 +417,13 @@ export function ExtensionsPanel({
             ))}
           </div>
         ) : (
-          <p className="px-2 pt-1 text-[10.5px] leading-snug text-inkmuted/60">
+          <p className="px-2 pt-1 text-[calc(10.5px*var(--cn-text))] leading-snug text-inkmuted/60">
             Henüz betik eklenmedi. Yukarıdaki aramadan tek tıkla kurabilirsin.
           </p>
         )}
       </div>
 
-      <p className="flex shrink-0 items-start gap-1.5 border-t border-ink/8 px-3 py-2 text-[10px] leading-snug text-inkmuted/65">
+      <p className="flex shrink-0 items-start gap-1.5 border-t border-ink/8 px-3 py-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/65">
         <ShieldCheck size={11} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent/80" />
         <span>
           Chrome eklentileri (.crx) motor tarafından çalıştırılamaz; Web Store bağlantısı keşif
@@ -449,7 +449,7 @@ function LinkChip({
       onClick={onClick}
       title={`${label} sitesini yeni sekmede aç`}
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-md bg-surface/70 px-1.5 text-[10.5px] font-medium text-inkmuted",
+        "inline-flex h-6 items-center gap-1 rounded-md bg-surface/70 px-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted",
         "ring-1 ring-ink/8 transition hover:bg-accent/10 hover:text-accent",
       )}
     >
@@ -476,15 +476,15 @@ function ExtensionRow({
   return (
     <div className="group flex items-start gap-2 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-accent/8">
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink">
+        <p className="flex items-center gap-1.5 text-[calc(11.5px*var(--cn-text))] font-medium text-ink">
           <span className="truncate">{item.name}</span>
           {item.category && (
-            <span className="shrink-0 rounded bg-accent/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-accent/85">
+            <span className="shrink-0 rounded bg-accent/10 px-1 py-px text-[calc(9px*var(--cn-text))] font-semibold uppercase tracking-wide text-accent/85">
               {item.category}
             </span>
           )}
         </p>
-        <p className="truncate text-[10.5px] font-normal text-inkmuted/75">
+        <p className="truncate text-[calc(10.5px*var(--cn-text))] font-normal text-inkmuted/75">
           {item.description || scope}
         </p>
       </div>

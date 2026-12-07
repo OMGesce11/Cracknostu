@@ -165,6 +165,64 @@
   - Sınır panelin altında yazılı: Tauri motoru `.crx` çalıştıramaz; Chrome Web
     Store bağlantısı keşif içindir, aynı işi yapan userscript'ler kurulur.
 
+### ADIM 8 — canlı ana sayfa, 53 görünüm ayarı, sayfa düzenleme stüdyosu
+
+- [x] **Canlı yeni sekme arka planı** — kendi diskinden **video** (`.mp4`,
+  `.webm`), **animasyonlu GIF** veya **fotoğraf** (`jpg/png/webp/avif`) ya da bir
+  **adres** seçilir. Video `autoPlay loop muted playsInline` ile sessiz ve
+  döngüde oynar; **bulanıklık 0–30 px** ve **karartma %0–85** kaydırıcıları
+  canlı çalışır. Yerel dosya `URL.createObjectURL` gibi geçici bir yol yerine
+  **IndexedDB'ye blob** olarak yazılır (`src/lib/mediaStore.ts`), bu yüzden
+  uygulama kapanıp açıldığında arka plan aynen geri gelir.
+- [x] **Sürükle-bırak yerleşim** — beş öğenin (Korsan Logosu, Dijital Saat,
+  Arama Çubuğu, Kısayollar, Konsol Yazısı) her biri sahne üzerinde **fareyle
+  taşınır**. Konum sahne yüzdesi (`x`, `y`) olarak saklandığı için pencere
+  boyutu değişse de öğe aynı oranda durur; değerler `localStorage`da kalıcıdır.
+  Tek tıkla **“Varsayılan Konuma Sıfırla”** vardır. Düzenleme modu kapalıyken
+  arama kutusu, kısayollar ve bağlantılar normal davranır.
+- [x] **53 arayüz kişiselleştirme seçeneği** (Ayarlar → Görünüm → stüdyo),
+  hepsi **anında** uygulanır ve `localStorage`da saklanır:
+  - **20 tema paketi** — Orta Gökyüzü (varsayılan), Okyanus Derinliği, Gece
+    Yarısı, Orman Yeşili, Gün Batımı, Lavanta, Retro Terminal, Minimal Gri,
+    Altın Kum, Kiraz Çiçeği, Nane, Bakır, Çivit, Bordo, Buzul, Kor, Zeytin,
+    Porselen, Neon Gece, Eski Kâğıt.
+  - **10 ayrı renk seçici** — pencere arka planı, içerik alanı, aktif sekme,
+    pasif sekme, adres çubuğu, ana metin, ikincil metin, vurgu, kenarlık,
+    kaydırma çubuğu.
+  - **9 tipografi ayarı** — yazı tipi (Inter, JetBrains Mono, Silkscreen
+    piksel, Georgia, Grotesk, System UI), yazı boyutu **12–18 px**, kalınlık,
+    harf aralığı, satır yüksekliği, adres çubuğu hizası (sol/orta), başlık
+    ölçeği, harf dönüşümü, ikon çizgi kalınlığı.
+  - **14 şekil/boyut/efekt** — köşe yuvarlaklığı **0–24 px**, kenar çubuğu
+    genişliği 180–320 px, sekme yüksekliği 26–46 px, adres çubuğu yüksekliği
+    32–48 px, buzlu cam bulanıklığı 0–30 px, arka plan saydamlığı %45–100,
+    animasyon hızı 0,4–2×, kenarlık kalınlığı, gölge şiddeti, ana sayfa
+    genişliği, araç çubuğu ikon boyu, odak halkası, kaydırma çubuğu genişliği,
+    yerleşim yoğunluğu (ferah/sıkı).
+  - Uygulama **görünüm türetmez**: `appearanceVars()` sayısal CSS değişkenleri
+    üretir (`--cn-text`, `--cn-tab-h`, `--radius-2xl` …); sekme, adres çubuğu,
+    kenar çubuğu ve cam katmanları bu değişkenleri okur. Eski 3 renkli tema
+    kaydı ilk açılışta otomatik olarak yeni modele taşınır.
+- [x] **Canlı Web Sayfası Düzenleme Stüdyosu** — **varsayılan olarak tamamen
+  KAPALI**. Üst araç çubuğundaki 1,5 px çizgili **boya fırçası** düğmesi
+  basılmadıkça hiçbir sayfaya araç çubuğu kurulmaz, olay dinleyicisi eklenmez;
+  normal gezinme hiç etkilenmez. Açıkken sayfanın üstünde küçük yüzen bir
+  araç çubuğu belirir (tekrar basınca kapanır):
+  - **Taşı** modu: kutuyu seç, fareyle taşı, sağ alt tutamaçtan boyutlandır,
+    çöp kutusu (veya Delete) ile sil.
+  - **Metin** modu: başlık, paragraf, liste, alıntı ve tablo hücreleri
+    `contentEditable` olur; yazılan metin belgeye işler.
+  - Üç renk seçici: **arka plan**, **yazı**, **bağlantı** rengi canlı değişir.
+  - **Fotoğraf** (dosyadan `FileReader` → dataURL) ve **Adresten** (URL) yeni
+    görsel; **Metin ekle** yeni taşınabilir metin kutusu bırakır.
+  - **Kaydet**: belge alan adı bazında `app_data_dir/editor.json` dosyasına
+    yazılır; sayfa yenilense de uygulama yeniden açılsa da `apply_for` aynı
+    düzeni geri getirir (araç çubuğu açmadan).
+  - **Sıfırla**: tüm düzenlemeleri geri alır, eklenen öğeleri kaldırır ve
+    kayıtlı belgeyi siler.
+  - Sayfada Tauri IPC'si olmadığı için “Kaydet/Sıfırla” istekleri `status()`
+    yoklamasıyla Rust'a taşınır; sonuç sayfadaki notta gösterilir.
+
 ---
 
 ## Hızlı başlangıç
@@ -212,11 +270,14 @@ npm run dev            # http://localhost:1420
 ### Testler
 
 ```bash
-npm run test:logic     # geometri, menü kaydırması, tema, userscript, katman, mağaza adresleri (51)
+npm run test:logic     # geometri, menü kaydırması, tema, görünüm 53 ayar, ana sayfa sahnesi, userscript, katman, mağaza adresleri (71)
 npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
 npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 doğrulama)
 npm run test:panel     # Eklenti Mağazası paneli gerçek render (17 doğrulama)
-npm test               # dördü birlikte
+npm run test:appearance # Görünüm Stüdyosu gerçek render — 53 ayarın arayüzde olduğu (44 doğrulama)
+npm run test:home      # Yeni sekme sahnesi + canlı arka plan render (25 doğrulama)
+npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 doğrulama)
+npm test               # yedisi birlikte
 npx tsc -p tsconfig.json --noEmit
 ```
 
@@ -410,6 +471,11 @@ rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 | `extensions_apply` | `label, url` | Açık sayfada geri alma kancalarını çalıştırıp etkin eklentileri yeniden enjekte eder. |
 | `extensions_fetch` | `url` | Uzaktaki `.user.js` dosyasını indirir (CORS engeli yok). |
 | `extensions_search` | `query, limit?` | GreasyFork'ta userscript arar; ad, yazar, kurulum sayısı ve **kurulabilir** `.user.js` adresi döner. |
+| `editor_open` / `editor_close` | `label` | Canlı sayfa düzenleme stüdyosunu açar/kapatır (varsayılan kapalı; açılınca kayıtlı belge uygulanır). |
+| `editor_status` | `label` | Sayfadaki düzenleme durumunu yoklar: değişiklik sayısı, kaydet/sıfırla isteği. |
+| `editor_save` | `label` | Sayfadan alınan belgeyi alan adı bazında `app_data_dir/editor.json` dosyasına yazar. |
+| `editor_reset` | `label` | Sayfayı orijinaline döndürür ve kayıtlı belgeyi siler. |
+| `editor_sites` / `editor_forget` | `[site]` | Kayıtlı düzenlemeleri listeler / bir alan adının kaydını siler. |
 
 `tab_sync`, `vault_save`, `shield_status` ve `shield_toggle` **async** komutlardır: webview
 yanıtını beklerken ana iş parçacığını ve async çalışma zamanını kilitlememek için
@@ -471,7 +537,11 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   └── build.yml             # CI: 3 platform derle + GitHub Releases'e yayınla
 ├── scripts/
 │   ├── android-icon-bg.mjs   # Android adaptive ikon zeminini sabitler
-│   └── test-extensions.mjs   # hazır eklenti betiklerini jsdom'da dener
+│   ├── test-extensions.mjs   # hazır eklenti betiklerini jsdom'da dener
+│   ├── test-store-panel.mjs  # Eklenti Mağazası panelinin render testi
+│   ├── test-appearance.mjs   # Görünüm Stüdyosu: 53 ayarın arayüzde olduğu
+│   ├── test-home.mjs         # Yeni sekme sahnesi + canlı arka plan render
+│   └── test-editor.mjs       # Sayfa düzenleyici stüdyosu (jsdom, gerçek DOM)
 ├── index.html
 ├── package.json
 ├── vite.config.ts
@@ -501,7 +571,8 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   │   ├── ZapperPopover.tsx # zapper menüsü + kural listesi
 │   │   ├── VaultPage.tsx     # çevrimdışı kasa listesi
 │   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
-│   │   ├── HomePage.tsx      # logo, saat, arama, kısayollar (sıralanabilir)
+│   │   ├── HomePage.tsx      # canlı arka plan + sürükle-bırak sahne
+│   │   ├── AppearanceStudio.tsx# Ayarlar → Görünüm: 53 kişiselleştirme ayarı
 │   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
 │   │   ├── AiSidebar.tsx     # Duck.ai yan paneli (sürüklenebilir genişlik)
 │   │   ├── ExtensionsPanel.tsx# eklenti yöneticisi (hazır + .user.js)
@@ -513,7 +584,10 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   ├── lib/
 │   │   ├── bridge.ts         # Tauri komut/olay köprüsü (tarayıcıda sessiz)
 │   │   ├── layout.ts         # yerleşim tipleri ve doğrulama
-│   │   ├── theme.ts          # canlı tema: 3 renkten tüm palet
+│   │   ├── theme.ts          # eski 3 renkli tema (göç için korunur)
+│   │   ├── appearance.ts     # 53 ayar: 20 tema paketi + renk/tipografi/şekil
+│   │   ├── homeLayout.ts     # sahne konumları + arka plan doğrulama
+│   │   ├── mediaStore.ts     # arka plan blob'u (IndexedDB, test edilebilir)
 │   │   ├── split.ts          # panel geometrisi (DOM + webview)
 │   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
 │   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
@@ -554,6 +628,7 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
         ├── vault.rs          # çevrimdışı kasa + vault:// protokolü
         ├── shield.rs         # kural listesi + kalkan komutları
         ├── zapper.rs         # alan adı bazlı gizleme kuralları (zapper.json)
+        ├── editor.rs         # sayfa düzenleme belgeleri (editor.json)
         ├── extensions.rs     # eklenti deposu (app_data_dir/extensions) + enjeksiyon
         └── reader.rs         # içerik çıkarma + PDF'i diske yazma
 ```
@@ -570,6 +645,7 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 | `Ctrl/Cmd + R` | Yenile |
 | `Ctrl/Cmd + Shift + E` | Ekranı böl (dikey) |
 | `Ctrl/Cmd + Shift + X` | Element zapper'ı aç/kapat |
+| `Ctrl/Cmd + Shift + P` | Canlı sayfa düzenleyiciyi aç/kapat |
 | `Ctrl/Cmd + Shift + D` | Temiz PDF olarak kaydet |
 | `Alt + ← / →` | Geri / ileri |
 | `Esc` | Paneli/popover'ı kapat, kasa görünümünden çık, adres düzenlemesini iptal et |
@@ -652,6 +728,30 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
   gider: menü dışına tıklamak yerine `Esc` ya da düğmeye tekrar basmak gerekir.
 - Hazır eklenti kimlikleri sabittir; ad/açıklama değişse de açık/kapalı tercihi
   korunur (`app_data_dir/extensions/extensions.json`).
+
+**Ana sayfa (canlı arka plan / yerleşim)**
+
+- Arka plan dosyası tarayıcı deposunda (IndexedDB) tutulur; uygulama verisi
+  temizlenirse ya da profil klasörü silinirse seçim kaybolur. Çok büyük
+  videolar (yüz MB'lar) diskte yer kaplar.
+- IndexedDB'ye erişilemeyen kısıtlı ortamlarda oturumluk belleğe düşer: arka
+  plan o oturum boyunca çalışır, yeniden başlatmada ister.
+- Öğe konumları sahne yüzdesidir; çok küçük pencerelerde öğeler üst üste
+  binebilir (“Varsayılan Konuma Sıfırla” ile geri alınır).
+- Uzak (URL) arka planlar sitenin CORS/`Referer` politikasına tabidir.
+
+**Canlı sayfa düzenleyici**
+
+- Varsayılan olarak **kapalıdır**; açılmadıkça sayfaya araç çubuğu kurulmaz ve
+  olay dinleyicisi eklenmez. Mod sekmeye bağlıdır: sekme değişince kapanır.
+- Kayıt **seçici yolu tabanlıdır** (`body > main > h1:nth-of-type(2)`); site
+  kendi DOM'unu tamamen yenilerse eski düzenleme tutmayabilir, yeniden
+  düzenlemek gerekir.
+- Yerel sayfalarda (`vault://`, `about:blank`) düzenleme kaydedilmez; uzak
+  sayfalar alan adı bazında saklanır (`app_data_dir/editor.json`, üst sınır
+  768 KB).
+- Kurulum sırasında Chrome/Discord gibi korumalı sayfalarda tarayıcının kendi
+  `contentEditable` kısıtları geçerli olabilir.
 
 **Zapper**
 

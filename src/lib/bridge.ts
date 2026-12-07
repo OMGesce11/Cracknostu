@@ -304,3 +304,95 @@ export async function readerExtract(label: string): Promise<ReaderArticle> {
 export async function pdfSave(filename: string, base64: string): Promise<string> {
   return callCommand<string>("pdf_save", { filename, data: base64 });
 }
+
+/* ------------------------------------------------------------------ *
+ * Canlı Web Sayfası Düzenleme Stüdyosu
+ *
+ * Varsayılan olarak kapalıdır: `editorOpen` çağrılmadıkça sayfaya araç
+ * çubuğu kurulmaz. Kaydetme isteği sayfadaki düğmeden gelir; bu yüzden
+ * arayüz açıkken durum düzenli aralıklarla yoklanır.
+ * ------------------------------------------------------------------ */
+
+export type EditorStatus = {
+  /** Düzenleme modu bu sekmede açık mı? */
+  active: boolean;
+  /** Belgenin alan adı. */
+  site: string;
+  /** Bu sitede kayıtlı düzenleme var mı? */
+  saved: boolean;
+  savedAt: string;
+  /** Sayfadaki kaydedilmemiş değişiklik sayısı. */
+  changes: number;
+  /** Sayfadaki “Kaydet” düğmesine basıldı mı? */
+  saveRequested: boolean;
+  /** Sayfadaki “Sıfırla” düğmesine basıldı mı? */
+  resetRequested: boolean;
+  /** Son işlemin sayfada gösterilen sonucu. */
+  message: string;
+};
+
+/** Düzenleme stüdyosunu bu sekmede açar. */
+export async function editorOpen(label: string): Promise<EditorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<EditorStatus>("editor_open", { label });
+  } catch (error) {
+    warn("editor_open", error);
+    return null;
+  }
+}
+
+/** Düzenleme modunu kapatır (sayfadaki değişiklikler görünür kalır). */
+export async function editorClose(label: string): Promise<void> {
+  if (!isTauriRuntime) return;
+  try {
+    await invoke("editor_close", { label });
+  } catch (error) {
+    warn("editor_close", error);
+  }
+}
+
+/** Sayfadaki durumu (değişiklik sayısı, kaydet isteği) döndürür. */
+export async function editorStatus(label: string): Promise<EditorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<EditorStatus>("editor_status", { label });
+  } catch (error) {
+    warn("editor_status", error);
+    return null;
+  }
+}
+
+/** Düzenlemeyi sayfadan alır ve alan adı bazında kaydeder. */
+export async function editorSave(label: string): Promise<EditorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<EditorStatus>("editor_save", { label });
+  } catch (error) {
+    warn("editor_save", error);
+    return null;
+  }
+}
+
+/** Sayfayı orijinaline döndürür ve kayıtlı belgeyi siler. */
+export async function editorReset(label: string): Promise<EditorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<EditorStatus>("editor_reset", { label });
+  } catch (error) {
+    warn("editor_reset", error);
+    return null;
+  }
+}
+
+/** Bir alan adının kayıtlı düzenlemesini sessizce siler. */
+export async function editorForget(site: string): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    await invoke("editor_forget", { site });
+    return true;
+  } catch (error) {
+    warn("editor_forget", error);
+    return false;
+  }
+}
