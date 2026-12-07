@@ -259,15 +259,50 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # artifact'lar alt klasör yapısını korur (linux: appimage/ + deb/,
+      # windows: msi/ + nsis/, android: kök). Yayın adımları düz bir liste
+      # beklediği için hepsini dist/ köküne indiriyoruz.
+      - name: Paketleri dist/ köküne taşı
+        run: |
+          set -euo pipefail
+          echo "::group::İndirilen dosya ağacı"
+          find dist -type f -printf '%P\n' | sort
+          echo "::endgroup::"
+
+          # -mindepth 2 → zaten kökte olan dosyalara (apk) dokunmaz.
+          # -n → aynı adlı dosya varsa üzerine yazmaz, hata da vermez.
+          find dist -mindepth 2 -type f \
+            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.exe' \
+               -o -name '*.msi' -o -name '*.apk' \) \
+            -exec mv -n -v {} dist/ \;
+
+          # Geride kalan boş/doluk alt klasörleri (imza, metadata vb.) temizle.
+          find dist -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+
+          echo "::group::dist/ kökü (taşıma sonrası)"
+          ls -lh dist
+          echo "::endgroup::"
+
       - name: Yayınlanacak dosyaları doğrula
         run: |
           set -euo pipefail
-          ls -lh dist
-          count="$(find dist -maxdepth 1 -type f | wc -l)"
-          echo "Toplam paket dosyası: $count"
-          # .AppImage, .deb, .exe, .msi, .apk → en az 5 dosya beklenir.
-          if [ "$count" -lt 5 ]; then
-            echo "::error::Beklenen paket sayısı bulunamadı (bulunan: $count)"
+          missing=0
+          check() {
+            local label="$1" pattern="$2" found
+            found="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+            echo "$label: $found dosya"
+            if [ "$found" -eq 0 ]; then
+              echo "::error::Eksik paket türü: $label ($pattern)"
+              missing=1
+            fi
+          }
+          check "AppImage" "*.AppImage"
+          check "Debian (.deb)" "*.deb"
+          check "Windows NSIS (-setup.exe)" "*.exe"
+          check "Windows MSI (.msi)" "*.msi"
+          check "Android (.apk)" "*.apk"
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::dist/ kökünde eksik paket var, yayın iptal edildi."
             exit 1
           fi
 
@@ -275,7 +310,9 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum ./* > SHA256SUMS.txt
+          # Yalnızca kökteki dosyalar, kararlı sıralama (alt klasör kalmadı).
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -print0 \
+            | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Releases'e yükle
