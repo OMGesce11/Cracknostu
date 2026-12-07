@@ -39,9 +39,9 @@ export function WebStage({ tab, onHome }: WebStageProps) {
 
   return (
     <div className="flex h-full items-center justify-center p-6">
-      <div className="w-full max-w-[440px] rounded-3xl border border-line/70 bg-panel/85 p-7 text-center shadow-soft backdrop-blur-xl animate-pop">
+      <div className="w-full max-w-[440px] rounded-3xl border border-ink/10 bg-surface p-7 text-center shadow-lift animate-pop">
         <div
-          className="mx-auto grid h-14 w-14 place-items-center rounded-2xl text-[19px] font-bold text-white shadow-[0_18px_32px_-18px_rgba(15,23,42,0.75)]"
+          className="mx-auto grid h-14 w-14 place-items-center rounded-2xl text-[19px] font-bold text-surface shadow-[0_18px_32px_-18px_rgba(11,32,51,0.85)]"
           style={{ background: tintOf(host) }}
         >
           {monogramOf(url)}
@@ -54,7 +54,7 @@ export function WebStage({ tab, onHome }: WebStageProps) {
           {host}
         </h2>
 
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-line/70 bg-white/70 px-3 py-2 text-left">
+        <div className="mt-4 flex items-center gap-2 rounded-xl border border-ink/10 bg-canvas/35 px-3 py-2 text-left">
           {secure ? (
             <Lock size={12} className="shrink-0 text-emerald-600" />
           ) : (
@@ -89,7 +89,7 @@ export function WebStage({ tab, onHome }: WebStageProps) {
         <button
           type="button"
           onClick={onHome}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-[12px] font-semibold text-white shadow-glow transition hover:brightness-105 active:scale-[0.98]"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-[12px] font-semibold text-surface shadow-glow transition hover:brightness-105 active:scale-[0.98]"
         >
           <House size={14} />
           Ana sayfaya dön

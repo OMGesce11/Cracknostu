@@ -29,7 +29,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "relative z-20 flex h-full shrink-0 flex-col rounded-3xl border border-white/60 bg-surface/65 shadow-soft backdrop-blur-xl",
+        "relative z-20 flex h-full shrink-0 flex-col rounded-3xl border border-ink/10 bg-canvas shadow-[inset_0_1px_0_rgba(221,240,255,0.35),0_24px_50px_-32px_rgba(11,32,51,0.7)]",
         "transition-[width] duration-300 ease-out",
         collapsed ? "w-[76px]" : "w-[246px]",
       )}
@@ -41,12 +41,12 @@ export function Sidebar({
           onClick={onToggle}
           title={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
           aria-label={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-inkmuted/70 transition-colors duration-150 hover:bg-white/70 hover:text-ink active:scale-95"
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-inkmuted transition-colors duration-150 hover:bg-surface/70 hover:text-ink active:scale-95"
         >
           {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
         </button>
 
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-white/70 ring-1 ring-white/80 shadow-[0_6px_14px_-10px_rgba(15,23,42,0.45)]">
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-badge/70 ring-1 ring-ink/15 shadow-[0_8px_16px_-12px_rgba(11,32,51,0.75)]">
           <img
             src="/logo-ink.png"
             alt="Cracknostu"
@@ -84,7 +84,7 @@ export function Sidebar({
 
       {/* Alt: yalnızca Ayarlar + Gizlilik */}
       <div className={cn("mt-auto px-2.5 pb-3.5 pt-3", collapsed && "px-2")}>
-        <div className="mb-2 h-px w-full bg-white/70" />
+        <div className="mb-2 h-px w-full bg-ink/12" />
         <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
           <IconButton
             icon={Settings}
@@ -124,8 +124,8 @@ function NavItem({ icon: Icon, label, active, collapsed, onClick, badge }: NavIt
         "group relative flex h-9 items-center gap-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 active:scale-[0.99]",
         collapsed ? "w-9 justify-center" : "w-full px-2.5",
         active
-          ? "bg-white/85 text-ink shadow-[0_2px_10px_rgba(15,23,42,0.06)] ring-1 ring-white/85"
-          : "text-inkmuted hover:bg-white/50 hover:text-ink",
+          ? "bg-surface text-ink shadow-[0_8px_18px_-14px_rgba(11,32,51,0.8)] ring-1 ring-ink/10"
+          : "text-inkmuted hover:bg-surface/55 hover:text-ink",
       )}
     >
       {active && (
@@ -134,11 +134,11 @@ function NavItem({ icon: Icon, label, active, collapsed, onClick, badge }: NavIt
       <Icon
         size={16}
         strokeWidth={2}
-        className={cn("shrink-0", active ? "text-accent" : "text-inkmuted/85")}
+        className={cn("shrink-0", active ? "text-accent" : "text-inkmuted")}
       />
       {!collapsed && <span className="truncate">{label}</span>}
       {!collapsed && badge !== undefined && (
-        <span className="ml-auto rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+        <span className="ml-auto rounded-full bg-accent/12 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
           {badge}
         </span>
       )}

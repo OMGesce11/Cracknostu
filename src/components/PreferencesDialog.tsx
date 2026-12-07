@@ -32,7 +32,7 @@ export function PreferencesDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
       <div
-        className="absolute inset-0 bg-navy/25 backdrop-blur-[3px] animate-fade"
+        className="absolute inset-0 bg-navy/35 backdrop-blur-[3px] animate-fade"
         onClick={onClose}
         aria-hidden
       />
@@ -41,9 +41,9 @@ export function PreferencesDialog({
         role="dialog"
         aria-modal="true"
         aria-label={section === "settings" ? "Ayarlar" : "Gizlilik"}
-        className="relative w-full max-w-[520px] overflow-hidden rounded-3xl border border-line/80 bg-panel shadow-lift animate-pop"
+        className="relative w-full max-w-[520px] overflow-hidden rounded-3xl border border-ink/12 bg-panel shadow-lift animate-pop"
       >
-        <div className="flex items-center gap-2 border-b border-line/70 px-5 pt-4">
+        <div className="flex items-center gap-2 border-b border-ink/10 px-5 pt-4">
           <SectionTab
             active={section === "settings"}
             icon={SettingsIcon}
@@ -61,7 +61,7 @@ export function PreferencesDialog({
             onClick={onClose}
             aria-label="Kapat"
             title="Kapat (Esc)"
-            className="mb-2 ml-auto grid h-8 w-8 place-items-center rounded-xl text-inkmuted transition hover:bg-white hover:text-ink"
+            className="mb-2 ml-auto grid h-8 w-8 place-items-center rounded-xl text-inkmuted transition hover:bg-ink/10 hover:text-ink"
           >
             <X size={15} />
           </button>
@@ -89,8 +89,8 @@ export function PreferencesDialog({
                         className={cn(
                           "flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-[12px] font-semibold transition",
                           active
-                            ? "border-accent/40 bg-accent/8 text-accent"
-                            : "border-line/70 bg-white/60 text-inkmuted hover:bg-white hover:text-ink",
+                            ? "border-accent/50 bg-accent/12 text-accent"
+                            : "border-ink/10 bg-canvas/30 text-inkmuted hover:bg-canvas/50 hover:text-ink",
                         )}
                       >
                         {active && <Check size={12} strokeWidth={3} />}
@@ -101,7 +101,7 @@ export function PreferencesDialog({
                 </div>
               </section>
 
-              <div className="h-px w-full bg-line/70" />
+              <div className="h-px w-full bg-ink/10" />
 
               <ToggleRow
                 title="Ana sayfada kısayollar"
@@ -139,7 +139,7 @@ export function PreferencesDialog({
                 onChange={(value) => onUpdate("sendSearchHints", !value)}
               />
 
-              <div className="flex items-start gap-2.5 rounded-2xl bg-white/60 p-3">
+              <div className="flex items-start gap-2.5 rounded-2xl bg-canvas/35 p-3">
                 <GaugeCircle size={14} className="mt-0.5 shrink-0 text-inkmuted" />
                 <p className="text-[11px] leading-relaxed text-inkmuted">
                   Bu anahtarlar iskelet sürümünde yalnızca tercih olarak saklanır; motor tarafındaki
@@ -150,12 +150,12 @@ export function PreferencesDialog({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-line/70 bg-white/40 px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-ink/10 bg-canvas/30 px-5 py-3.5">
           <span className="text-[10.5px] font-medium text-inkmuted/80">Cracknostu v0.1</span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-accent px-4 py-2 text-[12px] font-semibold text-white shadow-glow transition hover:brightness-105 active:scale-[0.98]"
+            className="rounded-xl bg-accent px-4 py-2 text-[12px] font-semibold text-surface shadow-glow transition hover:brightness-105 active:scale-[0.98]"
           >
             Tamam
           </button>
@@ -212,12 +212,12 @@ function ToggleRow({ title, description, checked, onChange }: ToggleRowProps) {
         onClick={() => onChange(!checked)}
         className={cn(
           "relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors duration-200",
-          checked ? "bg-accent" : "bg-line",
+          checked ? "bg-accent" : "bg-ink/25",
         )}
       >
         <span
           className={cn(
-            "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-200",
+            "absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow-sm transition-all duration-200",
             checked ? "left-[22px]" : "left-0.5",
           )}
         />

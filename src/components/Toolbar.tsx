@@ -111,9 +111,9 @@ export function Toolbar({
 
         <form
           className={cn(
-            "group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-white/80 bg-white/80 px-3.5 backdrop-blur-md",
-            "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-150",
-            "focus-within:border-accent/35 focus-within:bg-white focus-within:ring-4 focus-within:ring-accent/10",
+            "group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-ink/10 bg-surface px-3.5",
+            "shadow-[inset_0_1px_0_rgba(221,240,255,0.55)] transition-all duration-150",
+            "focus-within:border-accent/45 focus-within:ring-4 focus-within:ring-accent/15",
           )}
           onSubmit={(event) => {
             event.preventDefault();
@@ -170,7 +170,7 @@ export function Toolbar({
                   input.focus();
                 }
               }}
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-inkmuted transition hover:bg-ink/10 hover:text-ink"
             >
               <X size={12} strokeWidth={2.6} />
             </button>
@@ -190,8 +190,8 @@ export function Toolbar({
             aria-label="Kasaya kaydet"
             title={saving ? "Kasaya kaydediliyor…" : "Kasaya kaydet (çevrimdışı)"}
             className={cn(
-              "grid h-7 w-7 shrink-0 place-items-center rounded-full border border-transparent text-inkmuted/90 transition",
-              "hover:border-accent/20 hover:bg-accent/8 hover:text-accent active:scale-95",
+              "grid h-7 w-7 shrink-0 place-items-center rounded-full border border-transparent text-inkmuted transition",
+              "hover:border-accent/30 hover:bg-accent/10 hover:text-accent active:scale-95",
               (!canSave || saving) && "pointer-events-none opacity-30",
             )}
           >
@@ -218,8 +218,8 @@ export function Toolbar({
             className={cn(
               "flex h-9 items-center gap-1.5 rounded-xl px-2 transition-all duration-150 active:scale-95",
               shieldOpen
-                ? "bg-white text-accent shadow-sm"
-                : "text-inkmuted hover:bg-white/75 hover:text-ink",
+                ? "bg-surface text-accent shadow-sm ring-1 ring-ink/10"
+                : "text-inkmuted hover:bg-surface/60 hover:text-ink",
             )}
           >
             {shieldPaused ? (
@@ -256,7 +256,7 @@ export function Toolbar({
       </div>
 
       {/* Yükleme göstergesi */}
-      <div className="relative h-[2px] w-full overflow-hidden bg-line/40">
+      <div className="relative h-[2px] w-full overflow-hidden bg-ink/12">
         {tab.loading && (
           <div className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-accent/70 animate-progress" />
         )}

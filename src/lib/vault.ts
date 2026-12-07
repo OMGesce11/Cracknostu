@@ -154,7 +154,7 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   // Yuvarlama bir üst birime taşıyorsa (ör. 1023,9 KB) birim büyütülür.
-  if (value >= 1023.95 && unit < units.length - 1) {
+  if (value >= 1023.5 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }

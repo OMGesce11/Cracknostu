@@ -14,14 +14,14 @@ type OfflineStripProps = {
  */
 export function OfflineStrip({ title, liveUrl, onOpenLive }: OfflineStripProps) {
   return (
-    <div className="mx-2 mb-2 flex h-8 items-center gap-2 overflow-hidden rounded-xl border border-white/70 bg-[linear-gradient(90deg,rgba(37,99,235,0.13),rgba(37,99,235,0.03))] px-2.5 backdrop-blur-md">
-      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/80 text-accent">
+    <div className="mx-2 mb-2 flex h-8 items-center gap-2 overflow-hidden rounded-xl border border-ink/10 bg-[linear-gradient(90deg,#c7e3fb_0%,#ddf0ff_62%,#cfe8fb_100%)] px-2.5">
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-badge/55 text-ink">
         <Zap size={11} strokeWidth={2.6} />
       </span>
       <span className="shrink-0 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-accent">
         Çevrimdışı Kasa Modu
       </span>
-      <span className="h-3 w-px shrink-0 bg-accent/20" />
+      <span className="h-3 w-px shrink-0 bg-ink/15" />
       <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-medium text-inkmuted">
         <HardDriveDownload size={11} className="shrink-0 text-accent/70" />
         <span className="truncate">{title}</span>
@@ -32,7 +32,7 @@ export function OfflineStrip({ title, liveUrl, onOpenLive }: OfflineStripProps) 
           type="button"
           onClick={onOpenLive}
           title="Sayfanın güncel hâlini yeni sekmede aç"
-          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-white/75 px-2 py-1 text-[10.5px] font-semibold text-ink transition hover:bg-white hover:text-accent active:scale-95"
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-surface px-2 py-1 text-[10.5px] font-semibold text-ink ring-1 ring-ink/10 transition hover:bg-badge/45 hover:text-ink active:scale-95"
         >
           <ExternalLink size={10.5} />
           Canlı site

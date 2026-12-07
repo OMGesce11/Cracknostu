@@ -23,7 +23,7 @@
         "resizable": true,
         "decorations": true,
         "theme": "Light",
-        "backgroundColor": "#DCEAF7",
+        "backgroundColor": "#9EC5EC",
         "dragDropEnabled": false
       }
     ],

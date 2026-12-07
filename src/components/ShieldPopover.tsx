@@ -59,7 +59,7 @@ export function ShieldPopover({
         aria-label="Gizlilik kalkanı özeti"
         className={cn(
           "absolute right-0 top-[calc(100%+10px)] z-40 w-[282px] overflow-hidden rounded-2xl",
-          "border border-white/85 bg-white/88 p-3.5 shadow-[0_30px_60px_-30px_rgba(15,23,42,0.45)] backdrop-blur-xl",
+          "border border-ink/12 bg-surface p-3.5 shadow-[0_30px_60px_-26px_rgba(11,32,51,0.75)]",
           "animate-pop",
         )}
       >
@@ -72,7 +72,7 @@ export function ShieldPopover({
             onClick={onClose}
             aria-label="Kapat"
             title="Kapat"
-            className="grid h-6 w-6 place-items-center rounded-full text-inkmuted transition hover:bg-ink/6 hover:text-ink"
+            className="grid h-6 w-6 place-items-center rounded-full text-inkmuted transition hover:bg-ink/10 hover:text-ink"
           >
             <X size={12} strokeWidth={2.6} />
           </button>
@@ -125,7 +125,7 @@ export function ShieldPopover({
         )}
 
         {hosts.length > 0 && (
-          <div className="mt-3 space-y-1 rounded-xl bg-canvas/45 px-2.5 py-2 ring-1 ring-white/70">
+          <div className="mt-3 space-y-1 rounded-xl bg-canvas/30 px-2.5 py-2 ring-1 ring-ink/10">
             {hosts.map((hit) => (
               <div key={hit.host} className="flex items-center justify-between gap-2">
                 <span className="truncate text-[10.5px] font-medium text-inkmuted">{hit.host}</span>
@@ -173,13 +173,13 @@ export function ShieldPopover({
             onClick={() => onToggle(paused)}
             className={cn(
               "relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-200",
-              paused ? "bg-ink/15" : "bg-accent",
+              paused ? "bg-ink/25" : "bg-accent",
               (busy || !snapshot) && "cursor-not-allowed opacity-50",
             )}
           >
             <span
               className={cn(
-                "absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_2px_6px_-2px_rgba(15,23,42,0.6)] transition-all duration-200",
+                "absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-[0_2px_6px_-2px_rgba(11,32,51,0.8)] transition-all duration-200",
                 paused ? "left-[3px]" : "left-[19px]",
               )}
             />

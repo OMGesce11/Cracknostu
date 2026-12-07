@@ -4,22 +4,31 @@
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
-  /* Cracknostu paleti */
-  --color-canvas: #d4e6f8;
-  --color-surface: #eef5fc;
-  --color-panel: #f4f9fe;
-  --color-line: #ccdcee;
-  --color-ink: #0f172a;
-  --color-inkmuted: #55677d;
-  --color-accent: #2563eb;
-  --color-accent-soft: #dbeafe;
-  --color-navy: #0b1b33;
+  /* Cracknostu paleti — beyaz yok, yalnızca mavi tonları */
+  /* Pencere + sol menü zemini */
+  --color-canvas: #9ec5ec;
+  /* İçerik alanı + araç çubuğu */
+  --color-content: #b6d5f4;
+  /* Arama çubuğu, kısayol kartları, aktif sekme */
+  --color-surface: #ddf0ff;
+  /* Logo rozeti */
+  --color-badge: #8ab8e6;
+  /* Yükseltilmiş paneller (diyalog, popover) */
+  --color-panel: #ddf0ff;
+  /* İnce çizgiler */
+  --color-line: #8fb6dd;
+  /* Metin ve ikonlar */
+  --color-ink: #0f2942;
+  --color-inkmuted: #2c5075;
+  --color-accent: #1f5ea8;
+  --color-accent-soft: #c4e1fb;
+  --color-navy: #0b2033;
 
   --radius-4xl: 2rem;
 
-  --shadow-soft: 0 18px 40px -28px rgba(15, 23, 42, 0.45);
-  --shadow-lift: 0 28px 60px -34px rgba(15, 23, 42, 0.55);
-  --shadow-glow: 0 24px 48px -24px rgba(37, 99, 235, 0.45);
+  --shadow-soft: 0 20px 44px -30px rgba(11, 32, 51, 0.55);
+  --shadow-lift: 0 30px 64px -34px rgba(11, 32, 51, 0.6);
+  --shadow-glow: 0 24px 48px -24px rgba(31, 94, 168, 0.5);
 }
 
 @layer base {
@@ -31,22 +40,29 @@
 
   body {
     @apply bg-canvas font-sans text-ink antialiased;
-    background-color: #d4e6f8;
+    background-color: #9ec5ec;
     background-image:
-      radial-gradient(1200px 700px at 15% -12%, rgba(255, 255, 255, 0.62), transparent 58%),
-      radial-gradient(1000px 640px at 88% -6%, rgba(238, 245, 252, 0.75), transparent 55%),
-      radial-gradient(1100px 700px at 105% 108%, rgba(37, 99, 235, 0.1), transparent 60%),
-      linear-gradient(180deg, #d8e9fa 0%, #d0e4f8 55%, #c9dff5 100%);
+      radial-gradient(1150px 640px at 10% -12%, rgba(182, 213, 244, 0.65), transparent 62%),
+      radial-gradient(900px 560px at 94% -10%, rgba(138, 184, 230, 0.45), transparent 60%),
+      radial-gradient(900px 620px at 100% 112%, rgba(31, 94, 168, 0.16), transparent 62%),
+      linear-gradient(180deg, #a4c9ee 0%, #9ec5ec 52%, #96bfe8 100%);
     background-attachment: fixed;
     overflow: hidden;
   }
 
+  /* Tailwind varsayılan halka ofseti beyazdır; paletle değiştirilir. */
+  *,
+  ::before,
+  ::after {
+    --tw-ring-offset-color: #9ec5ec;
+  }
+
   ::selection {
-    background: rgba(37, 99, 235, 0.22);
+    background: rgba(15, 41, 66, 0.18);
   }
 
   :focus-visible {
-    outline: 2px solid rgba(37, 99, 235, 0.55);
+    outline: 2px solid rgba(31, 94, 168, 0.75);
     outline-offset: 2px;
   }
 
@@ -59,7 +75,7 @@
 @layer utilities {
   .scroll-quiet {
     scrollbar-width: thin;
-    scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+    scrollbar-color: rgba(15, 41, 66, 0.28) transparent;
   }
 
   .scroll-quiet::-webkit-scrollbar {
@@ -68,7 +84,7 @@
   }
 
   .scroll-quiet::-webkit-scrollbar-thumb {
-    background: rgba(15, 23, 42, 0.14);
+    background: rgba(15, 41, 66, 0.24);
     border-radius: 999px;
   }
 

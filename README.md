@@ -286,15 +286,23 @@ göründüğünde veya bir panel açıldığında alt webview'ler yeni konuma ta
 
 ## Tasarım
 
+Tek renk ailesi (gök mavisi) kullanılır; arayüzde saf beyaz (`#FFFFFF`) yoktur.
+
 | Rol | Renk |
 | --- | --- |
-| Zemin (canvas) | `#D4E6F8` |
-| Yüzey / kartlar | `#EEF5FC` (yüzde 55–80 opasiteyle) |
-| Panel (yükseltilmiş) | `#F4F9FE` |
-| Vurgu | `#2563EB` |
-| Metin | `#0F172A` |
-| İkincil metin | `#55677D` |
-| Marka laciverti | `#0B1B33` |
+| Pencere + sol kenar çubuğu | `#9EC5EC` |
+| İçerik alanı + araç çubuğu | `#B6D5F4` |
+| Arama alanı, kısayol kartları, aktif sekme | `#DDF0FF` |
+| Logo rozeti / vurgu çipleri | `#8AB8E6` |
+| Çizgi / ayırıcı | `#8FB6DD` |
+| Metin ve simgeler | `#0F2942` |
+| İkincil metin | `#2C5075` |
+| Eylem vurgusu (düğme) | `#1F5EA8` |
+| Perde / marka laciverti | `#0B2033` |
+
+Tailwind jetonları: `bg-canvas`, `bg-content`, `bg-surface`, `bg-badge`,
+`border-line`, `text-ink`, `text-inkmuted`, `bg-accent`. Saf beyaz katman
+kullanılmaz; yarı saydam yüzeyler de bu mavi jetondan türetilir.
 
 Tipografi: **Inter Variable** (npm ile yerel olarak paketlenir, ağ isteği yok).
 Yuvarlaklık: kartlar `24–32px`, düğmeler `12px`. Gölgeler düşük opasiteli ve

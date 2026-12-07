@@ -387,7 +387,7 @@ export default function App() {
           onNewTab={() => handleNewTab()}
         />
 
-        <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/60 bg-surface/55 shadow-soft backdrop-blur-xl">
+        <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-ink/10 bg-content shadow-[0_30px_60px_-34px_rgba(11,32,51,0.8)]">
           <div className="pt-1.5">
             <Toolbar
               tab={activeTab}
@@ -422,10 +422,10 @@ export default function App() {
           {notice && (
             <div
               className={cn(
-                "mx-2 mb-2 flex h-8 items-center gap-2 rounded-xl border px-2.5 text-[11px] font-medium backdrop-blur-md",
+                "mx-2 mb-2 flex h-8 items-center gap-2 rounded-xl border px-2.5 text-[11px] font-semibold",
                 notice.tone === "error"
-                  ? "border-rose-200/70 bg-rose-500/10 text-rose-700"
-                  : "border-emerald-200/70 bg-emerald-500/10 text-emerald-700",
+                  ? "border-rose-800/25 bg-rose-500/20 text-[#6d1220]"
+                  : "border-emerald-800/25 bg-emerald-500/20 text-[#0d4a34]",
               )}
               role="status"
             >
@@ -447,7 +447,7 @@ export default function App() {
             </div>
           )}
 
-          <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden bg-white/35">
+          <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden bg-content">
             {vaultOpen ? (
               <VaultPage
                 entries={vaultEntries}

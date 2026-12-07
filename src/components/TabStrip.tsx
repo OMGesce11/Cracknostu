@@ -45,8 +45,8 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStr
                 "group relative flex h-9 min-w-[136px] max-w-[220px] shrink-0 cursor-default items-center gap-2 rounded-xl pl-2.5 pr-1.5",
                 "text-[13px] transition-all duration-150 outline-none",
                 active
-                  ? "bg-surface/95 text-ink shadow-[0_4px_14px_-8px_rgba(15,23,42,0.35)] ring-1 ring-white/90"
-                  : "text-inkmuted hover:bg-white/45 hover:text-ink",
+                  ? "bg-surface text-ink shadow-[0_8px_18px_-14px_rgba(11,32,51,0.85)] ring-1 ring-ink/10"
+                  : "text-inkmuted hover:bg-surface/45 hover:text-ink",
               )}
             >
               <TabMark tab={tab} />
@@ -62,7 +62,7 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStr
                 onKeyDown={(event) => event.stopPropagation()}
                 className={cn(
                   "grid h-6 w-6 shrink-0 place-items-center rounded-lg text-inkmuted transition",
-                  "hover:bg-ink/8 hover:text-ink",
+                  "hover:bg-ink/10 hover:text-ink",
                   active ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover:opacity-70",
                 )}
               >
@@ -81,13 +81,13 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStr
           onClick={onNewTab}
           aria-label="Yeni sekme"
           title="Yeni sekme (Ctrl+T)"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-inkmuted transition-all duration-150 hover:bg-white/70 hover:text-ink active:scale-95"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-inkmuted transition-all duration-150 hover:bg-surface/60 hover:text-ink active:scale-95"
         >
           <Plus size={16} strokeWidth={2.4} />
         </button>
       </div>
 
-      <span className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-line/60 bg-white/40 px-2 py-1 text-[11px] font-medium text-inkmuted md:flex">
+      <span className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-surface/45 px-2 py-1 text-[11px] font-medium text-inkmuted md:flex">
         {tabs.length} sekme
       </span>
     </div>
@@ -101,7 +101,7 @@ function TabMark({ tab }: { tab: Tab }) {
 
   if (!tab.url) {
     return (
-      <span className="grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-[6px] bg-navy">
+      <span className="grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-[6px] bg-ink">
         <img src="/logo-mark.png" alt="" className="h-full w-full object-cover" draggable={false} />
       </span>
     );
@@ -121,7 +121,7 @@ function TabMark({ tab }: { tab: Tab }) {
   const host = hostOf(tab.url);
   return (
     <span
-      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] text-[9px] font-bold text-white"
+      className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] text-[9px] font-bold text-surface"
       style={{ background: tintOf(host) }}
       aria-hidden
     >

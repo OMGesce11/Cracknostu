@@ -34,9 +34,9 @@ export function IconButton({
         "grid shrink-0 place-items-center rounded-xl transition-all duration-150",
         size === "md" ? "h-9 w-9" : "h-8 w-8",
         tone === "accent"
-          ? "bg-accent text-white shadow-glow hover:brightness-105 active:scale-95"
-          : "text-inkmuted hover:bg-white/75 hover:text-ink active:scale-95",
-        active && tone === "ghost" && "bg-white text-accent shadow-sm",
+          ? "bg-accent text-surface shadow-glow hover:brightness-105 active:scale-95"
+          : "text-inkmuted hover:bg-surface/70 hover:text-ink active:scale-95",
+        active && tone === "ghost" && "bg-surface text-accent shadow-sm ring-1 ring-ink/10",
         disabled && "pointer-events-none opacity-35",
         className,
       )}
