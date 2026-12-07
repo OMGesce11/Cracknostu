@@ -195,7 +195,7 @@ fn create_tab_webview(
                     // Diske yazma ana sayfa yükleme iş parçacığını bekletmesin.
                     let seal_app = app_handle.clone();
                     let seal_url = payload.url().to_string();
-                    tauri::async_runtime::spawn_blocking(move || {
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
                         seal::record_visit(&seal_app, &seal_url, "");
                     });
                 }

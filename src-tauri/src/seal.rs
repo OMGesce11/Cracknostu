@@ -528,15 +528,11 @@ fn ensure_identity(app: &AppHandle) -> Result<Identity, String> {
         }
     };
 
-    let has_master = identity.master.is_some();
-    if has_master {
-        // Ana parola varsa açılışta kilitli başlar (kilit durumu elle açılır).
-        if let Ok(mut unlocked) = UNLOCKED.lock() {
-            if !*unlocked {
-                cache_identity(&identity, false);
-                return Ok(identity);
-            }
-        }
+    // Ana parola varsa açılışta kilitli başlar (kilit durumu elle açılır).
+    // `is_locked()` guard'ı kendi içinde bırakır; burada guard tutulmaz.
+    if identity.master.is_some() && is_locked() {
+        cache_identity(&identity, false);
+        return Ok(identity);
     }
 
     cache_identity(&identity, true);
@@ -562,6 +558,27 @@ fn read_identity_from_store(app: &AppHandle) -> Result<Identity, String> {
 
 fn is_locked() -> bool {
     UNLOCKED.lock().map(|value| !*value).unwrap_or(false)
+}
+
+/// Kilit durumunu yazar.
+///
+/// Guard **bu fonksiyonun içinde** bırakılır; böylece hiçbir `MutexGuard`
+/// bir `.await` üzerinden taşınmaz ve komut future'ları `Send` kalır
+/// (`std::sync::MutexGuard` `Send` değildir — Tauri komutları `Send` ister).
+fn set_unlocked(value: bool) -> Result<(), String> {
+    let mut guard = UNLOCKED.lock().map_err(|_| "Kilit durumu bozuk".to_string())?;
+    *guard = value;
+    Ok(())
+}
+
+/// Bellekteki anahtar kopyasını siler (kilit kapanırken).
+///
+/// Guard tek ifade içinde bırakılır: çağıran `async` fonksiyonlarda `await`
+/// öncesinde tutulmuş bir guard kalmaz.
+fn drop_key() {
+    if let Ok(mut slot) = KEY.lock() {
+        *slot = None;
+    }
 }
 
 /// Çalışan anahtarla işlem yapar.
@@ -645,7 +662,8 @@ pub fn seal_record(
     // Gelen metin geçerli JSON olmalı; aksi hâlde bozuk veri diske yazılmaz.
     serde_json::from_str::<serde_json::Value>(data_json)
         .map_err(|_| "Kayıt geçerli JSON değil".to_string())?;
-    let path_ok = collection_path(app, collection)?;
+    // Koleksiyon adı geçerli mi? (geçersizse dosyaya hiç dokunulmaz)
+    collection_path(app, collection)?;
 
     let at = now_iso();
     let pad = to_hex(&random_bytes(10));
@@ -658,7 +676,6 @@ pub fn seal_record(
             .map(|code| (code, read_index(app, collection)))
     })??;
 
-    let _ = path_ok;
     index.codes.push(code.clone());
     if index.codes.len() > MAX_RECORDS {
         let excess = index.codes.len() - MAX_RECORDS;
@@ -905,10 +922,14 @@ pub async fn seal_master_set(app: AppHandle, password: String) -> Result<SealSta
 #[tauri::command]
 pub async fn seal_master_unlock(app: AppHandle, password: String) -> Result<SealStatus, String> {
     let identity = ensure_identity(&app)?;
-    let Some(master) = identity.master.clone() else {
-        let mut unlocked = UNLOCKED.lock().map_err(|_| "Kilit durumu bozuk".to_string())?;
-        *unlocked = true;
-        return seal_status(app).await;
+    // Ana parola tanımlı değilse kasa zaten açıktır; doğrudan durum döner.
+    // Kilit yazımı kendi bloğunda biter, `await` öncesinde guard kalmaz.
+    let master = match identity.master.clone() {
+        Some(master) => master,
+        None => {
+            set_unlocked(true)?;
+            return seal_status(app.clone()).await;
+        }
     };
 
     let salt = from_hex(&master.salt)?;
@@ -920,10 +941,7 @@ pub async fn seal_master_unlock(app: AppHandle, password: String) -> Result<Seal
         return Err("Ana parola yanlış".to_string());
     }
 
-    {
-        let mut unlocked = UNLOCKED.lock().map_err(|_| "Kilit durumu bozuk".to_string())?;
-        *unlocked = true;
-    }
+    set_unlocked(true)?;
     cache_identity(&identity, true);
 
     seal_status(app).await
@@ -945,10 +963,7 @@ pub async fn seal_master_clear(app: AppHandle, password: String) -> Result<SealS
 
     identity.master = None;
     save_identity(&app, &identity)?;
-    {
-        let mut unlocked = UNLOCKED.lock().map_err(|_| "Kilit durumu bozuk".to_string())?;
-        *unlocked = true;
-    }
+    set_unlocked(true)?;
     seal_status(app).await
 }
 
@@ -957,14 +972,9 @@ pub async fn seal_master_clear(app: AppHandle, password: String) -> Result<SealS
 pub async fn seal_lock(app: AppHandle) -> Result<SealStatus, String> {
     let identity = ensure_identity(&app)?;
     if identity.master.is_some() {
-        {
-            let mut unlocked = UNLOCKED.lock().map_err(|_| "Kilit durumu bozuk".to_string())?;
-            *unlocked = false;
-        }
-        // Anahtar bellekten fiziksel olarak silinir.
-        if let Ok(mut slot) = KEY.lock() {
-            *slot = None;
-        }
+        set_unlocked(false)?;
+        // Anahtar bellekten fiziksel olarak silinir (guard yardımcıda bırakılır).
+        drop_key();
         cache_identity(&identity, false);
     }
     seal_status(app).await
