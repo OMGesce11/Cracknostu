@@ -46,6 +46,39 @@ function warn(scope: string, error: unknown) {
   console.warn(`[cracknostu] ${scope}`, error);
 }
 
+/**
+ * Rust komutunu çağırır. Masaüstü dışında (vite önizlemesi) açık bir hata
+ * fırlatır; çağıran taraf bunu kullanıcıya bilgi olarak gösterir.
+ */
+export async function callCommand<T>(
+  command: string,
+  args?: Record<string, unknown>,
+): Promise<T> {
+  if (!isTauriRuntime) {
+    throw new Error("Bu özellik yalnızca masaüstü uygulamasında kullanılabilir");
+  }
+  return invoke<T>(command, args);
+}
+
+/** Bir olayı dinler; masaüstü dışında sessizce boş bir temizleyici döner. */
+export function onEvent<T>(name: string, handler: (payload: T) => void): () => void {
+  if (!isTauriRuntime) return () => {};
+  let unlisten: UnlistenFn | null = null;
+  let disposed = false;
+
+  void listen<T>(name, (event) => handler(event.payload))
+    .then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    })
+    .catch((error) => warn(`listen:${name}`, error));
+
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
+}
+
 /** Aktif sekmeyi senkronize eder: oluşturur, boyutlandırır, gösterir/gizler. */
 export async function syncTab(request: TabSyncRequest): Promise<void> {
   if (!isTauriRuntime) return;
@@ -88,19 +121,5 @@ export async function closeAllTabWebviews(): Promise<void> {
 
 /** Alt webview'lerden gelen gezinme/yükleme/başlık olaylarını dinler. */
 export function onTabEvent(handler: (event: TabBridgeEvent) => void): () => void {
-  if (!isTauriRuntime) return () => {};
-  let unlisten: UnlistenFn | null = null;
-  let disposed = false;
-
-  void listen<TabBridgeEvent>(TAB_EVENT, (event) => handler(event.payload))
-    .then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    })
-    .catch((error) => warn("listen", error));
-
-  return () => {
-    disposed = true;
-    unlisten?.();
-  };
+  return onEvent<TabBridgeEvent>(TAB_EVENT, handler);
 }

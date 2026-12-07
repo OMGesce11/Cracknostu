@@ -1,6 +1,7 @@
-import { LoaderCircle, Plus, X } from "lucide-react";
+import { LoaderCircle, Plus, X, Zap } from "lucide-react";
 import type { Tab } from "../hooks/useBrowser";
 import { cn, hostOf, monogramOf, tintOf } from "../lib/utils";
+import { isVaultUrl } from "../lib/vault";
 
 type TabStripProps = {
   tabs: Tab[];
@@ -44,8 +45,8 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onNewTab }: TabStr
                 "group relative flex h-9 min-w-[136px] max-w-[220px] shrink-0 cursor-default items-center gap-2 rounded-xl pl-2.5 pr-1.5",
                 "text-[13px] transition-all duration-150 outline-none",
                 active
-                  ? "bg-panel text-ink shadow-soft ring-1 ring-line/80"
-                  : "text-inkmuted hover:bg-white/60 hover:text-ink",
+                  ? "bg-surface/95 text-ink shadow-[0_4px_14px_-8px_rgba(15,23,42,0.35)] ring-1 ring-white/90"
+                  : "text-inkmuted hover:bg-white/45 hover:text-ink",
               )}
             >
               <TabMark tab={tab} />
@@ -102,6 +103,17 @@ function TabMark({ tab }: { tab: Tab }) {
     return (
       <span className="grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-[6px] bg-navy">
         <img src="/logo-mark.png" alt="" className="h-full w-full object-cover" draggable={false} />
+      </span>
+    );
+  }
+
+  if (isVaultUrl(tab.url)) {
+    return (
+      <span
+        className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-accent/12 text-accent"
+        title="Çevrimdışı kasa kaydı"
+      >
+        <Zap size={11} strokeWidth={2.6} />
       </span>
     );
   }

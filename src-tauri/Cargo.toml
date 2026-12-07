@@ -19,6 +19,14 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["unstable"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Kasaya kaydederken sayfanın uzak görsellerini/stil dosyalarını indirmek için.
+reqwest = { version = "0.12", default-features = false, features = [
+  "rustls-tls",
+  "gzip",
+  "brotli",
+  "deflate",
+] }
+base64 = "0.22"
 
 [profile.release]
 codegen-units = 1

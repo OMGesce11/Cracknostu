@@ -1,9 +1,23 @@
-import { ArrowLeft, ArrowRight, Lock, RotateCw, Globe, ShieldCheck, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Globe,
+  HardDriveDownload,
+  LoaderCircle,
+  Lock,
+  RotateCw,
+  ShieldCheck,
+  ShieldOff,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
+import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
-import { cn, isHttps } from "../lib/utils";
+import { cn, hostOf, isHttps } from "../lib/utils";
+import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
+import { ShieldPopover } from "./ShieldPopover";
 
 type ToolbarProps = {
   tab: Tab;
@@ -16,6 +30,16 @@ type ToolbarProps = {
   onDraftChange: (value: string) => void;
   onSubmit: (value: string) => void;
   onOpenPrivacy: () => void;
+  /** Sayfayı çevrimdışı kasaya kaydeder. */
+  onSavePage: () => void;
+  /** Kayıt sürüyor mu? */
+  saving: boolean;
+  /** Kaydedilebilir bir sayfa açık mı? */
+  canSave: boolean;
+  /** Aktif sekmenin kalkan sayaçları. */
+  shield: ShieldSnapshot | null;
+  shieldBusy: boolean;
+  onToggleShield: (enabled: boolean) => void;
 };
 
 export function Toolbar({
@@ -29,8 +53,15 @@ export function Toolbar({
   onDraftChange,
   onSubmit,
   onOpenPrivacy,
+  onSavePage,
+  saving,
+  canSave,
+  shield,
+  shieldBusy,
+  onToggleShield,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [shieldOpen, setShieldOpen] = useState(false);
 
   // Adres çubuğu, sekme değiştiğinde veya gezinme olduğunda güncel adresi gösterir.
   useEffect(() => {
@@ -39,6 +70,11 @@ export function Toolbar({
       input.value = tab.url ?? "";
     }
   }, [tab.url, tab.id]);
+
+  // Popover sekmeye bağlıdır: sekme değişince kapanır.
+  useEffect(() => {
+    setShieldOpen(false);
+  }, [tab.id]);
 
   useEffect(() => {
     const focus = () => {
@@ -51,8 +87,12 @@ export function Toolbar({
     return () => window.removeEventListener("cracknostu:focus-address", focus);
   }, []);
 
+  const offline = isVaultUrl(tab.url);
   const secure = isHttps(tab.url);
-  const hint = hintFor(tab.draft, engine);
+  // Kasa sayfalarında arama ipucu anlamsız; sekme adresi de ipucu üretmez.
+  const hint = offline || tab.draft.trim() === (tab.url ?? "") ? "" : hintFor(tab.draft, engine);
+  const blocked = shield?.total ?? 0;
+  const shieldPaused = shield?.paused ?? false;
 
   return (
     <div className="relative">
@@ -71,9 +111,9 @@ export function Toolbar({
 
         <form
           className={cn(
-            "group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line/80 bg-white/85 px-3.5",
+            "group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-white/80 bg-white/80 px-3.5 backdrop-blur-md",
             "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-150",
-            "focus-within:border-accent/45 focus-within:bg-white focus-within:ring-4 focus-within:ring-accent/10",
+            "focus-within:border-accent/35 focus-within:bg-white focus-within:ring-4 focus-within:ring-accent/10",
           )}
           onSubmit={(event) => {
             event.preventDefault();
@@ -81,7 +121,13 @@ export function Toolbar({
             inputRef.current?.blur();
           }}
         >
-          {tab.url ? (
+          {offline ? (
+            <HardDriveDownload
+              size={13}
+              className="shrink-0 text-accent"
+              aria-label="Çevrimdışı kasa sayfası"
+            />
+          ) : tab.url ? (
             secure ? (
               <Lock size={13} className="shrink-0 text-emerald-600" aria-label="Güvenli bağlantı" />
             ) : (
@@ -130,12 +176,83 @@ export function Toolbar({
             </button>
           )}
 
-          <span className="hidden shrink-0 rounded-full bg-accent/8 px-2.5 py-1 text-[10.5px] font-semibold text-accent sm:block">
-            {hint}
-          </span>
+          {hint && (
+            <span className="hidden shrink-0 rounded-full bg-accent/8 px-2.5 py-1 text-[10.5px] font-semibold text-accent md:block">
+              {hint}
+            </span>
+          )}
+
+          {/* Çevrimdışı kasaya kaydet */}
+          <button
+            type="button"
+            onClick={onSavePage}
+            disabled={!canSave || saving}
+            aria-label="Kasaya kaydet"
+            title={saving ? "Kasaya kaydediliyor…" : "Kasaya kaydet (çevrimdışı)"}
+            className={cn(
+              "grid h-7 w-7 shrink-0 place-items-center rounded-full border border-transparent text-inkmuted/90 transition",
+              "hover:border-accent/20 hover:bg-accent/8 hover:text-accent active:scale-95",
+              (!canSave || saving) && "pointer-events-none opacity-30",
+            )}
+          >
+            {saving ? (
+              <LoaderCircle size={13} className="animate-spin text-accent" />
+            ) : (
+              <HardDriveDownload size={13} strokeWidth={2.2} />
+            )}
+          </button>
         </form>
 
-        <IconButton icon={ShieldCheck} label="Gizlilik" onClick={onOpenPrivacy} />
+        {/* Gizlilik kalkanı + engellenen istek sayacı */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShieldOpen((value) => !value)}
+            aria-label="Gizlilik kalkanı"
+            aria-expanded={shieldOpen}
+            title={
+              blocked > 0
+                ? `Gizlilik kalkanı — ${blocked} istek engellendi`
+                : "Gizlilik kalkanı"
+            }
+            className={cn(
+              "flex h-9 items-center gap-1.5 rounded-xl px-2 transition-all duration-150 active:scale-95",
+              shieldOpen
+                ? "bg-white text-accent shadow-sm"
+                : "text-inkmuted hover:bg-white/75 hover:text-ink",
+            )}
+          >
+            {shieldPaused ? (
+              <ShieldOff size={17} strokeWidth={2} className="text-amber-500" />
+            ) : (
+              <ShieldCheck size={17} strokeWidth={2} />
+            )}
+            {blocked > 0 && (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-[1px] text-[10px] font-bold leading-none",
+                  shieldPaused ? "bg-amber-500/15 text-amber-600" : "bg-accent/10 text-accent",
+                )}
+              >
+                {blocked > 999 ? "999+" : blocked}
+              </span>
+            )}
+          </button>
+
+          {shieldOpen && (
+            <ShieldPopover
+              snapshot={shield}
+              fallbackSite={hostOf(tab.url)}
+              busy={shieldBusy}
+              onToggle={onToggleShield}
+              onOpenSettings={() => {
+                setShieldOpen(false);
+                onOpenPrivacy();
+              }}
+              onClose={() => setShieldOpen(false)}
+            />
+          )}
+        </div>
       </div>
 
       {/* Yükleme göstergesi */}

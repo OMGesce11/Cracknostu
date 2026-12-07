@@ -1,6 +1,5 @@
-import { House, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck } from "lucide-react";
+import { House, PanelLeftClose, PanelLeftOpen, Plus, Settings, ShieldCheck, Vault } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { isTauriRuntime } from "../lib/bridge";
 import { cn } from "../lib/utils";
 import { IconButton } from "./IconButton";
 
@@ -9,8 +8,11 @@ type SidebarProps = {
   onToggle: () => void;
   onHome: () => void;
   onNewTab: () => void;
+  onOpenVault: () => void;
   onOpenPreferences: (section: "settings" | "privacy") => void;
   homeActive: boolean;
+  vaultActive: boolean;
+  vaultCount: number;
 };
 
 export function Sidebar({
@@ -18,70 +20,50 @@ export function Sidebar({
   onToggle,
   onHome,
   onNewTab,
+  onOpenVault,
   onOpenPreferences,
   homeActive,
+  vaultActive,
+  vaultCount,
 }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "relative z-20 flex h-full shrink-0 flex-col rounded-3xl border border-line/70 bg-surface/75 shadow-soft backdrop-blur-xl",
+        "relative z-20 flex h-full shrink-0 flex-col rounded-3xl border border-white/60 bg-surface/65 shadow-soft backdrop-blur-xl",
         "transition-[width] duration-300 ease-out",
-        collapsed ? "w-[78px]" : "w-[252px]",
+        collapsed ? "w-[76px]" : "w-[246px]",
       )}
     >
-      {/* Marka */}
-      <div className={cn("flex items-center gap-3 px-4 pt-4", collapsed && "justify-center px-0")}>
-        <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-navy ring-1 ring-white/15 shadow-[0_14px_26px_-16px_rgba(11,27,51,0.95)]">
-          <img
-            src="/logo-mark.png"
-            alt="Cracknostu"
-            draggable={false}
-            className="h-full w-full object-cover"
-          />
-        </div>
-        {!collapsed && (
-          <div className="min-w-0">
-            <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">
-              Cracknostu
-            </p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-inkmuted">
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  isTauriRuntime ? "bg-emerald-500" : "bg-accent/70",
-                )}
-              />
-              {isTauriRuntime ? "Masaüstü motoru" : "Tarayıcı önizlemesi"}
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Daralt / genişlet */}
-      <div className={cn("px-3 pt-4", collapsed && "px-2")}>
+      {/* Daraltma düğmesi + marka */}
+      <div className={cn("flex items-center gap-2 px-3 pt-3", collapsed && "flex-col gap-2.5 px-0")}>
         <button
           type="button"
           onClick={onToggle}
           title={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
           aria-label={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
-          className={cn(
-            "flex h-9 w-full items-center rounded-xl border border-line/70 bg-white/55 text-[12px] font-medium text-inkmuted",
-            "transition-colors duration-150 hover:bg-white hover:text-ink active:scale-[0.99]",
-            collapsed ? "justify-center" : "justify-start gap-2 px-2.5",
-          )}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-inkmuted/70 transition-colors duration-150 hover:bg-white/70 hover:text-ink active:scale-95"
         >
-          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={15} />}
-          {!collapsed && <span>Daralt</span>}
+          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
         </button>
+
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-white/70 ring-1 ring-white/80 shadow-[0_6px_14px_-10px_rgba(15,23,42,0.45)]">
+          <img
+            src="/logo-ink.png"
+            alt="Cracknostu"
+            draggable={false}
+            className="h-[22px] w-[22px] object-contain"
+          />
+        </div>
+
+        {!collapsed && (
+          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">
+            Cracknostu
+          </span>
+        )}
       </div>
 
       {/* Gezinme */}
-      <nav className={cn("mt-6 flex flex-col gap-1 px-2.5", collapsed && "items-center px-2")}>
-        {!collapsed && (
-          <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-inkmuted/70">
-            Gezinme
-          </p>
-        )}
+      <nav className={cn("mt-6 flex flex-col gap-1", collapsed ? "items-center px-2" : "px-2.5")}>
         <NavItem
           icon={House}
           label="Ana Sayfa"
@@ -90,22 +72,30 @@ export function Sidebar({
           onClick={onHome}
         />
         <NavItem icon={Plus} label="Yeni Sekme" collapsed={collapsed} onClick={onNewTab} />
+        <NavItem
+          icon={Vault}
+          label="Çevrimdışı Kasa"
+          active={vaultActive}
+          collapsed={collapsed}
+          onClick={onOpenVault}
+          badge={vaultCount > 0 ? vaultCount : undefined}
+        />
       </nav>
 
       {/* Alt: yalnızca Ayarlar + Gizlilik */}
       <div className={cn("mt-auto px-2.5 pb-3.5 pt-3", collapsed && "px-2")}>
-        <div className="mb-2 h-px w-full bg-line/70" />
+        <div className="mb-2 h-px w-full bg-white/70" />
         <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
           <IconButton
             icon={Settings}
             label="Ayarlar"
-            className="h-10 w-10"
+            className="h-9 w-9"
             onClick={() => onOpenPreferences("settings")}
           />
           <IconButton
             icon={ShieldCheck}
             label="Gizlilik"
-            className="h-10 w-10"
+            className="h-9 w-9"
             onClick={() => onOpenPreferences("privacy")}
           />
         </div>
@@ -120,9 +110,10 @@ type NavItemProps = {
   active?: boolean;
   collapsed: boolean;
   onClick: () => void;
+  badge?: number;
 };
 
-function NavItem({ icon: Icon, label, active, collapsed, onClick }: NavItemProps) {
+function NavItem({ icon: Icon, label, active, collapsed, onClick, badge }: NavItemProps) {
   return (
     <button
       type="button"
@@ -130,16 +121,27 @@ function NavItem({ icon: Icon, label, active, collapsed, onClick }: NavItemProps
       title={label}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group flex h-10 items-center gap-3 rounded-xl text-[13px] font-medium transition-all duration-150 active:scale-[0.99]",
-        collapsed ? "w-10 justify-center" : "w-full px-3",
+        "group relative flex h-9 items-center gap-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 active:scale-[0.99]",
+        collapsed ? "w-9 justify-center" : "w-full px-2.5",
         active
-          ? "bg-accent text-white shadow-[0_16px_28px_-18px_rgba(37,99,235,0.95)]"
-          : "text-inkmuted hover:bg-white/75 hover:text-ink",
+          ? "bg-white/85 text-ink shadow-[0_2px_10px_rgba(15,23,42,0.06)] ring-1 ring-white/85"
+          : "text-inkmuted hover:bg-white/50 hover:text-ink",
       )}
     >
-      <Icon size={17} strokeWidth={2} />
+      {active && (
+        <span className="absolute left-0.5 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-full bg-accent" />
+      )}
+      <Icon
+        size={16}
+        strokeWidth={2}
+        className={cn("shrink-0", active ? "text-accent" : "text-inkmuted/85")}
+      />
       {!collapsed && <span className="truncate">{label}</span>}
-      {!collapsed && active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white/80" />}
+      {!collapsed && badge !== undefined && (
+        <span className="ml-auto rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+          {badge}
+        </span>
+      )}
     </button>
   );
 }

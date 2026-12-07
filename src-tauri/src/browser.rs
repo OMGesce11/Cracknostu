@@ -16,6 +16,8 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl,
 };
 
+use crate::{shield, vault};
+
 /// Arayüzü çizen ana webview / pencere etiketi.
 pub const MAIN_LABEL: &str = "main";
 
@@ -60,6 +62,8 @@ fn parse_url(raw: &str) -> Result<Url, String> {
 
     match url.scheme() {
         "http" | "https" => Ok(url),
+        // Çevrimdışı kasa sayfaları kendi protokolümüzle açılır.
+        vault::SCHEME if vault::is_vault_url(url.as_str()) => Ok(url),
         other => Err(format!("Desteklenmeyen protokol: {other}")),
     }
 }
@@ -83,16 +87,33 @@ fn create_tab_webview(
     let window_app = app.clone();
 
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
-        // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar engellenir.
+        // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
+        .initialization_script(shield::guard_script())
+        // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
+        // zararlı olarak işaretlenen alan adları engellenir.
         .on_navigation(move |target| {
             let scheme = target.scheme();
-            let allowed = matches!(scheme, "http" | "https");
+            let mut allowed = match scheme {
+                "http" | "https" => true,
+                _ => vault::is_vault_url(target.as_str()),
+            };
+
+            let mut kind = if allowed { "navigate" } else { "blocked" };
+
+            if allowed && scheme != vault::SCHEME {
+                if let Some(host) = target.host_str() {
+                    if shield::is_malware_host(host) {
+                        allowed = false;
+                        kind = "shield";
+                    }
+                }
+            }
 
             emit(
                 &nav_app,
                 TabEvent {
                     label: nav_label.clone(),
-                    kind: if allowed { "navigate" } else { "blocked" },
+                    kind,
                     url: target.to_string(),
                     title: String::new(),
                 },

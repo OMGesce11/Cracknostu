@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useReducer } from "react";
 import { hostOf } from "../lib/utils";
+import { isVaultUrl } from "../lib/vault";
 import { resolveInput, type SearchEngineId } from "../lib/smartUrl";
 
 export type Tab = {
@@ -22,7 +23,7 @@ type BrowserState = {
 };
 
 type Action =
-  | { type: "new-tab"; url?: string }
+  | { type: "new-tab"; url?: string; title?: string }
   | { type: "close-tab"; id: string }
   | { type: "activate"; id: string }
   | { type: "home"; id: string }
@@ -52,6 +53,7 @@ function createTab(): Tab {
 }
 
 function titleFor(url: string): string {
+  if (isVaultUrl(url)) return "Çevrimdışı Kasa";
   const host = hostOf(url);
   return host ? host : "Yeni Sekme";
 }
@@ -81,7 +83,7 @@ function reducer(state: BrowserState, action: Action): BrowserState {
   switch (action.type) {
     case "new-tab": {
       const fresh = createTab();
-      const tab = action.url ? pushUrl(fresh, action.url) : fresh;
+      const tab = action.url ? pushUrl(fresh, action.url, action.title) : fresh;
       return { tabs: [...state.tabs, tab], activeId: tab.id };
     }
 
@@ -174,7 +176,10 @@ export function useBrowser(engine: SearchEngineId) {
     [tabs, activeId],
   );
 
-  const newTab = useCallback((url?: string) => dispatch({ type: "new-tab", url }), []);
+  const newTab = useCallback(
+    (url?: string, title?: string) => dispatch({ type: "new-tab", url, title }),
+    [],
+  );
   const closeTab = useCallback((id: string) => dispatch({ type: "close-tab", id }), []);
   const activate = useCallback((id: string) => dispatch({ type: "activate", id }), []);
   const setDraft = useCallback(
@@ -192,7 +197,7 @@ export function useBrowser(engine: SearchEngineId) {
   );
 
   const openUrl = useCallback(
-    (url: string) => dispatch({ type: "commit", id: activeTab.id, url }),
+    (url: string, title?: string) => dispatch({ type: "commit", id: activeTab.id, url, title }),
     [activeTab.id],
   );
 

@@ -1,4 +1,4 @@
-import { ArrowRight, CornerDownLeft, Search, Sparkles } from "lucide-react";
+import { ArrowRight, CornerDownLeft, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SHORTCUTS } from "../data/shortcuts";
 import { hintFor, SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
@@ -29,22 +29,22 @@ export function HomePage({ engine, showShortcuts, onNavigate }: HomePageProps) {
         {/* Logo + marka */}
         <div className="flex flex-col items-center animate-rise">
           <div className="relative">
-            <span className="absolute -inset-5 rounded-[38px] bg-accent/12 blur-2xl" aria-hidden />
-            <span className="absolute -inset-px rounded-[30px] bg-gradient-to-br from-white/25 to-transparent" aria-hidden />
-            <div className="relative overflow-hidden rounded-[28px] bg-navy p-1 ring-1 ring-white/15 shadow-[0_30px_60px_-32px_rgba(11,27,51,0.9)]">
+            <div
+              className="absolute -inset-7 rounded-full bg-white/35 blur-2xl"
+              aria-hidden
+            />
+            <div className="relative grid h-[122px] w-[122px] place-items-center rounded-full bg-white/55 ring-1 ring-white/80 shadow-[0_26px_54px_-34px_rgba(15,23,42,0.55)] backdrop-blur-md">
+              <span className="absolute inset-[7px] rounded-full ring-1 ring-white/40" aria-hidden />
               <img
-                src="/logo.png"
+                src="/logo-ink.png"
                 alt="Cracknostu korsan logosu"
                 draggable={false}
-                className="h-[88px] w-[164px] rounded-[22px] object-cover"
+                className="h-[88px] w-[88px] object-contain"
               />
             </div>
-            <span className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full border border-line/70 bg-panel shadow-sm">
-              <Sparkles size={13} className="text-accent" />
-            </span>
           </div>
 
-          <h1 className="mt-5 text-[32px] font-semibold leading-none tracking-[-0.035em] text-ink">
+          <h1 className="mt-6 text-[32px] font-semibold leading-none tracking-[-0.035em] text-ink">
             Cracknostu
           </h1>
           <p className="mt-2 text-[12.5px] font-medium text-inkmuted">
@@ -69,7 +69,7 @@ export function HomePage({ engine, showShortcuts, onNavigate }: HomePageProps) {
         >
           <div
             className={cn(
-              "group flex h-[58px] items-center gap-3 rounded-2xl border border-line/80 bg-white/95 px-4",
+              "group flex h-[58px] items-center gap-3 rounded-2xl border border-white/80 bg-white/80 px-4 backdrop-blur-md",
               "shadow-[0_20px_44px_-30px_rgba(15,23,42,0.55)] transition-all duration-150",
               "focus-within:border-accent/45 focus-within:ring-4 focus-within:ring-accent/10",
             )}
@@ -136,8 +136,8 @@ export function HomePage({ engine, showShortcuts, onNavigate }: HomePageProps) {
                     type="button"
                     onClick={() => onNavigate(shortcut.url)}
                     className={cn(
-                      "group flex flex-col items-center gap-2.5 rounded-2xl border border-transparent bg-white/55 px-2 py-3.5",
-                      "transition-all duration-200 hover:-translate-y-0.5 hover:border-line/80 hover:bg-white hover:shadow-soft",
+                      "group flex flex-col items-center gap-2.5 rounded-2xl border border-white/60 bg-white/45 px-2 py-3.5 backdrop-blur-sm",
+                      "transition-all duration-200 hover:-translate-y-0.5 hover:border-white/80 hover:bg-white/80 hover:shadow-soft",
                       "active:translate-y-0 active:scale-[0.98]",
                     )}
                   >

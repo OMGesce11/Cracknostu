@@ -5,9 +5,9 @@
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* Cracknostu paleti */
-  --color-canvas: #dceaf7;
+  --color-canvas: #d4e6f8;
   --color-surface: #eef5fc;
-  --color-panel: #f7fbfe;
+  --color-panel: #f4f9fe;
   --color-line: #ccdcee;
   --color-ink: #0f172a;
   --color-inkmuted: #55677d;
@@ -31,9 +31,12 @@
 
   body {
     @apply bg-canvas font-sans text-ink antialiased;
+    background-color: #d4e6f8;
     background-image:
-      radial-gradient(1100px 620px at 50% -18%, rgba(37, 99, 235, 0.13), transparent 62%),
-      radial-gradient(900px 520px at 100% 108%, rgba(37, 99, 235, 0.08), transparent 60%);
+      radial-gradient(1200px 700px at 15% -12%, rgba(255, 255, 255, 0.62), transparent 58%),
+      radial-gradient(1000px 640px at 88% -6%, rgba(238, 245, 252, 0.75), transparent 55%),
+      radial-gradient(1100px 700px at 105% 108%, rgba(37, 99, 235, 0.1), transparent 60%),
+      linear-gradient(180deg, #d8e9fa 0%, #d0e4f8 55%, #c9dff5 100%);
     background-attachment: fixed;
     overflow: hidden;
   }
