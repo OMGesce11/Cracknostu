@@ -251,6 +251,21 @@
   /* ==================================================================
      3. İNDİRME: işletim sistemi algılama + GitHub canlı sayaç
      ================================================================== */
+  // Sürüm dosyaları: **tek doğruluk kaynağı**. `site/index.html` bağlantıları
+  // ve CI'daki yayın adımları aynı adları kullanır (tireli, sürüm önekli).
+  const RELEASE_BASE = "https://github.com/OMGesce11/Cracknostu/releases/download/latest/";
+  const RELEASE_FILES = {
+    "windows/exe": "Cracknostu-1.0.0-setup.exe",
+    "windows/msi": "Cracknostu-1.0.0.msi",
+    "linux/appimage": "Cracknostu-1.0.0-x86_64.AppImage",
+    "linux/deb": "Cracknostu-1.0.0-amd64.deb",
+    "android/apk": "Cracknostu-1.0.0-universal.apk",
+  };
+  const releaseUrlFor = (platform, file) => {
+    const name = RELEASE_FILES[`${platform}/${file}`];
+    return name ? `${RELEASE_BASE}${name}` : null;
+  };
+
   const PLATFORM_TEXT = {
     windows: { name: "Windows", primary: "Windows için indir (.exe)" },
     linux: { name: "Linux", primary: "Linux için indir (.AppImage)" },
@@ -283,6 +298,8 @@
       const primaryText = $("[data-dl-primary-text]", root);
 
       buttons.forEach((btn) => {
+        const href = releaseUrlFor(btn.dataset.platform, btn.dataset.file);
+        if (href) btn.href = href;
         const sameOS = btn.dataset.platform === detectedOS;
         btn.classList.toggle("is-platform", sameOS);
         btn.setAttribute("aria-label", `${btn.querySelector("strong").textContent} ${btn.querySelector("small").textContent} indir`);

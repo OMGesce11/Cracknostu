@@ -298,6 +298,36 @@ jobs:
 
           find dist -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
 
+          # Yalnızca **tireli, sürüm önekli** beş dosya yayınlanır. Sitedeki
+          # (site/index.html + site/app.js) indirme bağlantıları da bu adları
+          # kullanır; adlar `electron-builder.yml` içinde sabitlenmiştir.
+          VERSION="$(node -e "console.log(require('./package.json').version)")"
+          EXPECTED=(
+            "Cracknostu-$VERSION-setup.exe"
+            "Cracknostu-$VERSION.msi"
+            "Cracknostu-$VERSION-x86_64.AppImage"
+            "Cracknostu-$VERSION-amd64.deb"
+            "Cracknostu-$VERSION-universal.apk"
+          )
+          {
+            echo "Beklenen dosyalar (sürüm $VERSION):"
+            printf '  %s\n' "${EXPECTED[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Beklenmeyen kurulum dosyalarını (eski Tauri adları vb.) at.
+          shopt -s nullglob
+          for file in dist/*.AppImage dist/*.deb dist/*.exe dist/*.msi dist/*.apk; do
+            base="$(basename "$file")"
+            wanted=0
+            for want in "${EXPECTED[@]}"; do
+              [ "$base" = "$want" ] && wanted=1
+            done
+            if [ "$wanted" -eq 0 ]; then
+              echo "::warning::Beklenmeyen paket yayından çıkarıldı: $base"
+              rm -f "$file"
+            fi
+          done
+
           echo "::group::dist/ kökü (taşıma sonrası)"
           ls -lh dist
           echo "::endgroup::"
@@ -305,23 +335,37 @@ jobs:
       - name: Yayınlanacak dosyaları doğrula
         run: |
           set -euo pipefail
+          VERSION="$(node -e "console.log(require('./package.json').version)")"
+          EXPECTED=(
+            "Cracknostu-$VERSION-setup.exe"
+            "Cracknostu-$VERSION.msi"
+            "Cracknostu-$VERSION-x86_64.AppImage"
+            "Cracknostu-$VERSION-amd64.deb"
+            "Cracknostu-$VERSION-universal.apk"
+          )
+
           missing=0
-          check() {
-            local label="$1" pattern="$2" found
-            found="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
-            echo "$label: $found dosya"
-            if [ "$found" -eq 0 ]; then
-              echo "::error::Eksik paket türü: $label ($pattern)"
+          for name in "${EXPECTED[@]}"; do
+            if [ -f "dist/$name" ]; then
+              echo "OK: $name ($(du -h "dist/$name" | cut -f1))"
+            else
+              echo "::error::Eksik paket: $name"
               missing=1
             fi
-          }
-          check "AppImage" "*.AppImage"
-          check "Debian (.deb)" "*.deb"
-          check "Windows NSIS (-setup.exe)" "*.exe"
-          check "Windows MSI (.msi)" "*.msi"
-          check "Android (.apk)" "*.apk"
+          done
           if [ "$missing" -ne 0 ]; then
-            echo "::error::dist/ kökünde eksik paket var, yayın iptal edildi."
+            echo "::error::Beklenen 5 dosyadan biri yok, yayın iptal edildi."
+            exit 1
+          fi
+
+          # Fazladan kurulum dosyası kalmadığından emin ol (yalnızca bu beşi).
+          found="$(find dist -maxdepth 1 -type f \
+            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.exe' \
+               -o -name '*.msi' -o -name '*.apk' \) | wc -l)"
+          echo "Kurulum dosyası sayısı: $found (beklenen 5)"
+          if [ "$found" -ne 5 ]; then
+            echo "::error::dist/ kökünde beklenmeyen dosya var:"
+            ls -1 dist
             exit 1
           fi
 
@@ -359,12 +403,13 @@ jobs:
             dosyasıyla bütünlüğünü doğrulayabilirsin: `sha256sum -c SHA256SUMS.txt`.
 
             Ayrıntılı derleme adımları: `BUILD.md`.
+          # Yalnızca tireli, tam adlı beş paket + özet dosyası yayınlanır.
           files: |
-            dist/*.AppImage
-            dist/*.deb
-            dist/*.exe
+            dist/*-setup.exe
             dist/*.msi
-            dist/*.apk
+            dist/*-x86_64.AppImage
+            dist/*-amd64.deb
+            dist/*-universal.apk
             dist/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

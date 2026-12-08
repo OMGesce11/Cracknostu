@@ -52,7 +52,8 @@ npm run dist:linux      # .AppImage + .deb
 npm run dist:win        # .msi + -setup.exe (Windows'ta)
 ```
 
-Çıktılar `release/` klasörüne düşer:
+Çıktılar `release/` klasörüne düşer. **Dosya adları sabittir** (sitedeki bağlantılar,
+CI'ın yayın adımı ve `electron-builder.yml` aynı adları kullanır):
 
 | Platform | Dosya | Kurulum |
 | --- | --- | --- |
@@ -60,6 +61,11 @@ npm run dist:win        # .msi + -setup.exe (Windows'ta)
 | Linux | `Cracknostu-1.0.0-amd64.deb` | `sudo apt install ./Cracknostu-*.deb` |
 | Windows | `Cracknostu-1.0.0-setup.exe` | Çift tık (yönetici izni gerekmez) |
 | Windows | `Cracknostu-1.0.0.msi` | Çift tık |
+| Android | `Cracknostu-1.0.0-universal.apk` | Telefona kopyala, "bilinmeyen kaynak" onayıyla kur |
+
+`release` işi yalnızca bu **beş tireli dosyayı** yayınlar: farklı adla gelen bir
+paket varsa uyarıyla ayıklanır, beşi tam değilse ya da fazlası varsa yayın
+**iptal edilir** (`scripts/test-downloads.mjs` bunu kilitler).
 
 Paket içeriği:
 
@@ -91,7 +97,7 @@ release  → GitHub Releases / "latest" etiketi
 ### E1.5 Doğrulama
 
 ```bash
-npm test              # tüm süitler + Electron sözleşme + çalışma testleri (1109 kontrol)
+npm test              # tüm süitler + Electron sözleşme + çalışma + marka/indirme testleri (1194 kontrol)
 npx tsc -p tsconfig.json --noEmit
 node scripts/test-electron.mjs
 ```

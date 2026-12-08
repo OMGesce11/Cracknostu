@@ -825,6 +825,31 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
 
 ---
 
+### ADIM 23 — paket içi logo ve güncel indirme bağlantıları
+
+- [x] **Kırık logo düzeltildi.** Electron üretim paketi arayüzü `file://` ile
+  yüklediği için `<img src="/logo-ink.png">` dosya sistemi köküne gidiyor ve
+  görsel kırılıyordu (`.AppImage` / `.exe` içinde boş `alt="Cracknostu"`).
+  Logo artık **modül olarak, `?inline` ile** içe aktarılıyor
+  (`src/lib/brand.ts`): Vite dosyayı `data:image/png;base64,…` olarak gömer.
+  Böylece geliştirme, `.AppImage`, `.exe` ve `asar` içinde birebir aynı görünür —
+  ağ isteği ya da yol çözümlemesi yok. Favicon da göreli (`./logo-mark.png`).
+- [x] **Sitedeki indirme bağlantıları güncellendi.** `site/index.html` (10 düğme)
+  ve `site/app.js` (tek kaynak: `RELEASE_FILES`) artık yalnızca beş tireli
+  dosyayı gösteriyor: `Cracknostu-1.0.0-setup.exe`, `Cracknostu-1.0.0.msi`,
+  `Cracknostu-1.0.0-x86_64.AppImage`, `Cracknostu-1.0.0-amd64.deb`,
+  `Cracknostu-1.0.0-universal.apk`. Eski alt çizgili Tauri adları
+  (`Cracknostu_1.0.0_amd64.AppImage` vb.) tamamen kaldırıldı.
+- [x] **CI yalnızca bu beşini yayınlıyor.** `release` işi beklenmeyen paketleri
+  uyarıyla ayıklar, beş dosya tam değilse ya da fazlası varsa yayını iptal eder;
+  yükleme kalıpları `*-setup.exe`, `*.msi`, `*-x86_64.AppImage`, `*-amd64.deb`,
+  `*-universal.apk` ile sınırlı. `electron-builder.yml` dosya adları sabitlendi.
+- [x] **Doğrulama.** `npm run test:assets` (22) ve `npm run test:downloads` (28)
+  bu sözleşmeyi kilitler: kaynakta mutlak görsel yolu yok, derlemede logo
+  base64 gömülü, site/`app.js`/CI/builder dosya adları birebir aynı.
+
+---
+
 ## Hızlı başlangıç
 
 

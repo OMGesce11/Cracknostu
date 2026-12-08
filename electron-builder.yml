@@ -54,11 +54,13 @@ linux:
     - x-scheme-handler/http
     - x-scheme-handler/https
 
+# Dosya adları **sabit**: site bağlantıları ve CI yayın adımı bu adları
+# birebir kullanır (tireli, sürüm önekli). Yalnızca x64 derlenir.
 appImage:
-  artifactName: Cracknostu-${version}-${arch}.AppImage
+  artifactName: Cracknostu-${version}-x86_64.AppImage
 
 deb:
-  artifactName: Cracknostu-${version}-${arch}.deb
+  artifactName: Cracknostu-${version}-amd64.deb
   # Debian paketi bakıcı alanı zorunlu; package.json'daki yazar ile aynı.
   maintainer: Cracknostu <cracknostu@users.noreply.github.com>
   depends:
