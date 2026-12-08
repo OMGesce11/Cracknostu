@@ -75,16 +75,20 @@ eklentileri `.AppImage` paketinin **içine** gömülür
 Son kullanıcı — Arch Linux kullanıcıları dâhil — hiçbir ek paket kurmaz.
 
 ```bash
-# Debian / Ubuntu (derleme makinesi)
+# Debian / Ubuntu (derleme makinesi) — YALNIZCA çalışma zamanı paketleri
 sudo apt install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav \
-  gstreamer1.0-tools libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+  gstreamer1.0-gl gstreamer1.0-tools
 # Fedora
-sudo dnf install -y gstreamer1-plugins-{base,good,bad-free,bad-free-extras,ugly,libav} \
-  gstreamer1-devel
+sudo dnf install -y gstreamer1-plugins-{base,good,bad-free,bad-free-extras,ugly,libav}
 # Arch (derleme makinesi)
 sudo pacman -S --needed gst-plugins-{base,good,bad,ugly,libav} gstreamer
 ```
+
+> **`-dev` paketlerini kurmayın.** `libgstreamer1.0-dev` Ubuntu 22.04'te
+> `libunwind-dev` ile çakışıp `apt`'yi kilitliyor (`unmet dependencies: …
+> Depends: libunwind-dev`). Uygulama GStreamer başlıklarına derleme zamanında
+> ihtiyaç duymaz; `gst-inspect-1.0` aracı `gstreamer1.0-tools` içinde gelir.
 
 Kontrol:
 

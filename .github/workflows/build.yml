@@ -73,6 +73,9 @@ jobs:
       # Medya kodekleri .AppImage'ın **içine** gömülür (bundleMediaFramework).
       # Kullanıcı — Arch Linux dâhil — hiçbir ek paket kurmaz, YouTube videoları
       # kutudan çıktığı gibi oynar (H.264/AAC → libav, HLS/DASH → good/bad).
+      # Yalnızca **çalışma zamanı** kodek paketleri kurulur. `-dev` paketleri
+      # (libgstreamer1.0-dev …) burada gereksizdir ve Ubuntu 22.04'te
+      # `libunwind-dev` çakışması yüzünden apt'yi kilitler (unmet dependencies).
       - name: GStreamer medya kodekleri (AppImage içine gömülecek)
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -84,9 +87,7 @@ jobs:
             gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav \
             gstreamer1.0-gl \
-            gstreamer1.0-tools \
-            libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev
+            gstreamer1.0-tools
           echo "— GStreamer sürümü —"
           gst-inspect-1.0 --version
           echo "— Kodek denetimi —"

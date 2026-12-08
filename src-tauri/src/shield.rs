@@ -261,13 +261,18 @@ fn normalize(host: &str) -> String {
 /// Sıcak yol: `normalize` + en fazla birkaç `HashSet`/`HashMap` araması
 /// (mikrosaniyeler). Ağ beklemesi, kilit, dosya okuma yok — istek yolunu
 /// hiçbir zaman bloklamaz.
+// `let_and_return`: yerel değişken burada **bilinçli** kullanılıyor; geçici
+// iteratorü doğrudan döndürmek E0597 ("`host` does not live long enough")
+// hatasına yol açıyordu (rustc'nin önerdiği düzeltme).
+#[allow(clippy::let_and_return)]
 pub fn category_for_host(host: &str) -> Option<&'static str> {
     let host = normalize(host);
     if host.is_empty() || is_protected(&host) {
         return None;
     }
     let map = rule_map();
-    suffixes(&host).find_map(|candidate| map.get(candidate).copied())
+    let found = suffixes(&host).find_map(|candidate| map.get(candidate).copied());
+    found
 }
 
 /// Akış/medya dosyası mı? (`…/index.m3u8`, `…/seg-1.m4s?sig=…`)

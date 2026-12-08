@@ -92,6 +92,20 @@ for (const pkg of [
 ]) {
   check(`build.yml: ${pkg} kurulur`, workflow.includes(pkg));
 }
+check("build.yml: gst-inspect aracı kurulur (gstreamer1.0-tools)", workflow.includes("gstreamer1.0-tools"));
+const gstInstallLines = workflow
+  .split("\n")
+  .filter((line) => /^\s+\S/.test(line) && !line.trim().startsWith("#") && /gstreamer/.test(line));
+const gstDevPackages = gstInstallLines.filter((line) => /-dev\b/.test(line));
+check(
+  "build.yml: kurulan GStreamer paketlerinde `-dev` yok (libunwind-dev çakışması)",
+  gstDevPackages.length === 0,
+  gstDevPackages.map((line) => line.trim()).join(", "),
+);
+check(
+  "build.yml: apt adımı tek seferde çözülebilir (yalnızca çalışma zamanı)",
+  /gstreamer1\.0-libav \\\n\s+gstreamer1\.0-gl \\\n\s+gstreamer1\.0-tools\n/.test(workflow),
+);
 check("build.yml: kodek varlığı denetlenir (gst-inspect)", workflow.includes("gst-inspect-1.0"));
 check(
   "build.yml: H.264/AAC/HLS/DASH denetimi",
