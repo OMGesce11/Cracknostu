@@ -1,15 +1,109 @@
-# Cracknostu — kurulum paketleri (Linux + Android)
-
-Proje **Linux** üzerinde geliştiriliyor; bu yüzden kılavuz Linux merkezli:
-`.deb` / `.rpm` / `.AppImage` ve **Android `.apk`** doğrudan Linux'ta üretilir.
-Windows `.msi` / `-setup.exe` Linux'ta derlenemez (bkz. §3) — onlar için hazır
-GitHub Actions iş akışı var.
+# Cracknostu — kurulum paketleri (Linux + Windows + Android)
 
 - Sürüm: **1.0.0**
-- Uygulama kimliği: `com.cracknostu.browser`
-- Teknoloji: Tauri v2 · Rust · React + Vite · Tailwind v4
+- Uygulama kimliği (masaüstü): `app.cracknostu.desktop`
+- **Masaüstü teknolojisi: Electron 33 (gerçek Chromium) + React/Vite**
+- **Mobil teknoloji: Tauri v2 (Android WebView)** — Android'de Electron çalışmaz
 - İkonlar: `src-tauri/icons/` — kaynak `app-icon.png` (1024×1024, korsan logosu);
   `.ico`, `.icns`, Windows Mağaza boyutları, Android mipmap'leri ve iOS seti üretilir.
+
+> **Not:** Aşağıdaki §1–§5 arasındaki Tauri bölümleri **Android** ve eski Tauri
+> masaüstü yolu için geçerlidir. Masaüstü paketleri artık Electron ile üretilir
+> (§E1'de).
+
+---
+
+## E1. Masaüstü: Electron + electron-builder (güncel yol)
+
+Masaüstü artık **gerçek Chromium** ile çalışır: YouTube, Shorts, Chrome Web
+Store ve tüm siteler kutudan çıktığı gibi açılır; H.264/AAC kodekleri
+Chromium'un içindedir, **GStreamer/WebKitGTK kurulumu gerekmez**.
+
+### E1.1 Gereksinimler
+
+- Node.js **20+**
+- Linux paketleri için: `build-essential patchelf libfuse2` (yalnız derleme
+  makinesinde; kullanıcı hiçbir şey kurmaz)
+
+```bash
+sudo apt install -y build-essential patchelf libfuse2
+npm ci
+```
+
+### E1.2 Geliştirme
+
+```bash
+# Arayüz (Vite) + Electron birlikte, canlı yenileme:
+npm run electron:dev
+
+# Yalnız arayüz önizlemesi (tarayıcı; özellikler sessizce devre dışı):
+npm run dev
+```
+
+`electron:dev`, `CRACKNOSTU_DEV_URL=http://localhost:1420` ile Electron'u
+başlatır; üretimde arayüz `dist/index.html` üzerinden `file://` ile yüklenir
+(bu yüzden Vite `base: "./"`).
+
+### E1.3 Paket üretme
+
+```bash
+npm run dist            # ikisi birden (bulunduğun işletim sistemi için)
+npm run dist:linux      # .AppImage + .deb
+npm run dist:win        # .msi + -setup.exe (Windows'ta)
+```
+
+Çıktılar `release/` klasörüne düşer:
+
+| Platform | Dosya | Kurulum |
+| --- | --- | --- |
+| Linux | `Cracknostu-1.0.0-x86_64.AppImage` | `chmod +x` + çift tık |
+| Linux | `Cracknostu-1.0.0-amd64.deb` | `sudo apt install ./Cracknostu-*.deb` |
+| Windows | `Cracknostu-1.0.0-setup.exe` | Çift tık (yönetici izni gerekmez) |
+| Windows | `Cracknostu-1.0.0.msi` | Çift tık |
+
+Paket içeriği:
+
+```
+resources/app.asar          arayüz (dist/) + electron/ (ana süreç, köprüler)
+resources/app-scripts/*.js  sayfa enjeksiyonları (kalkan, turbo, zapper, …)
+```
+
+`app-scripts` **zorunludur**: yoksa gizlilik kalkanı, turbo ve zapper çalışmaz.
+CI, AppImage ve `.deb` içinde bu klasörü açıp doğrular (`test -f
+squashfs-root/resources/app-scripts/turbo.js`).
+
+### E1.4 Otomatik derleme ve yayın
+
+`.github/workflows/build.yml` üç işi paralel çalıştırır:
+
+```
+linux    → electron-builder --linux AppImage deb
+windows  → electron-builder --win nsis msi
+android  → tauri android build -- --apk   (değişmedi)
+release  → GitHub Releases / "latest" etiketi
+```
+
+- `main` dalına push → otomatik; elle çalıştırma: **Actions → Paketler**.
+- `release` işi yalnız üçü de başarılı olursa çalışır; eksik paket türü varsa
+  yayın **iptal edilir** (`::error::Eksik paket türü`).
+- `SHA256SUMS.txt` her çalıştırmada yenilenir.
+
+### E1.5 Doğrulama
+
+```bash
+npm test              # tüm süitler + Electron sözleşme + çalışma testleri (262 kontrol)
+npx tsc -p tsconfig.json --noEmit
+node scripts/test-electron.mjs
+```
+
+`test-electron.mjs` gerçek AES-256-GCM gidiş-dönüşü, kasa protokolü, RAM
+bayrakları ve **komut yüzeyini** (her Tauri komutu Electron'da karşılanıyor mu)
+doğrular. `test-electron-runtime.mjs` ise sahte bir Electron katmanıyla
+`electron/main.cjs`'i **gerçekten yükler** ve IPC komutlarını çağırır: kasa kaydı
+diske yazılıyor mu, `vault://` protokolü CSP ile yanıt veriyor mu,
+`WebContentsView` adres çubuğunun altına boşluksuz oturuyor mu, RAM modu kalıcı
+mı. Ekran gerekmez. Electron ikilisi indirilmeden de koşar:
+`ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci`.
 
 ---
 

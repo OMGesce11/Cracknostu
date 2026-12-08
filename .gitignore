@@ -19,3 +19,6 @@ src-tauri/gen
 .idea
 .DS_Store
 Thumbs.db
+
+# electron-builder çıktıları
+release/

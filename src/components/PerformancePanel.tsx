@@ -1,4 +1,5 @@
-import { Activity, Database, Gauge, Trash2, Wifi, Zap } from "lucide-react";
+import { Activity, Database, Gauge, MemoryStick, Trash2, Wifi, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import {
   formatBytes,
@@ -9,6 +10,14 @@ import {
   type TurboSettings,
   type TurboStats,
 } from "../lib/turbo";
+import {
+  MEMORY_MODE_INFO,
+  readMemoryMode,
+  sleepLabel,
+  writeMemoryMode,
+  type MemoryModeId,
+  type MemoryModeState,
+} from "../lib/memoryMode";
 import { cn } from "../lib/utils";
 import { ToggleRow } from "./ToggleRow";
 
@@ -56,6 +65,24 @@ export function PerformancePanel({
   onClearCache,
   onFastRead,
 }: PerformancePanelProps) {
+  const [memory, setMemory] = useState<MemoryModeState | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void readMemoryMode().then((state) => {
+      if (alive) setMemory(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const chooseMemory = (mode: MemoryModeId) => {
+    void writeMemoryMode(mode).then((state) => {
+      if (state) setMemory(state);
+    });
+  };
+
   return (
     <div className="flex flex-col gap-4" data-performance-panel>
       <div className="flex items-center gap-2">
@@ -192,6 +219,55 @@ export function PerformancePanel({
             : "Bağlantı kontrolü yalnızca TCP el sıkışması yapar; sitenin betikleri çalıştırılmaz."}
         </p>
       </div>
+
+      {memory ? (
+        <div
+          className="rounded-xl border border-line/60 bg-ink/4 p-3"
+          data-performance-memory
+          data-memory-mode={memory.mode}
+        >
+          <div className="flex items-center gap-2">
+            <MemoryStick size={13} strokeWidth={1.6} className="text-inkmuted" />
+            <p className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">RAM Modu</p>
+            <span className="ml-auto text-[calc(10px*var(--cn-text))] text-inkmuted/80">
+              uyku {sleepLabel(memory.sleepAfterMs)} · JS {memory.heapMb} MB · {memory.rendererLimit} işlem
+            </span>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="RAM Modu">
+            {memory.options.map((option) => {
+              const active = option.id === memory.mode;
+              const info = MEMORY_MODE_INFO[option.id];
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-memory-option={option.id}
+                  onClick={() => chooseMemory(option.id)}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 text-[calc(10.5px*var(--cn-text))] font-medium transition-colors",
+                    active
+                      ? "bg-accent/15 text-accent"
+                      : "bg-ink/5 text-inkmuted hover:bg-ink/9 hover:text-ink",
+                  )}
+                >
+                  {info.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="mt-2 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted/80">
+            {MEMORY_MODE_INFO[memory.mode].hint}
+          </p>
+          <p className="mt-1 text-[calc(10px*var(--cn-text))] leading-relaxed text-inkmuted/65">
+            Arka planda bekleyen sekmeler eşik dolunca otomatik uyur (RAM ve donanım çözücüleri
+            serbest kalır; başlık, simge ve adres korunur). Chromium bayrakları bir sonraki açılışta
+            uygulanır{memory.restartRequired ? " — değişiklik için uygulamayı yeniden başlatın" : ""}.
+          </p>
+        </div>
+      ) : null}
 
       <p className="text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted/70">
         Kurtarma ekranı: 502/503/504, DNS hatası ve 10 saniyelik zaman aşımında açılır. Üç seçenek

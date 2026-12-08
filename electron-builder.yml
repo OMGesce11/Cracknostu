@@ -1,0 +1,97 @@
+# electron-builder yapılandırması — masaüstü paketleri (Linux + Windows)
+#
+# Çıktılar:
+#   Linux   → .AppImage, .deb
+#   Windows → .exe (NSIS kurulum), .msi (WiX)
+#
+# Arayüz `dist/` içine Vite ile derlenir; `electron/` ana süreç + köprülerdir.
+# Sayfa enjeksiyon betikleri `src-tauri/scripts/` altında **tek kaynak** olarak
+# durur ve pakete `resources/app-scripts` olarak kopyalanır (Tauri sürümüyle
+# aynı dosyalar; iki kabuk arasında davranış farkı yok).
+
+appId: app.cracknostu.desktop
+productName: Cracknostu
+copyright: Cracknostu
+
+directories:
+  output: release
+  buildResources: src-tauri/icons
+
+# Paketlenen dosyalar: yalnızca çalışma zamanında gerekenler.
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  - "!src-tauri/target/**"
+  - "!src-tauri/src/**"
+
+extraResources:
+  - from: src-tauri/scripts
+    to: app-scripts
+    filter:
+      - "**/*"
+
+asar: true
+compression: normal
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Network;WebBrowser
+  icon: icon.png
+  synopsis: Hızlı, hesapsız masaüstü tarayıcı
+  description: >-
+    Cracknostu — Chromium (Electron) tabanlı, hesapsız masaüstü tarayıcı.
+    Çevrimdışı kasa, eklentiler, ortak imleçler ve gizli dil şifrelemesi
+    (AES-256-GCM) dâhil tüm özellikler kutudan çıktığı gibi çalışır.
+  desktop:
+    entry:
+      Name: Cracknostu
+      Comment: Hızlı, hesapsız masaüstü tarayıcı
+      Categories: Network;WebBrowser;
+  mimeTypes:
+    - x-scheme-handler/http
+    - x-scheme-handler/https
+
+appImage:
+  artifactName: Cracknostu-${version}-${arch}.AppImage
+
+deb:
+  artifactName: Cracknostu-${version}-${arch}.deb
+  # Debian paketi bakıcı alanı zorunlu; package.json'daki yazar ile aynı.
+  maintainer: Cracknostu <cracknostu@users.noreply.github.com>
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libsecret-1-0
+
+win:
+  target:
+    - nsis
+    - msi
+  icon: icon.ico
+  artifactName: Cracknostu-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Cracknostu
+  artifactName: Cracknostu-${version}-setup.${ext}
+
+msi:
+  oneClick: false
+  perMachine: false
+  artifactName: Cracknostu-${version}.${ext}
+
+# Semboller/ikonlar dahil edilmesin (yalnızca arayüz + ana süreç).
+npmRebuild: false
+buildDependenciesFromSource: false

@@ -1,0 +1,595 @@
+{
+  "rules": [
+    {
+      "domain": "doubleclick.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "googlesyndication.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "googleadservices.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "adservice.google.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "amazon-adsystem.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "adnxs.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "adsrvr.org",
+      "category": "reklam"
+    },
+    {
+      "domain": "rubiconproject.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "pubmatic.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "openx.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "casalemedia.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "criteo.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "criteo.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "taboola.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "outbrain.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "zedo.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "adform.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "smartadserver.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "moatads.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "serving-sys.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "media.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "propellerads.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "popads.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "yieldmo.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "sharethrough.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "teads.tv",
+      "category": "reklam"
+    },
+    {
+      "domain": "spotxchange.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "sekindo.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "revcontent.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "mgid.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "adroll.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "yieldlab.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "adition.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "gumgum.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "sizmek.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "flashtalking.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "innovid.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "undertone.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "tremorhub.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "nativo.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "plista.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "ligatus.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "360yield.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "bidswitch.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "smaato.net",
+      "category": "reklam"
+    },
+    {
+      "domain": "unityads.unity3d.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "adcolony.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "applovin.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "vungle.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "chartboost.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "ironsrc.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "startappservice.com",
+      "category": "reklam"
+    },
+    {
+      "domain": "google-analytics.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "analytics.google.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "googletagmanager.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "scorecardresearch.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "quantserve.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "quantcount.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "chartbeat.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "hotjar.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "hotjar.io",
+      "category": "izleyici"
+    },
+    {
+      "domain": "mixpanel.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "segment.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "segment.io",
+      "category": "izleyici"
+    },
+    {
+      "domain": "amplitude.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "fullstory.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "mouseflow.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "crazyegg.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "newrelic.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "nr-data.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "bugsnag.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "clarity.ms",
+      "category": "izleyici"
+    },
+    {
+      "domain": "bat.bing.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "connect.facebook.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "facebook.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "ads.linkedin.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "px.ads.linkedin.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "snap.licdn.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "analytics.tiktok.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "ads.tiktok.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "business-api.tiktok.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "ads.twitter.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "static.ads-twitter.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "analytics.twitter.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "sc-static.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "hs-analytics.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "hs-scripts.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "hubspot.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "intercom.io",
+      "category": "izleyici"
+    },
+    {
+      "domain": "intercomcdn.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "heapanalytics.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "kissmetrics.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "statcounter.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "matomo.cloud",
+      "category": "izleyici"
+    },
+    {
+      "domain": "mc.yandex.ru",
+      "category": "izleyici"
+    },
+    {
+      "domain": "smartlook.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "logrocket.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "lr-ingest.io",
+      "category": "izleyici"
+    },
+    {
+      "domain": "demdex.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "omtrdc.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "2o7.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "everesttech.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "krxd.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "bluekai.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "exelator.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "tapad.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "adsymptotic.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "agkn.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "rlcdn.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "crwdcntrl.net",
+      "category": "izleyici"
+    },
+    {
+      "domain": "adsafeprotected.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "moatpixel.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "doubleverify.com",
+      "category": "izleyici"
+    },
+    {
+      "domain": "coinhive.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "coin-hive.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "cryptoloot.pro",
+      "category": "zararli"
+    },
+    {
+      "domain": "crypto-loot.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "webmine.cz",
+      "category": "zararli"
+    },
+    {
+      "domain": "minero.cc",
+      "category": "zararli"
+    },
+    {
+      "domain": "jsecoin.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "adf.ly",
+      "category": "zararli"
+    },
+    {
+      "domain": "shorte.st",
+      "category": "zararli"
+    },
+    {
+      "domain": "popcash.net",
+      "category": "zararli"
+    },
+    {
+      "domain": "propellerpops.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "onclickads.net",
+      "category": "zararli"
+    },
+    {
+      "domain": "clickadu.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "exoclick.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "juicyads.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "trafficjunky.net",
+      "category": "zararli"
+    },
+    {
+      "domain": "popmyads.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "adcash.com",
+      "category": "zararli"
+    },
+    {
+      "domain": "hilltopads.net",
+      "category": "zararli"
+    },
+    {
+      "domain": "clickaine.com",
+      "category": "zararli"
+    }
+  ],
+  "protected": [
+    "youtube.com",
+    "youtube-nocookie.com",
+    "youtu.be",
+    "ytimg.com",
+    "ggpht.com",
+    "googlevideo.com",
+    "googleapis.com",
+    "gstatic.com",
+    "googleusercontent.com",
+    "gvt1.com",
+    "gvt2.com",
+    "cloudfront.net",
+    "akamaihd.net",
+    "akamaized.net",
+    "akamai.net",
+    "fastly.net",
+    "fastlylb.net",
+    "b-cdn.net",
+    "cdn77.org",
+    "cloudflarestream.com",
+    "videodelivery.net",
+    "mux.com",
+    "vimeocdn.com",
+    "vimeo.com",
+    "jwplatform.com",
+    "jwplayer.com",
+    "brightcove.net",
+    "ttvnw.net",
+    "twitch.tv",
+    "scdn.co",
+    "sndcdn.com",
+    "spotifycdn.com",
+    "soundcloud.com",
+    "dailymotion.com",
+    "dmcdn.net"
+  ],
+  "mediaExtensions": [
+    "m3u8",
+    "mpd",
+    "m4s",
+    "m4v",
+    "mp4",
+    "webm",
+    "ogv",
+    "ogg",
+    "opus",
+    "mkv",
+    "mov",
+    "m4a",
+    "mp3",
+    "aac",
+    "flac",
+    "wav",
+    "vtt",
+    "ts",
+    "cmfv",
+    "cmfa"
+  ]
+}
