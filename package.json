@@ -11,13 +11,13 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "test:logic": "node --experimental-strip-types --test src/lib/split.test.ts src/lib/videoBackground.test.ts src/lib/theme.test.ts src/lib/userscript.test.ts src/lib/overlay.test.ts src/lib/store.test.ts src/lib/home.test.ts src/lib/appearance.test.ts",
+    "test:logic": "node --experimental-strip-types --test src/lib/split.test.ts src/lib/videoBackground.test.ts src/lib/theme.test.ts src/lib/userscript.test.ts src/lib/overlay.test.ts src/lib/store.test.ts src/lib/home.test.ts src/lib/appearance.test.ts src/lib/identity.test.ts src/lib/coBrowse.test.ts",
     "test:pdf": "node --experimental-strip-types --test src/lib/pdf.test.ts",
     "android:init": "tauri android init",
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout",
+    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session",
     "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
     "test:ext": "node scripts/test-extensions.mjs",
     "test:panel": "node scripts/test-store-panel.mjs",
@@ -27,17 +27,19 @@
     "test:records": "node scripts/test-records.mjs",
     "test:privacy": "node scripts/test-privacy-ui.mjs",
     "test:bridge": "node scripts/test-bridge.mjs",
-    "test:layout": "node scripts/test-webview-layout.mjs"
+    "test:layout": "node scripts/test-webview-layout.mjs",
+    "test:session": "node --experimental-strip-types --test src/lib/coBrowseClient.test.ts scripts/test-cobrowse-site.mjs && node scripts/test-cobrowse-panel.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
     "@pdf-lib/fontkit": "^1.1.1",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2",
     "lucide-react": "^1.88.0",
     "pdf-lib": "^1.17.1",
+    "peerjs": "^1.5.5",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "@tauri-apps/plugin-dialog": "^2"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

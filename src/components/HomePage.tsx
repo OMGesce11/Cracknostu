@@ -471,12 +471,19 @@ export function HomePage({
     // `isolate`: negatif z-index'li arka plan katmanı yalnızca bu sahnenin
     // içinde kalır, üstteki kabuğun zemininin arkasına düşüp kaybolmaz.
     <div className="relative isolate h-full w-full overflow-hidden" data-home-stage>
-      {/* Canlı arka plan */}
+      {/*
+        Canlı arka plan **en alt katman**: `z-index: 0` + `pointer-events: none`.
+        Üstteki araç çubuğu/sekme şeridi kabukta `z-index: 40` ile durur ve bu
+        katman `isolate` sayesinde sahnenin dışına taşamaz; böylece arka plan ne
+        olursa olsun adres çubuğu ve düğmeler örtülmez.
+      */}
       {background.kind !== "none" && mediaSource && (
         <div
-          className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+          style={{ zIndex: 0 }}
           aria-hidden
           data-home-background
+          data-layer="background"
         >
           {background.kind === "video" ? (
             <video
@@ -488,7 +495,7 @@ export function HomePage({
               playsInline
               preload="auto"
               // Ekranın ortasına sıkışmış küçük kutu değil: tüm arka planı kaplar.
-              className="fixed inset-0 h-full w-full object-cover -z-10"
+              className="absolute inset-0 h-full w-full object-cover"
               // Bulanıklık kenarlarda saydamlık bırakmasın diye hafif büyütme.
               style={{ filter: styles.filter, transform: "scale(1.04)" }}
               // İlk kare çözülünce “hazırlanıyor” katmanı kapanır.
@@ -514,7 +521,7 @@ export function HomePage({
               style={{ filter: styles.filter, transform: "scale(1.04)" }}
             />
           )}
-          <div className="absolute inset-0" style={{ background: styles.overlay }} />
+          <div className="absolute inset-0 z-0" style={{ background: styles.overlay }} />
         </div>
       )}
 
@@ -537,8 +544,8 @@ export function HomePage({
         />
       )}
 
-      {/* Sahne: öğeler yüzde koordinatlarla serbest yerleşir */}
-      <div ref={stageRef} className="absolute inset-0">
+      {/* Sahne: öğeler yüzde koordinatlarla serbest yerleşir (arka planın üstü) */}
+      <div ref={stageRef} className="absolute inset-0 z-10">
         {HOME_STAGE_ITEMS.map((item) => {
           const block = blocks[item.id];
           if (!block) return null;
@@ -569,7 +576,7 @@ export function HomePage({
         })}
       </div>
 
-      {/* Sahne araçları */}
+      {/* Sahne araçları — arka planın ve sahnenin üstünde, kabuğun altında */}
       <div className="absolute right-3 top-2 z-20 flex items-center gap-1">
         {editing && (
           <>

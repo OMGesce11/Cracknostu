@@ -272,9 +272,53 @@
   ayrıştırır ve etkinleştirir. Şerit sayfayı engellemez, her an kapatılabilir ve
   kapatıldığı hedef için bir daha açılmaz.
 
+### ADIM 10 — katman garantisi, sunucusuz kimlik, ortak tarayıcı, uçtan uca ses
+
+- [x] **Katman hatası kesin çözüldü** — fotoğraf/GIF/`.mp4` yeni sekme arka planı
+  seçildiğinde ya da sekme değiştirildiğinde üstteki adres çubuğu ve sağ üst
+  düğmeler kayboluyordu. Artık kural tek: arka plan katmanı `z-index: 0` +
+  `pointer-events: none`, yeni sekme sahnesi `z-10`, araçlar `z-20`, **araç
+  çubuğu ve sekme şeridi `z-index: 40` / `position: relative`**. `<main>`
+  `relative isolate` olduğu için hiçbir gölge/efekt katmanı bu ikisinin üstüne
+  çıkamaz. `scripts/test-home.mjs` bu sözleşmeyi her medya türü için doğrular.
+- [x] **Sunucusuz kimlik (`CRK-XXXX-XXXX`)** — e-posta yok, sunucu yok, veritabanı
+  yok. Cihazda Web Crypto **ECDSA P-256** anahtar çifti üretilir; kısa kimlik
+  kodu yalnızca **açık anahtardan** türetilir (deterministik). Özel anahtar
+  cihazdan çıkmaz. Dışa aktarım tek satırlık kurtarma anahtarı
+  (`CRK1.<gövde>.<sağlama>`) ya da `.crk` dosyasıdır; aynı anahtar uygulamada
+  **ve** `cracknostu.pages.dev` üzerinde çalışır (site istemcisi
+  `site/cobrowse.js`, biçim birebir test edilir). El sıkışmada kimlik, kodun
+  **ECDSA imzasıyla** doğrulanır — doğrulanamayan imza “misafir” sayılır.
+- [x] **Çok kişili ortak tarayıcı (WebRTC, katılımcı sınırı yok)** — araç
+  çubuğundaki **1.5 px çizgili Kullanıcılar** düğmesi *Ortak Oturum* panelini
+  açar. Sahip “Ortak Tarayıcı Başlat” der, tek tıkla kopyalanan **Oda Kodu**
+  (`CRK-XXXX-XX`) üretilir. **Yıldız topoloji**: konuklar yalnızca sahibe
+  bağlanır, sahip imleç/modu dağıtır → N kişi için N-1 bağlantı açılmaz.
+  Her katılımcının faresi `x, y` **oranı** olarak `RTCDataChannel` üzerinden
+  gönderilir (40 ms kısıtlama, 6 s bayat temizliği) ve kendi rengi + adıyla
+  canlı imleç olarak çizilir. Kabukta `CoBrowseCursors`, açık sayfalarda ise
+  **sayfanın içinde** (`src-tauri/scripts/cursors.js`, `co_cursor_push`) —
+  çünkü alt webview arayüzün üstünde boyanır.
+- [x] **Sadece İzle ↔ Ortak Kullanım** — sahip üst denetimden modu çevirir.
+  `watch` modunda yalnızca imleç gösterilir; `control` modunda konukların
+  tıklama/kaydırma olayları sayfaya uygulanır (`co_page_action`; yalnızca
+  `click|scroll|move`, koordinatlar kırpılır, sayı olarak gömülür). Yetkisiz
+  mesajlar hem istemcide hem Rust tarafında reddedilir.
+- [x] **Uçtan uca şifreli ses** — mikrofon `getUserMedia` ile alınır, PeerJS
+  `call` ile **doğrudan cihazlar arasında** (DTLS-SRTP) akar; hiçbir sunucuda
+  kaydedilmez, sinyal dışında sunucu yoktur. Ses hem odada hem **kimlik
+  koduyla birebir** (`crk-id-…`) kullanılabilir.
+- [x] **Site (`cracknostu.pages.dev`)** — üst menüye **Hesap & Ortak Oturum**
+  paneli eklendi: arkadaşın tarayıcıyı indirmeden oda kodunu yazar, kendi
+  imleci ve sesiyle katılır (`site/cobrowse.js`, sıfır bağımlılık; PeerJS
+  gerektiğinde CDN'den yüklenir). Panel kimliği oluşturur/içe aktarır, kurtarma
+  anahtarını indirir. Tanıtım metni üç yeni gücü vurguluyor: **Sunucusuz
+  Kimlik + Çok Kişili Ortak Tarayıcı + Uçtan Uca Şifreli Sesli Sohbet**.
+
 ---
 
 ## Hızlı başlangıç
+
 
 ### Gereksinimler
 
@@ -319,15 +363,16 @@ npm run dev            # http://localhost:1420
 ### Testler
 
 ```bash
-npm run test:logic     # geometri, menü kaydırması, tema, görünüm 53 ayar, ana sayfa sahnesi, base64 kurtarma koruması, userscript, katman, mağaza adresleri (78)
+npm run test:logic     # geometri, tema, görünüm 53 ayar, ana sayfa, userscript, katman, kimlik + ortak oturum protokolü (121)
 npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulama)
 npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 doğrulama)
 npm run test:panel     # Eklenti Mağazası paneli gerçek render (17 doğrulama)
 npm run test:appearance # Görünüm Stüdyosu gerçek render — 53 ayarın arayüzde olduğu (44 doğrulama)
-npm run test:home      # Yeni sekme sahnesi + canlı arka plan + video katmanı (52 doğrulama)
+npm run test:home      # Yeni sekme sahnesi + canlı arka plan + katman sözleşmesi (55 doğrulama)
 npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 doğrulama)
 npm run test:bridge    # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi (84 doğrulama)
 npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (38 doğrulama)
+npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit
 ```
@@ -607,7 +652,9 @@ gönderir.
 │   ├── test-home.mjs         # Yeni sekme sahnesi + canlı arka plan + video katmanı
 │   ├── test-webview-layout.mjs # Araç çubuğu garantisi (kırpma) + Rust init betiği
 │   ├── test-bridge.mjs       # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi
-│   └── test-editor.mjs       # Sayfa düzenleyici stüdyosu (jsdom, gerçek DOM)
+│   ├── test-editor.mjs       # Sayfa düzenleyici stüdyosu (jsdom, gerçek DOM)
+│   ├── test-cobrowse-site.mjs# site istemcisi ↔ uygulama kimlik/oda uyumu
+│   └── test-cobrowse-panel.mjs# Ortak Oturum paneli render + araç çubuğu denetimi
 ├── index.html
 ├── package.json
 ├── vite.config.ts
@@ -619,6 +666,10 @@ gönderir.
 │   └── fonts/
 │       ├── reader-regular.ttf# temiz PDF için alt küme font (~44 KB)
 │       └── reader-bold.ttf
+├── site/                     # cracknostu.pages.dev (saf HTML/CSS/JS)
+│   ├── index.html            # tanıtım + Hesap & Ortak Oturum paneli
+│   ├── cobrowse.js           # oda istemcisi: kimlik, imleç, ses, ekran (bağımsız)
+│   └── app.js                # sahne, daktilo sloganı, indirme sayacı
 ├── docs/                     # README görselleri
 ├── src/
 │   ├── App.tsx               # yerleşim + köprü + kasa/kalkan eylemleri + kısayollar
@@ -639,6 +690,9 @@ gönderir.
 │   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
 │   │   ├── ExtensionBridgeStrip.tsx # ⚡ Eklenti Köprüsü (mağaza → açık kaynak)
 │   │   ├── VideoBackgroundLoader.tsx # 🎬 Video arka planı hazırlanıyor katmanı
+│   │   ├── CoBrowsePanel.tsx # Ortak Oturum: kimlik, oda kodu, katılımcılar, ses
+│   │   ├── CoBrowseCursors.tsx# canlı çoklu imleç + uzak ekran/ses katmanı
+│   │   ├── IdentityCard.tsx  # CRK kimliği: oluştur / içe aktar / kurtarma
 │   │   ├── HomePage.tsx      # canlı arka plan + sürükle-bırak sahne
 │   │   ├── AppearanceStudio.tsx# Ayarlar → Görünüm: 53 kişiselleştirme ayarı
 │   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
@@ -648,7 +702,8 @@ gönderir.
 │   ├── hooks/
 │   │   ├── useBrowser.ts     # sekme + panel (bölme) durumu
 │   │   ├── useContentRect.ts # içerik alanı ölçümü
-│   │   └── useShieldStats.ts # kalkan sayaç yoklaması
+│   │   ├── useShieldStats.ts # kalkan sayaç yoklaması
+│   │   └── useCoBrowse.ts    # ortak oturum köprüsü (imleç, ses, ekran, kontrol)
 │   ├── lib/
 │   │   ├── bridge.ts         # Tauri komut/olay köprüsü (tarayıcıda sessiz)
 │   │   ├── layout.ts         # yerleşim tipleri ve doğrulama
@@ -667,6 +722,12 @@ gönderir.
 │   │   ├── overlay.ts        # açılır katman kaydı (menü açıkken webview gizle)
 │   │   ├── extensions.ts     # eklenti köprüsü (liste/aç-kapat/ekle/sil)
 │   │   ├── userscript.ts     # .user.js başlık çözümleyici + alan adı eşleşmesi
+│   │   ├── identity.ts       # sunucusuz ECDSA kimlik + CRK kodu + kurtarma anahtarı
+│   │   ├── identityStore.ts  # kimliğin cihazda saklanması ve içe aktarma
+│   │   ├── coBrowse.ts       # ortak oturum protokolü: oda kodu, katılımcı, imleç
+│   │   ├── coBrowseClient.ts # WebRTC istemcisi (host/konuk, ses, ekran, kontrol)
+│   │   ├── coBrowsePeerJs.ts # PeerJS sinyal köprüsü (lazy import, ICE/STUN)
+│   │   ├── clipboard.ts      # panoya kopyalama + kurtarma dosyası indirme
 │   │   ├── reader.ts         # temiz okuma akışı (font + PDF + kayıt)
 │   │   ├── pdf.ts            # sade A4 PDF üreteci (pdf-lib + gömülü fontlar)
 │   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
@@ -686,6 +747,7 @@ gönderir.
     │   ├── shield_guard.js   # sayfa bağlamındaki kalkan
     │   ├── zapper.js         # kutu seçimi, vurgulama, kalıcı kurallar
     │   ├── reader.js         # menü/reklam atlayan içerik çıkarıcı
+    │   ├── cursors.js        # sayfa içi canlı imleç katmanı (ortak oturum)
     │   └── extensions/       # hazır eklentiler: dark_mode, youtube_clean,
     │                          cookie_decline, zoom_boost (.js)
     ├── icons/                # app-icon.png (1024) + .ico + .icns + android/ + ios/
@@ -695,6 +757,7 @@ gönderir.
         ├── background.rs     # arka plan dosyasını asset:// kapsamına ekler
         ├── browser.rs        # panel/sekme motoru + pencereye bağlı webview'ler
         ├── chrome.rs         # window.chrome uyumluluk betiği (Web Store)
+        ├── cursors.rs        # co_cursor_push / co_cursor_clear / co_page_action
         ├── windows.rs        # pencere ayırma, birleştirme, başlangıç bilgisi
         ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
         ├── jsbridge.rs       # eval_with_callback yardımcıları
@@ -774,6 +837,22 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
   kısıtlı veya kaldırılmış) 1×1 saydam yer tutucuyla değiştirilir.
 - Tek arşiv üst sınırı 96 MB; yakalama için toplam 90 s bütçe vardır.
 - Kayıtlar diskte düz HTML olarak durur; şifreleme henüz yok.
+
+**Ortak oturum / ses**
+
+- El sıkışma (SDP/ICE) için **halka açık PeerJS sinyal sunucusu**
+  (`0.peerjs.com`) kullanılır; medya, imleç ve ses oradan geçmez. Kendi
+  sunucunuzu `createPeerJsFactory({ host, port, path, secure })` ile
+  verebilirsiniz.
+- Ses/görüntü **doğrudan** akar; simetrik NAT (TURN yok) arkasındaki bazı
+  ağlarda bağlantı kurulamayabilir.
+- Ekran paylaşımı `getDisplayMedia` üzerinden yapılır. WebView2 bu API'yi
+  her sürümde sunmadığı için izin verilmezse panel net bir uyarı gösterir;
+  imleç paylaşımı ve ses çalışmaya devam eder. Sayfa webview'ünün pikselini
+  Rust tarafında yakalayıp akıtma (native capture) kapsam dışıdır.
+- Ortak oturum gerçek iki cihazla bu ortamda denenmedi (headless Chromium
+  çalışmıyor); protokol, medya ve kimlik akışlarının tamamı sahte PeerJS
+  ağıyla birim testlerden geçiyor.
 
 **Android / mobil**
 

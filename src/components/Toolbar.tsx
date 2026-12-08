@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShieldOff,
   Sparkles,
+  Users,
   X,
   Zap,
 } from "lucide-react";
@@ -89,6 +90,10 @@ type ToolbarProps = {
   /* Yapay zekâ yan paneli */
   aiOpen: boolean;
   onToggleAi: () => void;
+  /* Ortak oturum (WebRTC) */
+  coBrowseOpen: boolean;
+  coBrowseCount: number;
+  onToggleCoBrowse: () => void;
   /* Ana menü */
   privateWindow: boolean;
   onNewTab: () => void;
@@ -191,6 +196,9 @@ export function Toolbar({
   onCopyAddress,
   aiOpen,
   onToggleAi,
+  coBrowseOpen,
+  coBrowseCount,
+  onToggleCoBrowse,
   extensions,
   extensionsBusy,
   onToggleExtension,
@@ -308,7 +316,9 @@ export function Toolbar({
   const shieldPaused = shield?.paused ?? false;
 
   return (
-    <div className="relative">
+    // Üst çubuk **her zaman** en üst katmanda: arka plan katmanı ne olursa olsun
+    // adres çubuğu ve düğmeler örtülmez (`z-index: 40`, `position: relative`).
+    <div className="relative z-40" data-toolbar data-layer="toolbar">
       <div
         data-compactable
         className={cn(
@@ -334,7 +344,7 @@ export function Toolbar({
         <form
           data-address-bar
           className={cn(
-            "group flex min-w-0 flex-1 items-center gap-2.5 rounded-full px-3.5",
+            "group relative z-40 flex min-w-0 flex-1 items-center gap-2.5 rounded-full px-3.5",
             "transition-colors duration-150 focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/25",
             isMobileShell && "order-last basis-full",
           )}
@@ -748,6 +758,37 @@ export function Toolbar({
               onQuickInstall={onQuickInstallExtension}
             />
           )}
+        </div>
+
+        {/* Ortak oturum: imleç + ses + ekran paylaşımı (mobilde yok) */}
+        <div className={cn("relative", isMobileShell && "hidden")}>
+          <button
+            type="button"
+            onClick={onToggleCoBrowse}
+            aria-label="Ortak Oturum"
+            aria-pressed={coBrowseOpen}
+            aria-haspopup="dialog"
+            title={
+              coBrowseCount > 1
+                ? `Ortak oturum: ${coBrowseCount} katılımcı`
+                : "Ortak Tarayıcı Oturumu (imleç, ses, ekran)"
+            }
+            data-cobrowse-toggle
+            className={cn(
+              "relative grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
+              coBrowseOpen
+                ? "bg-accent/12 text-accent"
+                : coBrowseCount > 1
+                  ? "text-[#14503a] hover:bg-[#d7efe1]"
+                  : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+            )}
+          >
+            {/* 1.5 px çizgi kalınlığı: minimalist Users simgesi */}
+            <Users size={16} strokeWidth={1.5} />
+            {coBrowseCount > 1 && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#14503a]" />
+            )}
+          </button>
         </div>
 
         {/* Yapay zekâ yan paneli (mobilde yok) */}

@@ -35,8 +35,11 @@ export function TabStrip({
 
   return (
     <div
+      data-tab-bar
+      data-layer="tabs"
       className={cn(
-        "flex min-h-0",
+        // Sekme şeridi de her zaman üst katmanda (arka plan altında kalmaz).
+        "relative z-40 flex min-h-0",
         vertical ? "h-full w-[178px] flex-col gap-1" : "w-full min-w-0 items-center gap-1",
       )}
     >

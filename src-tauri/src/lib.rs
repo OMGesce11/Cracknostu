@@ -1,6 +1,7 @@
 mod background;
 mod browser;
 mod chrome;
+mod cursors;
 mod editor;
 mod finder;
 mod extensions;
@@ -85,6 +86,10 @@ pub fn run() {
             page::window_fullscreen,
             page::app_quit,
             page::browser_data_clear,
+            // Ortak oturum: imleçler sayfa içinde çizilir (kabuk altında kalmasın).
+            cursors::co_cursor_push,
+            cursors::co_cursor_clear,
+            cursors::co_page_action,
             // Arka plan: seçilen dosya `asset://` kapsamına eklenir (base64 yok).
             background::background_asset_allow,
         ])
