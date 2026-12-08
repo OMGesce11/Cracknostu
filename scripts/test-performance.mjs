@@ -49,6 +49,11 @@ check(
   !/BLOCKLIST\s*\.iter\(\)\s*\.find/.test(shieldRs),
   "eski `BLOCKLIST.iter().find(...)` kaldırılmalı",
 );
+check(
+  "Kalkan: geçici iterator yerel değişkene alınır (E0597)",
+  /let found = suffixes\(&host\)\.find_map\(\|candidate\| map\.get\(candidate\)\.copied\(\)\);/.test(shieldRs) &&
+    /let found = suffixes[\s\S]{0,160}?;\s*\n\s*found\s*\n\}/.test(shieldRs),
+);
 check("Kalkan: kategori araması sonek üzerinden", /suffixes\(&host\)\.find_map\(\|candidate\| map\.get\(candidate\)\.copied\(\)\)/.test(shieldRs));
 check(
   "Kalkan: kategori fonksiyonu ağ/disk beklemez",

@@ -532,6 +532,28 @@ dağıtımda YouTube videoları doğrudan oynar.
   seçmesi, `bundleMediaFramework`, iş akışındaki kodek kurulumu ve paket içi
   denetim). `cargo test` (ua.rs: 6 test) yerelde koşulmalı.
 
+### ADIM 16 — bulut derlemesini durduran iki hata
+
+GitHub Actions derlemesi (Windows + Android + Linux) iki yerde kırılıyordu;
+ikisi de düzeltildi.
+
+- [x] **Rust `E0597` — `shield.rs`.** `category_for_host` içinde geçici
+  iterator doğrudan döndürülüyordu
+  (`suffixes(&host).find_map(...)`), bu yüzden `host` ödüncü blok sonuna kadar
+  yaşayamıyordu (*“`host` does not live long enough”*). İfade rustc'nin
+  önerdiği gibi bir yerel değişkene alındı:
+  `let found = suffixes(&host).find_map(|candidate| map.get(candidate).copied()); found`
+  (`#[allow(clippy::let_and_return)]` gerekçesiyle birlikte belgelendi).
+- [x] **Linux `apt-get` — `build.yml`.** GStreamer adımı `libgstreamer1.0-dev`
+  ve `libgstreamer-plugins-base1.0-dev` kurmaya çalışıyordu; Ubuntu 22.04'te
+  bunlar `libunwind-dev` ile çakışıp
+  *“unmet dependencies … Unable to correct problems, you have held broken
+  packages”* hatası veriyordu. Uygulama GStreamer başlıklarına **derleme
+  zamanında ihtiyaç duymaz**; adım artık yalnızca çalışma zamanı kodek
+  paketlerini kurar (`gstreamer1.0-plugins-base/good/bad/ugly`,
+  `gstreamer1.0-libav`, `gstreamer1.0-gl`, `gstreamer1.0-tools`).
+  `npm run test:media` bu iki hatayı regresyon olarak kilitler.
+
 ---
 
 ## Hızlı başlangıç
