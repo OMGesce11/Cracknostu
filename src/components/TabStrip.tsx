@@ -4,6 +4,7 @@ import type { Tab } from "../hooks/useBrowser";
 import { cn } from "../lib/utils";
 import { Favicon } from "./Favicon";
 import { TabContextMenu, type TabMenuState } from "./TabContextMenu";
+import { LOGO_INK } from "../lib/brand";
 
 type TabStripProps = {
   tabs: Tab[];
@@ -90,7 +91,7 @@ export function TabStrip({
                   <Favicon url={tab.url} size={14} />
                 ) : (
                   <img
-                    src="/logo-ink.png"
+                    src={LOGO_INK}
                     alt=""
                     aria-hidden
                     draggable={false}

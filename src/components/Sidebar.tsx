@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { PreferenceSection } from "./PreferencesDialog";
+import { LOGO_INK } from "../lib/brand";
 
 type SidebarProps = {
   collapsed: boolean;
@@ -72,7 +73,7 @@ export function Sidebar({
         {!collapsed && (
           <div className={cn("flex min-w-0 items-center gap-2", side === "right" && "flex-row-reverse")}>
             <img
-              src="/logo-ink.png"
+              src={LOGO_INK}
               alt=""
               aria-hidden
               draggable={false}

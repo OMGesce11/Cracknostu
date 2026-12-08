@@ -38,6 +38,7 @@ import { cn } from "../lib/utils";
 import { Clock } from "./Clock";
 import { Favicon } from "./Favicon";
 import { VideoBackgroundLoader } from "./VideoBackgroundLoader";
+import { LOGO_INK } from "../lib/brand";
 
 type HomePageProps = {
   engine: SearchEngineId;
@@ -380,7 +381,7 @@ export function HomePage({
     logo: (
       <div className="flex flex-col items-center gap-4">
         <img
-          src="/logo-ink.png"
+          src={LOGO_INK}
           alt="Cracknostu"
           draggable={false}
           className="h-[74px] w-[74px] object-contain opacity-90 animate-fade"
