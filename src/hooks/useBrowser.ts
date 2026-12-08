@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useReducer } from "react";
+import { resolvePopIndex, shouldReplaceDraft } from "../lib/location";
 import { hostOf } from "../lib/utils";
 import { isVaultUrl } from "../lib/vault";
 import { resolveInput, type SearchEngineId } from "../lib/smartUrl";
@@ -38,7 +39,9 @@ type Action =
   | { type: "home"; id: string }
   | { type: "set-draft"; id: string; value: string }
   | { type: "commit"; id: string; url: string; title?: string }
-  | { type: "page-url"; id: string; url: string }
+  | { type: "page-url"; id: string; url: string; title?: string }
+  | { type: "replace-url"; id: string; url: string }
+  | { type: "sync-url"; id: string; url: string }
   | { type: "back"; id: string }
   | { type: "forward"; id: string }
   | { type: "reload"; id: string }
@@ -92,16 +95,28 @@ function updateTab(state: BrowserState, id: string, updater: (tab: Tab) => Tab):
   };
 }
 
-function pushUrl(tab: Tab, url: string, title?: string): Tab {
+/**
+ * Yeni geçmiş girdisi ekler.
+ *
+ * • Kullanıcı gezinmesinde `loading` açıktır; sayfanın kendi bildirdiği SPA
+ *   gezinmelerinde belge yenilenmediği için yükleme göstergesi açılmaz.
+ * • `keepDraft`: kullanıcı adres çubuğuna yazıyorsa yazdığı metin ezilmez
+ *   (Chrome'da da arka plandaki gezinme omnibox'ı temizlemez).
+ */
+type PushOptions = { loading?: boolean; keepDraft?: boolean };
+
+function pushUrl(tab: Tab, url: string, title?: string, options: PushOptions = {}): Tab {
+  const { loading = true, keepDraft = false } = options;
   const history = tab.history.slice(0, tab.index + 1);
   if (history[history.length - 1] !== url) history.push(url);
+  const draft = keepDraft && !shouldReplaceDraft(tab.draft, tab.url) ? tab.draft : url;
   return {
     ...tab,
     url,
-    draft: url,
+    draft,
     history,
     index: history.length - 1,
-    loading: true,
+    loading,
     title: title ?? titleFor(url),
   };
 }
@@ -165,7 +180,46 @@ function reducer(state: BrowserState, action: Action): BrowserState {
     case "page-url":
       return updateTab(state, action.id, (tab) => {
         if (tab.url === action.url) return tab;
-        return pushUrl(tab, action.url);
+        // Ana çerçevenin pushState/yt-navigate-finish bildirimi: belge
+        // yenilenmediği için yükleme göstergesi açılmaz, gezinme geçmişine
+        // normal bir tarayıcı gibi yeni girdi eklenir.
+        return pushUrl(tab, action.url, action.title, { loading: false, keepDraft: true });
+      });
+
+    case "replace-url":
+      return updateTab(state, action.id, (tab) => {
+        if (tab.url === action.url) return tab;
+        // replaceState: geçmiş **büyümez**, mevcut girdi yerinde güncellenir.
+        const history = tab.history.slice();
+        if (tab.index >= 0 && tab.index < history.length) history[tab.index] = action.url;
+        else {
+          history.push(action.url);
+        }
+        return {
+          ...tab,
+          url: action.url,
+          draft: shouldReplaceDraft(tab.draft, tab.url) ? action.url : tab.draft,
+          history,
+          index: Math.max(0, history.length - 1),
+        };
+      });
+
+    case "sync-url":
+      return updateTab(state, action.id, (tab) => {
+        if (tab.url === action.url) return tab;
+        // popstate: geri/ileri. Adres geçmişte varsa imleç oraya taşınır,
+        // yoksa (sayfa kendi girdisini eklemiş) yeni girdi olarak eklenir.
+        const found = resolvePopIndex(tab.history, tab.index, action.url);
+        if (found < 0) {
+          return pushUrl(tab, action.url, undefined, { loading: false, keepDraft: true });
+        }
+        return {
+          ...tab,
+          url: action.url,
+          draft: shouldReplaceDraft(tab.draft, tab.url) ? action.url : tab.draft,
+          index: found,
+          loading: false,
+        };
       });
 
     case "back":
@@ -306,6 +360,22 @@ export function useBrowser(engine: SearchEngineId) {
     (id: string, url: string) => dispatch({ type: "page-url", id, url }),
     [],
   );
+  /**
+   * Ana çerçevenin `replaceState` bildirimi: mevcut geçmiş girdisi yerinde
+   * güncellenir (geçmiş büyümez).
+   */
+  const replaceUrl = useCallback(
+    (id: string, url: string) => dispatch({ type: "replace-url", id, url }),
+    [],
+  );
+  /**
+   * Ana çerçevenin `popstate` bildirimi: geri/ileri gezintisinde imleç
+   * gerçek adrese taşınır (adres yeniden yüklenmez).
+   */
+  const syncUrl = useCallback(
+    (id: string, url: string) => dispatch({ type: "sync-url", id, url }),
+    [],
+  );
   const setLoading = useCallback(
     (id: string, loading: boolean) => dispatch({ type: "loading", id, loading }),
     [],
@@ -360,6 +430,8 @@ export function useBrowser(engine: SearchEngineId) {
     goForward,
     reload,
     pageUrl,
+    replaceUrl,
+    syncUrl,
     setLoading,
     setTitle,
     findTabByLabel,

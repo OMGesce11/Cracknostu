@@ -569,6 +569,45 @@ parti kütüphanedir ve gerekmez.
 - [x] `npm run test:media` bu adı regresyon olarak kilitler
   (`hlsdemux` var, `hlsdl` aranmıyor) — 31 kontrol.
 
+### ADIM 18 — adres çubuğu ve ← / → artık gerçek tarayıcı gibi
+
+İki ayrı hata vardı:
+
+1. **Adres çubuğu reklam iframe'lerini gösteriyordu.** `on_navigation` geri
+   çağrımı her gezinmeyi arayüze "navigate" olarak bildiriyordu; bu geri çağrım
+   çerçeve bilgisi taşımadığı için gizli `<iframe>` çerçevelerinin
+   (`googlesyndication.com`, `doubleclick.net`, `sodar`…) yüklemeleri bile
+   adres çubuğunu ve sekme geçmişini değiştiriyordu.
+2. **SPA gezinmeleri görünmüyordu.** YouTube'da yorum → video, `/shorts/…`,
+   Reddit/GitHub bölüm geçişleri `history.pushState` kullandığı için belge
+   yenilenmiyor, adres çubuğu eski adreste kalıyordu. Geri/İleri düğmeleri de
+   geçmişte gezinmek yerine adresi **yeniden yüklüyordu**.
+
+Çözüm üç katmanlı:
+
+- [x] **Ana çerçeve kilidi (iki taraflı).** `src-tauri/scripts/location.js`
+  ilk satırda `window.top !== window` denetimi yapar; iframe'lerde betik
+  hiç çalışmaz (`window.__cnLocation` bile oluşmaz). Rust `on_navigation`
+  artık **hiçbir** adres olayı yayınlamaz; adres yalnızca ana belge
+  yüklemesinden (`on_page_load`) ve ana çerçevenin `window.location.href`
+  değerinden gelir. `about:` / `data:` / `blob:` alt çerçeveleri artık
+  engellenmez (sayfaları bozuyordu, adrese de yansımıyorlar).
+- [x] **Anlık güncelleme.** `pushState`, `replaceState`, `popstate`,
+  `hashchange` ve `yt-navigate-finish` yakalanır; arayüz `tab_location`
+  komutuyla 200 ms'de bir okur ve adres çubuğunu **sayfa yenilenmeden**
+  günceller. Aynı belgede eski okuma uygulanmaz (belge kimliği + sayaç),
+  yeni `pushState` yükleme göstergesi açmaz, kullanıcı adres çubuğuna
+  yazıyorsa yazdığı metin ezilmez.
+- [x] **Gerçek geçmiş.** ← / → (ve Alt+← / Alt+→) artık `tab_history` ile
+  `history.back()` / `history.forward()` çağırır: aynı sekmenin kendi
+  geçmişinde, SPA girdileri dâhil normal bir tarayıcı gibi gezinir; adres
+  yeniden yüklenmez. Sunucu yönlendirmeleri (`http://` → `https://`) yeni
+  girdi açmaz, mevcut girdiyi günceller.
+
+`npm run test:location` (80 kontrol) bu davranışı kilitler: çerçeve kilidi,
+yayınlanmayan `on_navigation`, okuma köprüsü, imleç çözümü, yönlendirme
+birleştirme ve arayüz kablolaması.
+
 ---
 
 ## Hızlı başlangıç

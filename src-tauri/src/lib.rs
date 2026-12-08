@@ -7,6 +7,7 @@ mod finder;
 mod extensions;
 mod page;
 mod jsbridge;
+mod location;
 mod reader;
 mod seal;
 mod shield;
@@ -81,6 +82,9 @@ pub fn run() {
             browser::tab_close,
             browser::tab_reload,
             browser::tabs_close_all,
+            // Adres çubuğu: yalnızca ana çerçevenin gerçek adresi + yerel geçmiş.
+            location::tab_location,
+            location::tab_history,
             windows::window_boot,
             windows::window_report_tabs,
             windows::window_detach,

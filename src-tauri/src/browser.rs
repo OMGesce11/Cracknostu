@@ -29,7 +29,8 @@ use tauri::{
 
 use crate::state::AppState;
 use crate::{
-    chrome, cursors, editor, extensions, finder, reader, seal, shield, turbo, ua, vault, zapper,
+    chrome, cursors, editor, extensions, finder, location, reader, seal, shield, turbo, ua, vault,
+    zapper,
 };
 
 /// Ana pencerenin etiketi.
@@ -156,6 +157,10 @@ fn create_tab_webview(
         // betiklerinden **önce** hazır olur (Chrome Web Store “Chrome'a ekle”
         // düğmesi ve Google servisleri bu nesneyi arar).
         .initialization_script(chrome::script())
+        // Adres çubuğu: **yalnızca ana çerçeve** (iframe'ler kendini kapatır).
+        // pushState/replaceState/popstate burada yakalanır; Rust `tab_location`
+        // ile okur. Sayfaya IPC verilmez.
+        .initialization_script(location::SCRIPT)
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
@@ -174,38 +179,55 @@ fn create_tab_webview(
         .initialization_script(turbo_script)
         // Akıllı Kurtarma: 10 sn zaman aşımı / 5xx durumunda üç seçenekli ekran.
         .initialization_script(recovery_script)
-        // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
-        // zararlı olarak işaretlenen alan adları engellenir.
+        // Gezinme kararı: bilinmeyen şemalar ve zararlı alan adları engellenir.
+        //
+        // **Adres çubuğu burada güncellenmez.** Bu geri çağrım çerçeve bilgisi
+        // taşımaz; reklam/izleme `<iframe>` çerçeveleri de buraya uğradığı için
+        // eskiden adres çubuğu iframe linkini gösteriyordu. Adres yalnızca ana
+        // belge yüklemesinden (`on_page_load`) ve ana çerçeve betiğinden
+        // (`location.js` → `tab_location`) beslenir.
         .on_navigation(move |target| {
             let scheme = target.scheme();
-            let mut allowed = match scheme {
-                "http" | "https" => true,
-                _ => vault::is_vault_url(target.as_str()),
-            };
+            // `about:blank`, `data:` ve `blob:` alt çerçevelerde yaygındır;
+            // engellenmeleri sayfaları bozar (ve adres çubuğuna yansımazlar).
+            let internal = matches!(scheme, "about" | "data" | "blob");
+            let allowed = internal
+                || matches!(scheme, "http" | "https")
+                || vault::is_vault_url(target.as_str());
 
-            let mut kind = if allowed { "navigate" } else { "blocked" };
+            if !allowed {
+                emit(
+                    &nav_app,
+                    &nav_ui,
+                    TabEvent {
+                        label: nav_label.clone(),
+                        kind: "blocked",
+                        url: target.to_string(),
+                        title: String::new(),
+                    },
+                );
+                return false;
+            }
 
-            if allowed && scheme != vault::SCHEME {
+            if matches!(scheme, "http" | "https") {
                 if let Some(host) = target.host_str() {
                     if shield::is_malware_host(host) {
-                        allowed = false;
-                        kind = "shield";
+                        emit(
+                            &nav_app,
+                            &nav_ui,
+                            TabEvent {
+                                label: nav_label.clone(),
+                                kind: "shield",
+                                url: target.to_string(),
+                                title: String::new(),
+                            },
+                        );
+                        return false;
                     }
                 }
             }
 
-            emit(
-                &nav_app,
-                &nav_ui,
-                TabEvent {
-                    label: nav_label.clone(),
-                    kind,
-                    url: target.to_string(),
-                    title: String::new(),
-                },
-            );
-
-            allowed
+            true
         })
         // Yükleme durumu arayüzde ilerleme çubuğunu besler.
         .on_page_load(move |webview, payload| {
@@ -219,6 +241,20 @@ fn create_tab_webview(
             match payload.event() {
                 PageLoadEvent::Started => {
                     turbo::arm(webview.app_handle(), webview.label(), payload.url().as_str());
+
+                    // **Ana belge** yüklemesi: adres çubuğu burada güncellenir.
+                    // `on_page_load` üst düzey belge için tetiklenir; iframe
+                    // yüklemeleri bu olayı üretmez.
+                    emit(
+                        webview.app_handle(),
+                        &load_ui,
+                        TabEvent {
+                            label: webview.label().to_string(),
+                            kind: "navigate",
+                            url: payload.url().to_string(),
+                            title: String::new(),
+                        },
+                    );
                 }
                 PageLoadEvent::Finished => {
                     // "Yüklendi" ancak sayfa gerçekten çizildiyse geçerlidir;

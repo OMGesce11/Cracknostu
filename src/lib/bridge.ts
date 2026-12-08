@@ -15,9 +15,26 @@ export const MAIN_WINDOW_LABEL = "main";
 export const TAB_EVENT = "tab-event";
 export const MERGE_EVENT = "merge-tabs";
 
+/** Ana çerçevenin adres anlık görüntüsü (Rust `tab_location`). */
+export type PageLocationSnapshot = {
+  href: string;
+  /** "load" | "push" | "replace" | "pop" */
+  mode: string;
+  seq: number;
+  index: number;
+  length: number;
+  /** Belge kimliği (yeni belge yüklenince değişir). */
+  doc: string;
+};
+
 export type TabBridgeEvent = {
   label: string;
-  /** "navigate" | "loading" | "loaded" | "title" | "blocked" | "new-window" */
+  /**
+   * "navigate" | "loading" | "loaded" | "title" | "blocked" | "shield" | "new-window"
+   *
+   * `navigate` artık **yalnızca ana belge** yüklemesinde gelir (`on_page_load`);
+   * iframe/alt çerçeve gezinmeleri adres çubuğuna hiç yansımaz.
+   */
   kind: string;
   url: string;
   title: string;
@@ -174,6 +191,40 @@ export async function reloadTabWebview(label: string): Promise<void> {
     await invoke("tab_reload", { label });
   } catch (error) {
     warn("tab_reload", error);
+  }
+}
+
+/**
+ * Etkin sekmenin **ana çerçeve** adresini okur.
+ *
+ * `pushState` / `replaceState` / `popstate` / `yt-navigate-finish` sonrası
+ * adres çubuğu sayfa yenilenmeden güncellenir. Betik iframe'lerde çalışmadığı
+ * için reklam/izleme çerçeveleri bu değeri asla değiştiremez.
+ */
+export async function readLocation(label: string): Promise<PageLocationSnapshot | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<PageLocationSnapshot | null>("tab_location", { label });
+  } catch (error) {
+    warn("tab_location", error);
+    return null;
+  }
+}
+
+/**
+ * Sekmenin **kendi** geçmişinde geri/ileri gider.
+ *
+ * Adres yeniden yüklenmez; webview'in yerel geçmişi kullanılır (SPA girdileri
+ * dâhil). `true` dönerse gezinme başlatıldı, `false` ise arayüz kendi yerel
+ * yığınına düşer.
+ */
+export async function tabHistory(label: string, direction: "back" | "forward"): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    return await invoke<boolean>("tab_history", { label, direction });
+  } catch (error) {
+    warn("tab_history", error);
+    return false;
   }
 }
 
