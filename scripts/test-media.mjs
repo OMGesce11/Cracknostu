@@ -160,6 +160,16 @@ check(
   "build.yml: .deb içeriği denetlenir",
   workflow.includes("dpkg-deb -c") && workflow.includes("resources/app-scripts/turbo.js"),
 );
+// `set -o pipefail` açıkken `dpkg-deb -c | grep -q` SIGPIPE verir: grep erken
+// çıkar, boru kapanır, dpkg-deb "write error" ile döner → adım kırılır.
+check(
+  "build.yml: deb denetimi SIGPIPE üretmez (grep -F + >/dev/null)",
+  workflow.includes("dpkg-deb -c \"$DEB\" | grep -F 'resources/app-scripts/turbo.js' >/dev/null"),
+);
+check(
+  "build.yml: hiçbir boruda `grep -q` yok (pipefail güvenli)",
+  !/\|[^|\n]*\bgrep\b[^\n]*\s-q\b/.test(workflow),
+);
 check("build.yml: YAML sekmelerle bozulmamış", !/^\t/m.test(workflow));
 
 // Medya ayarları: pipeline bozulmadan yalnız kodek/GPU/önbellek ayarları.

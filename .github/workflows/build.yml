@@ -98,7 +98,10 @@ jobs:
 
           DEB=$(ls release/*.deb | head -1)
           echo "Debian: $DEB"
-          dpkg-deb -c "$DEB" | grep -q 'resources/app-scripts/turbo.js'
+          # `grep -q` eşleşmede hemen çıkar: boru kapanır, `dpkg-deb` SIGPIPE
+          # alır ve `pipefail` yüzünden adım hata verir. Bu yüzden çıktı
+          # sonuna kadar okunur, sonuç `>/dev/null` ile yutulur.
+          dpkg-deb -c "$DEB" | grep -F 'resources/app-scripts/turbo.js' >/dev/null
           rm -rf squashfs-root
 
       - name: Artifacts → Cracknostu-Linux
