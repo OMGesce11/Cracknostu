@@ -1,4 +1,4 @@
-//! Medya motoru ayarları + video tamponu temizliği.
+//! Medya motoru ayarları (otomatik oynatma).
 //!
 //! ## 1) Kesintisiz oynatma (otomatik oynatma)
 //!
@@ -19,19 +19,20 @@
 //! `--autoplay-policy=no-user-gesture-required` bayrağıdır ve
 //! `tauri.conf.json` → `additionalBrowserArgs` içinde verilir.
 //!
-//! ## 2) Video tamponu temizliği
+//! ## 2) Neden `<video>` / `MediaSource` temizliği **yok**?
 //!
-//! `scripts/media.js` yalnızca **ana çerçevede** çalışır ve ekran dışında
-//! kalmış, duraklatılmış eski `<video>` öğelerinin medya tamponlarını bırakır.
-//! Böylece aynı anda açık kalan onlarca Shorts çözücüsü (decoder) RAM'i
-//! doldurmaz. Oynatılan videoya **asla** dokunulmaz.
+//! Bir önceki sürümde ekran dışındaki eski videoların tamponlarını bırakan bir
+//! sayfa betiği (`media.js`) vardı. YouTube Shorts'un oynatıcısı medya
+//! kaynağını kendi yönettiği için bu müdahale kaydırılan videoların
+//! açılmamasına yol açtı; betik **tamamen kaldırıldı**. Artık hiçbir betik
+//! `<video>` öğesine, `MediaSource`/`SourceBuffer` nesnesine ya da oynatma
+//! durumuna dokunmaz. Bellek yönetimi yalnızca iki güvenli yolla yapılır:
+//! otomatik oynatma ayarları (aşağıda) ve arka plan sekmelerini uyutma
+//! (`tab_hibernate`).
 
 use tauri::Webview;
 
-/// Sayfa bağlamındaki video tamponu temizleyici (`initialization_script`).
-pub const CLEANUP_SCRIPT: &str = include_str!("../scripts/media.js");
-
-/// Alt webview'e medya ayarlarını uygular.
+/// Alt webview'e otomatik oynatma ayarlarını uygular.
 ///
 /// Kapanış `with_webview` ile **ana iş parçacığında** çalışır; bu yüzden
 /// çağrı `tab_sync` (iş parçacığı) içinden güvenlidir. Hata olsa bile sekme

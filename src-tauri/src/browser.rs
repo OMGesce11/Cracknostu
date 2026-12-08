@@ -161,10 +161,6 @@ fn create_tab_webview(
         // pushState/replaceState/popstate burada yakalanır; Rust `tab_location`
         // ile okur. Sayfaya IPC verilmez.
         .initialization_script(location::SCRIPT)
-        // Video tamponu temizliği: ekran dışındaki eski <video> öğelerinin
-        // çözücü/tamponları bırakılır (RAM sızıntısı koruması). Yalnızca ana
-        // çerçevede çalışır, oynatılan videoya dokunmaz.
-        .initialization_script(media::CLEANUP_SCRIPT)
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
