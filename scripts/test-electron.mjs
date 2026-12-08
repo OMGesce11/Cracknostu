@@ -500,6 +500,13 @@ function decryptFails(seal, collection, code) {
   check("iş akışı: Releases → latest", workflow.includes("tag_name: latest") && workflow.includes("softprops/action-gh-release"));
   check("iş akışı: push ile otomatik", /push:\s*\n\s*branches: \[main\]/.test(workflow));
   check("iş akışı: YAML sekmelerle bozulmamış", !/^\t/m.test(workflow));
+  check("paketleme: asar açık (paket app.asar olur)", /^asar: true$/m.test(builder));
+  check(
+    "iş akışı: AppImage içinde app.asar doğrulanır",
+    workflow.includes("test -f squashfs-root/resources/app.asar") &&
+      !/test -d squashfs-root\/resources\/app$/m.test(workflow),
+  );
+
 
   check("yapı: dist/index.html var (paketlenebilir)", fs.existsSync(path.join(root, "dist/index.html")));
   const indexHtml = read("dist", "index.html");

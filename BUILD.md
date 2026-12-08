@@ -69,8 +69,8 @@ resources/app-scripts/*.js  sayfa enjeksiyonları (kalkan, turbo, zapper, …)
 ```
 
 `app-scripts` **zorunludur**: yoksa gizlilik kalkanı, turbo ve zapper çalışmaz.
-CI, AppImage ve `.deb` içinde bu klasörü açıp doğrular (`test -f
-squashfs-root/resources/app-scripts/turbo.js`).
+CI paketi açıp doğrular: `resources/app.asar` (arayüz + ana süreç, asar başlığında
+`main.cjs`/`preload.cjs` aranır) ve `resources/app-scripts/*.js`.
 
 ### E1.4 Otomatik derleme ve yayın
 
@@ -91,7 +91,7 @@ release  → GitHub Releases / "latest" etiketi
 ### E1.5 Doğrulama
 
 ```bash
-npm test              # tüm süitler + Electron sözleşme + çalışma testleri (262 kontrol)
+npm test              # tüm süitler + Electron sözleşme + çalışma testleri (264 kontrol)
 npx tsc -p tsconfig.json --noEmit
 node scripts/test-electron.mjs
 ```
