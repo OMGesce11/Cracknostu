@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { dateFormatter, twoDigits } from "../lib/utils";
+import { twoDigits } from "../lib/utils";
 
 export function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -25,7 +25,6 @@ export function Clock() {
           {seconds}
         </span>
       </div>
-      <p className="mt-2.5 text-[calc(12.5px*var(--cn-text))] font-medium text-inkmuted">{dateFormatter.format(now)}</p>
     </div>
   );
 }

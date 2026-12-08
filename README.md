@@ -403,6 +403,52 @@
   sırası, sayfa betiklerinin metinleri, panel/kurtarma ekranı/şeridin gerçek
   render'ı). `npm run build` ve `tsc --noEmit` temiz.
 
+### ADIM 13 — dinamik siteler iskelette takılmıyor, tarih çakışması bitti
+
+Bildirilen iki hata: **YouTube'un video listesi gri iskelet kutularında
+kalıyordu** (başlık ve simge geliyor, içerik gelmiyor) ve **üst ortadaki tarih
+`Cracknostu` pencere başlığının üzerine biniyordu**.
+
+- [x] **Ağ katmanı artık siteleri kıramaz (`turbo.js`).** Üç ayrı hata
+  birleşiyordu: (1) 1,5 MB üstü yanıtların **reddedilmesi**, YouTube'un
+  `youtubei.googleapis.com` JSON yanıtını ve `googlevideo` medya parçalarını
+  düşürüyordu; (2) önbelleğe **JavaScript** yazılıp sonraki açılışta
+  `Application/octet-stream` MIME'ıyla geri verilmesi Polymer tabanlı
+  çalışmayı kırıyordu; (3) `response.clone().arrayBuffer()` zincirindeki
+  yakalanmayan söz reddi isteği sessizce askıda bırakıyordu. Düzeltmeler:
+  `PROTECTED_HOSTS` (`youtube.com`, `youtube-nocookie.com`, `youtu.be`,
+  `ytimg.com`, `ggpht.com`, `googlevideo.com`, `googleapis.com`,
+  `gstatic.com`, `googleusercontent.com`) engel kararından **önce** denetlenir;
+  yanıt boyutu nedeniyle istek **reddedilmez**, yalnızca önbelleğe yazılmaz;
+  `CACHEABLE_RE` JavaScript'i dışlar; `mimeOf()` gerçek `Response` üretir;
+  önbellek okuma/yazma `arrayBuffer` ile ikili güvenli ve asla reddetmez;
+  yol desenleri yalnızca **üçüncü taraf** isteklerde uygulanır (sitenin kendi
+  `/ads/` benzeri yolları kesilmez); `fetch`/`XHR` çağrıları `safeFetch`
+  üzerinden geçer ve tüm gövde `try/catch` ile korunur.
+- [x] **Kurtarma ekranı yanlış alarm vermez.** `recovery.js` artık
+  `hasContent()` ile içerik denetimi yapar: video/`main`/`article`/`form`/
+  tablo ya da 160+ karakter metin varsa **iskelet hâlinde çalışan** sayfaya
+  10 saniye sonra kurtarma ekranı basılmaz; 5xx algılaması yalnızca kısa
+  (<900 karakter) hata sayfalarında geçerlidir. Rust gözcüsü de kurtarma
+  açmadan önce `page_alive()` ile `document.readyState` ve metin uzunluğunu
+  ölçer; yavaş ama canlı sayfa kesilmez.
+- [x] **Şifreli DNS varsayılanı kapalı.** `DEFAULT_DOH = { id: "system" }`,
+  arayüzde **“Sistem Varsayılanı (Kapalı)”** olarak görünür; hiçbir seçim
+  WebKit/WebView komut satırı bayrağı veya ortam değişkeni üretmez (sözleşme
+  testiyle kilitli), bu yüzden DoH seçimi ağ yığınını kilitleyemez.
+- [x] **Tarih artık araç çubuğunda.** Yüzen saat yalnızca saati/dakikayı/
+  saniyeyi gösterir; tarih `ToolbarDate` bileşeniyle araç çubuğunun sağında,
+  diğer düğmelerle aynı hizada tek satırlık sessiz bir etikettir
+  (`data-toolbar-date`), dar pencerede gizlenir ve dakikada bir tazelenir.
+  Böylece sistem pencere başlığıyla çakışma geometrik olarak imkânsızdır.
+- [x] **Doğrulama.** Yeni `npm run test:sites` (53 kontrol: korunan alan
+  adları, boyut reddinin **yokluğu**, JS önbelleğe alınmama, MIME, kurtarma
+  içerik denetimi, Rust `page_alive`, kalkan korunan listesi, WebKit bayrağı
+  yokluğu, DoH varsayılanı ve tarih bileşeninin gerçek render'ı).
+  `npm test` (toplam 15 betik), `tsc --noEmit` ve `npm run build` temiz;
+  Rust tarafı bu ortamda derlenemediği için yalnızca kaynak sözleşmesiyle
+  doğrulandı.
+
 ---
 
 ## Hızlı başlangıç
@@ -461,6 +507,7 @@ npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 
 npm run test:bridge    # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi (84 doğrulama)
 npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (38 doğrulama)
 npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, panel render (120 doğrulama)
+npm run test:sites     # dinamik siteler + tarih: korunan alan adları, DoH varsayılanı (53 doğrulama)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit

@@ -385,9 +385,11 @@ export function SecurePanel({
         </div>
 
         <p className="mt-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/60">
-          Seçim kaydedilir ve sonda ile doğrulanır. WebView ağ yığını uygulama düzeyinde DoH
-          zorlamasına izin vermediği için işletim sistemi çözümleyicisi kullanılmaya devam eder;
-          sistem geneli DoH için işletim sistemi ayarını kullanın.
+          Varsayılan <span className="font-medium text-inkmuted">Sistem Varsayılanı (Kapalı)</span>:
+          DoH zorlanmaz, işletim sisteminin çözümleyicisi kullanılır. Seçim kaydedilir ve sonda
+          ile doğrulanır; WebView ağ yığınına hiçbir bayrak/ortam değişkeni eklenmez, bu yüzden
+          DoH seçimi bağlantıyı kilitleyemez. Sistem geneli DoH için işletim sistemi ayarını
+          kullanın.
         </p>
       </section>
     </div>

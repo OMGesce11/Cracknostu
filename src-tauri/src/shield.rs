@@ -165,6 +165,32 @@ const BLOCKLIST: &[(&str, &str)] = &[
     ("clickaine.com", "zararli"),
 ];
 
+/// **Hiçbir koşulda engellenmeyen** alan adları.
+///
+/// Sitelerin kendi içerik ve medya API'leri: YouTube'un oynatıcısı
+/// `youtubei.googleapis.com` (JSON API), `googlevideo.com` (medya akışı),
+/// `ytimg.com` / `ggpht.com` (küçük resim), `gstatic.com` (statik varlık)
+/// kullanır. Engel listesi genişletilse bile bu alan adları önce buraya
+/// bakılır; yanlışlıkla eklenen bir kural sayfayı iskelette bırakamaz.
+pub const PROTECTED_HOSTS: &[&str] = &[
+    "youtube.com",
+    "youtube-nocookie.com",
+    "youtu.be",
+    "ytimg.com",
+    "ggpht.com",
+    "googlevideo.com",
+    "googleapis.com",
+    "gstatic.com",
+    "googleusercontent.com",
+    "gvt1.com",
+    "gvt2.com",
+];
+
+/// Korunan bir alan adı mı? (alt alan adları dâhil)
+fn is_protected(host: &str) -> bool {
+    PROTECTED_HOSTS.iter().any(|domain| matches(host, domain))
+}
+
 /// Engellenen kural sayısı (arayüzde "N kural" olarak gösterilir).
 pub fn rule_count() -> u32 {
     BLOCKLIST.len() as u32
@@ -187,7 +213,7 @@ fn matches(host: &str, domain: &str) -> bool {
 /// Alan adının kategorisini döndürür (engelli değilse `None`).
 pub fn category_for_host(host: &str) -> Option<&'static str> {
     let host = normalize(host);
-    if host.is_empty() {
+    if host.is_empty() || is_protected(&host) {
         return None;
     }
     BLOCKLIST
@@ -217,7 +243,21 @@ pub fn guard_script() -> String {
     }
     list.push(']');
 
-    GUARD_JS.replace("__CN_BLOCKLIST__", &list)
+    let mut protected = String::with_capacity(PROTECTED_HOSTS.len() * 24);
+    protected.push('[');
+    for (index, domain) in PROTECTED_HOSTS.iter().enumerate() {
+        if index > 0 {
+            protected.push(',');
+        }
+        protected.push('"');
+        protected.push_str(domain);
+        protected.push('"');
+    }
+    protected.push(']');
+
+    GUARD_JS
+        .replace("__CN_BLOCKLIST__", &list)
+        .replace("__CN_PROTECTED__", &protected)
 }
 
 /// Sayfadaki kalkan durumu ve sayaçları.
@@ -290,4 +330,49 @@ pub async fn shield_toggle(
     }
 
     shield_status(app, label).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{category_for_host, guard_script, PROTECTED_HOSTS, BLOCKLIST};
+
+    #[test]
+    fn youtube_media_hosts_are_never_blocked() {
+        for host in [
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "i.ytimg.com",
+            "rr3---sn-abc.googlevideo.com",
+            "youtubei.googleapis.com",
+            "yt3.ggpht.com",
+            "www.gstatic.com",
+        ] {
+            assert_eq!(category_for_host(host), None, "engellenmemeli: {host}");
+        }
+    }
+
+    #[test]
+    fn ads_are_still_blocked() {
+        assert_eq!(category_for_host("ad.doubleclick.net"), Some("reklam"));
+        assert_eq!(category_for_host("www.google-analytics.com"), Some("izleyici"));
+    }
+
+    #[test]
+    fn protect_list_has_no_overlap() {
+        for (domain, _) in BLOCKLIST {
+            assert!(
+                !PROTECTED_HOSTS.contains(domain),
+                "korunan alan adı engel listesinde: {domain}"
+            );
+        }
+    }
+
+    #[test]
+    fn guard_script_carries_protected_list() {
+        let script = guard_script();
+        assert!(!script.contains("__CN_PROTECTED__"));
+        assert!(script.contains("googlevideo.com"));
+        assert!(script.contains("ytimg.com"));
+    }
 }

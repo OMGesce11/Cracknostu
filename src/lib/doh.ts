@@ -1,10 +1,15 @@
 /**
  * Şifreli DNS (DoH) ayarları.
  *
- * Not: WebView ağ yığını uygulama düzeyinde DoH zorlamasına izin vermez;
- * bu yüzden seçim kaydedilir, `dohProbe()` ile **gerçek** bir DoH sorgusu
- * gönderilerek uç nokta doğrulanır ve arayüzde hangi çözümleyicinin
+ * Varsayılan **`system` = DoH kapalı**dır: işletim sisteminin çözümleyicisi
+ * kullanılır. WebView ağ yığını uygulama düzeyinde DoH zorlamasına izin
+ * vermez; bu yüzden seçim kaydedilir, `dohProbe()` ile **gerçek** bir DoH
+ * sorgusu gönderilerek uç nokta doğrulanır ve arayüzde hangi çözümleyicinin
  * kullanılacağı dürüstçe gösterilir.
+ *
+ * Önemli: Hiçbir seçim WebKit/WebView komut satırı bayrağı, ortam değişkeni
+ * veya ağ yığını yaması üretmez. DoH seçimi bağlantıyı kilitleyemez; yalnızca
+ * kaydedilir ve sonda ile sınanır.
  */
 
 export type DohId = "system" | "cloudflare" | "quad9" | "google" | "custom";
@@ -21,7 +26,12 @@ export const DOH_PRESETS: {
   detail: string;
   url: string;
 }[] = [
-  { id: "system", label: "Sistem Varsayılanı", detail: "İşletim sisteminin çözümleyicisi", url: "" },
+  {
+    id: "system",
+    label: "Sistem Varsayılanı (Kapalı)",
+    detail: "DoH kapalı · işletim sisteminin çözümleyicisi (önerilen)",
+    url: "",
+  },
   {
     id: "cloudflare",
     label: "Cloudflare",
@@ -90,5 +100,5 @@ export function dohLabel(config: DohConfig): string {
       return "Özel DNS";
     }
   }
-  return DOH_PRESETS.find((preset) => preset.id === config.id)?.label ?? "Sistem Varsayılanı";
+  return DOH_PRESETS.find((preset) => preset.id === config.id)?.label ?? "Sistem Varsayılanı (Kapalı)";
 }
