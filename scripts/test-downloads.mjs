@@ -141,6 +141,46 @@ check(
 check("ci: eşleşmeyen dosyada yükleme başarısız", workflow.includes("fail_on_unmatched_files: true"));
 
 /* ------------------------------------------------------------------ */
+/* 4b · Release işi: sürüm okuması için depo gerekli                  */
+/* ------------------------------------------------------------------ */
+
+// `release` işi yalnızca artefakt indirir; `package.json`'dan sürüm okumak
+// için checkout şart, aksi halde "Cannot find module './package.json'".
+const jobBlocks = {};
+{
+  const jobsPart = workflow.split(/^jobs:\s*$/m)[1] || "";
+  let current = null;
+  for (const line of jobsPart.split("\n")) {
+    const match = line.match(/^ {2}([a-z][a-z0-9_-]*):\s*$/);
+    if (match) {
+      current = match[1];
+      jobBlocks[current] = [];
+      continue;
+    }
+    if (current) jobBlocks[current].push(line);
+  }
+}
+const jobText = (name) => (jobBlocks[name] || []).join("\n");
+
+check("ci: release işi okunabildi", Boolean(jobBlocks.release), Object.keys(jobBlocks).join(", "));
+check("ci: release işinde checkout var", jobText("release").includes("actions/checkout@v4"));
+check(
+  "ci: package.json okuyan her işte checkout var",
+  Object.entries(jobBlocks)
+    .filter(([, lines]) => lines.join("\n").includes("require('./package.json')"))
+    .every(([name]) => jobText(name).includes("actions/checkout")),
+  Object.keys(jobBlocks).join(", "),
+);
+check(
+  "ci: sürüm okuması package.json yokluğunda anlaşılır hata verir",
+  (workflow.match(/package\.json bulunamadı/g) || []).length >= 2,
+);
+check(
+  "ci: checkout, artefakt indirmeden önce",
+  jobText("release").indexOf("actions/checkout@v4") < jobText("release").indexOf("actions/download-artifact@v4"),
+);
+
+/* ------------------------------------------------------------------ */
 /* 5 · Sürüm tutarlılığı                                              */
 /* ------------------------------------------------------------------ */
 

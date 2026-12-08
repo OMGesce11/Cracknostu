@@ -844,7 +844,7 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
   uyarıyla ayıklar, beş dosya tam değilse ya da fazlası varsa yayını iptal eder;
   yükleme kalıpları `*-setup.exe`, `*.msi`, `*-x86_64.AppImage`, `*-amd64.deb`,
   `*-universal.apk` ile sınırlı. `electron-builder.yml` dosya adları sabitlendi.
-- [x] **Doğrulama.** `npm run test:assets` (22) ve `npm run test:downloads` (28)
+- [x] **Doğrulama.** `npm run test:assets` (22) ve `npm run test:downloads` (33)
   bu sözleşmeyi kilitler: kaynakta mutlak görsel yolu yok, derlemede logo
   base64 gömülü, site/`app.js`/CI/builder dosya adları birebir aynı.
 

@@ -277,6 +277,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Bu iş yalnızca artefakt indirir; sürüm numarası `package.json`'dan
+      # okunduğu için depo da gerekir (checkout yoksa `require('./package.json')`
+      # "Cannot find module" verir).
+      - name: Depoyu al (sürüm için)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Paketleri topla
         uses: actions/download-artifact@v4
         with:
@@ -301,7 +310,12 @@ jobs:
           # Yalnızca **tireli, sürüm önekli** beş dosya yayınlanır. Sitedeki
           # (site/index.html + site/app.js) indirme bağlantıları da bu adları
           # kullanır; adlar `electron-builder.yml` içinde sabitlenmiştir.
+          if [ ! -f package.json ]; then
+            echo "::error::package.json bulunamadı — release işinde actions/checkout eksik olabilir."
+            exit 1
+          fi
           VERSION="$(node -e "console.log(require('./package.json').version)")"
+          echo "Sürüm: $VERSION"
           EXPECTED=(
             "Cracknostu-$VERSION-setup.exe"
             "Cracknostu-$VERSION.msi"
@@ -335,7 +349,12 @@ jobs:
       - name: Yayınlanacak dosyaları doğrula
         run: |
           set -euo pipefail
+          if [ ! -f package.json ]; then
+            echo "::error::package.json bulunamadı — release işinde actions/checkout eksik olabilir."
+            exit 1
+          fi
           VERSION="$(node -e "console.log(require('./package.json').version)")"
+          echo "Sürüm: $VERSION"
           EXPECTED=(
             "Cracknostu-$VERSION-setup.exe"
             "Cracknostu-$VERSION.msi"
