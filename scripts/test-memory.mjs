@@ -223,6 +223,48 @@ check(
 check("panel: anahtar ayara bağlı", panelTsx.includes("onSettings({ sleepTabs: value })"));
 check("sekme şeridi: uyku göstergesi", tabStripTsx.includes("data-tab-sleeping"));
 
+/* --------------------- her site için geçerli mi? --------------------- */
+// Bu optimizasyonlar tek bir siteye özel **değildir**: alt webview oluşturan
+// tek yol `create_tab_webview` olduğu için medya ayarları ve iki betik her
+// sekmeye, her adrese uygulanır. Burada "adres/alan adı koşulu yok" kilitlenir.
+
+check("evrensel: medya ayarı her sekme webview'inde uygulanır", browserRs.split("media::apply_autoplay").length === 2);
+check(
+  "evrensel: apply_autoplay adres/alan adına bakmaz",
+  !/if\s+[^\n]*(host|youtube|google)[^\n]*\{[\s\S]{0,120}media::apply_autoplay/.test(browserRs),
+);
+check(
+  "evrensel: iki betik her webview'e enjekte edilir",
+  /initialization_script\(location::SCRIPT\)[\s\S]{0,300}initialization_script\(media::CLEANUP_SCRIPT\)/.test(browserRs),
+);
+check(
+  "evrensel: betiklerde alan adı listesi yok",
+  !/youtube\.com|googlevideo|instagram\.com|tiktok\.com|facebook\.com/i.test(mediaJs) &&
+    !/youtube\.com|googlevideo/i.test(locationJs),
+);
+check(
+  "evrensel: betikler adresi süzmez (hostname kontrolü yok)",
+  !/location\.hostname|location\.host\b/.test(mediaJs) && !/location\.hostname|location\.host\b/.test(locationJs),
+);
+check(
+  "evrensel: adres takibi standart olaylarla çalışır (site bağımsız)",
+  locationJs.includes("history.pushState = function") &&
+    locationJs.includes("history.replaceState = function") &&
+    locationJs.includes('"popstate"') &&
+    locationJs.includes('"hashchange"'),
+);
+check(
+  "evrensel: YouTube olayları yalnızca EK dinleyici",
+  /\["yt-navigate-finish", "yt-page-data-updated", "spfdone"\]\.forEach/.test(locationJs) &&
+    locationJs.indexOf('"popstate"') < locationJs.indexOf('"yt-navigate-finish"'),
+);
+check(
+  "evrensel: video temizliği tüm <video> öğelerini tarar",
+  mediaJs.includes('document.querySelectorAll("video")') &&
+    // Siteye özel seçici yok (yalnızca yorumda "Shorts" geçebilir).
+    !/querySelector(All)?\(\s*["'][^"']*(ytd-|reel-|shorts|instagram|tiktok)/i.test(mediaJs),
+);
+
 /* ------------------------------- test ağı ------------------------------- */
 
 check(

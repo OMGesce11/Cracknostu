@@ -623,6 +623,17 @@ birleştirme ve arayüz kablolaması.
 
 Yapılanlar:
 
+> **Hepsi tüm siteler için geçerlidir.** YouTube yalnızca belirtinin görüldüğü
+> yerdi; kodda hiçbir alan adı listesi yok. Sekmelerin her biri aynı yoldan
+> (`create_tab_webview`) oluştuğu için medya ayarları **her** adrese uygulanır,
+> iki betik **her** sayfaya enjekte edilir ve uyku kuralı adresin şemasına
+> bakar (`http`/`https`) — hangi site olduğu önemli değil. `pushState` /
+> `replaceState` / `popstate` / `hashchange` standart API'lerdir; YouTube'a özgü
+> `yt-navigate-finish` yalnızca **ek** dinleyicidir. Video temizliği
+> `document.querySelectorAll("video")` ile çalışır, hiçbir siteye özel seçici
+> yoktur. Bilinçli iki istisna: (a) tek oynatıcılı sayfalarda tampon
+> bırakılmaz, (b) çevrimdışı kasa sayfaları (`vault://`) uyutulmaz.
+
 - [x] **Otomatik oynatma açık** (`src-tauri/src/media.rs`): alt webview
   oluşturulur oluşturulmaz `media-playback-requires-user-gesture = false`,
   `enable-media-stream = true`, `enable-mediasource = true`,
@@ -650,9 +661,10 @@ Yapılanlar:
   Uyut)” anahtarı, varsayılan **açık** (5 dakika; `sleepAfterMs` ile
   ayarlanabilir, 1–30 dakika aralığında).
 
-`npm run test:memory` (68 kontrol) bu sözleşmeyi kilitler: medya ayarları,
+`npm run test:memory` (76 kontrol) bu sözleşmeyi kilitler: medya ayarları,
 `safe` dönüş değeri, asenkron bildirim, tampon temizliği sınırları, uyku
-kararı, kaydırma geri yüklemesi ve ayar anahtarı.
+kararı, kaydırma geri yüklemesi, ayar anahtarı ve **site bağımsızlığı**
+(alan adı listesi / `hostname` kontrolü yok).
 
 ---
 

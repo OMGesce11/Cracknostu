@@ -85,3 +85,21 @@ test("arka plan süresi: bilinmeyen kayıt 0 sayılır", () => {
   // Saat geri alınırsa negatif süre üretilmez.
   assert.equal(backgroundFor(5_000, 1_000), 0);
 });
+
+test("uyutulabilir adres: tek bir siteye özel değil, tüm alan adları", () => {
+  for (const url of [
+    "https://www.youtube.com/shorts/abc",
+    "https://tr.wikipedia.org/wiki/Tarayıcı",
+    "https://news.ycombinator.com/item?id=1",
+    "https://haberler.com/gundem/1",
+    "http://192.168.1.10:8080/panel",
+    "https://vimeo.com/12345",
+  ]) {
+    assert.equal(isSleepableUrl(url), true, url);
+    assert.equal(
+      shouldHibernate({ ...base, url, backgroundFor: SLEEP_AFTER_MS }),
+      true,
+      url,
+    );
+  }
+});
