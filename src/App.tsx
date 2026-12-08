@@ -53,9 +53,11 @@ import {
   mergeAllWindows,
   onMergeTabs,
   onTabEvent,
+  readLocation,
   reloadTabWebview,
   reportWindowTabs,
   syncTab,
+  tabHistory,
   type PaneLayout,
   windowBoot,
   editorClose,
@@ -82,6 +84,16 @@ import {
   type ExtensionItem,
   type ScriptHit,
 } from "./lib/extensions";
+import {
+  addHistoryRequest,
+  consumeHistoryRequest,
+  hasHistoryRequest,
+  isFreshSnapshot,
+  isSameDocument,
+  locationAction,
+  normalizeLocation,
+  type HistoryRequest,
+} from "./lib/location";
 import { isVerticalTabBar } from "./lib/layout";
 import { overlayInset, setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
@@ -242,6 +254,29 @@ export default function App() {
   /** Rust tarafına en son gönderilen adres — gereksiz yeniden yüklemeyi önler. */
   const renderedUrl = useRef<Record<string, string>>({});
   /**
+   * Aynı belge içinde başlatılan geri/ileri isteği (zaman damgası).
+   *
+   * Belge değiştiren geri/ileri gezintilerinde `on_page_load` yeni adresi
+   * bildirir; bu damga olmadan o adres **yeni** bir geçmiş girdisi sanılıp
+   * geçmiş şişerdi. 4 sn'den eski damgalar yok sayılır.
+   */
+  const historyRequest = useRef<Record<string, HistoryRequest>>({});
+  /**
+   * Sürmekte olan belge yüklemesi (yönlendirme tespiti).
+   *
+   * Sunucu yönlendirmeleri (`http://` → `https://`, `youtube.com` →
+   * `www.youtube.com`) Chrome'da olduğu gibi **yeni girdi açmaz**, mevcut
+   * girdiyi değiştirir.
+   */
+  const pendingNav = useRef<Record<string, { url: string; at: number }>>({});
+  /**
+   * Son uygulanan adres okuması (belge kimliği + sayaç).
+   *
+   * Eski belgeden gecikmiş bir okuma geldiğinde adres çubuğu geri alınmaz;
+   * ayrıca aynı okuma iki kez uygulanmaz.
+   */
+  const lastLocation = useRef<Record<string, { doc: string; seq: number }>>({});
+  /**
    * En son gönderilen yerleşimin imzası ve zamanı.
    *
    * Yerleşim artık **anında** (gecikmesiz) gönderiliyor; aynı geometrinin her
@@ -265,6 +300,8 @@ export default function App() {
     reload,
     navigate,
     pageUrl,
+    replaceUrl,
+    syncUrl,
     setLoading,
     setTitle,
   } = browser;
@@ -871,16 +908,41 @@ export default function App() {
       if (!tab) return;
 
       switch (event.kind) {
-        case "navigate":
-          if (event.url && event.url !== tab.url) {
-            renderedUrl.current[event.label] = event.url;
-            pageUrl(tab.id, event.url);
+        case "navigate": {
+          // **Yalnızca ana belge** yüklemesi (iframe'ler bu olayı üretmez).
+          if (!event.url || isSameDocument(tab.url, event.url)) break;
+          renderedUrl.current[event.label] = event.url;
+
+          const now = Date.now();
+          const request = historyRequest.current[event.label];
+          const pending = pendingNav.current[event.label];
+
+          if (hasHistoryRequest(request, now)) {
+            // Geri/ileri ile gelinen belge: imleç taşınır, yeni girdi açılmaz.
+            const remaining = consumeHistoryRequest(request, now);
+            if (remaining) historyRequest.current[event.label] = remaining;
+            else delete historyRequest.current[event.label];
+            delete pendingNav.current[event.label];
+            syncUrl(tab.id, event.url);
+            break;
           }
+
+          if (pending && now - pending.at < 15_000 && pending.url !== event.url) {
+            // Yönlendirme zinciri: mevcut girdi yerinde güncellenir.
+            pendingNav.current[event.label] = { url: event.url, at: now };
+            replaceUrl(tab.id, event.url);
+            break;
+          }
+
+          pendingNav.current[event.label] = { url: event.url, at: now };
+          pageUrl(tab.id, event.url);
           break;
+        }
         case "loading":
           setLoading(tab.id, true);
           break;
         case "loaded":
+          delete pendingNav.current[event.label];
           setLoading(tab.id, false);
           break;
         case "title":
@@ -890,10 +952,73 @@ export default function App() {
           break;
       }
     },
-    [pageUrl, setLoading, setTitle, newTab, notify],
+    [pageUrl, replaceUrl, syncUrl, setLoading, setTitle, newTab, notify],
   );
 
   useEffect(() => onTabEvent(handleTabEvent), [handleTabEvent]);
+
+  /* ---------- Adres çubuğu: ana çerçevenin gerçek adresi ---------- */
+  //
+  // `pushState` / `replaceState` / `popstate` / `yt-navigate-finish`
+  // (YouTube'da yorum → video, /shorts/…, SPA bölümleri) sayfa içinde
+  // yakalanır; burada 200 ms'de bir okunur ve adres çubuğu **anında**
+  // güncellenir. Sayfa yenilenmez, hiçbir ağ isteği beklenmez.
+  //
+  // `mode: "load"` yok sayılır: belge yüklemeleri zaten `on_page_load`
+  // olayından gelir. Böylece yeni belge yüklenirken eski belgenin adresi
+  // geçici olarak yazılmaz. Alt çerçeveler (reklam/izleme iframe'leri)
+  // betiği hiç çalıştırmaz; adres çubuğuna dokunamaz.
+  useEffect(() => {
+    if (!isTauriRuntime || !activeUrl) return;
+    const label = activeLabel;
+    let alive = true;
+    let busy = false;
+
+    const tick = async () => {
+      if (busy || !alive) return;
+      busy = true;
+      try {
+        const tab = tabsRef.current.find((item) => item.label === label);
+        if (!alive || !tab || !tab.url) return;
+
+        // Belge yüklemesi sürüyorsa adres `on_page_load`'dan gelir; eski
+        // belgenin gecikmiş okuması adres çubuğunu geri almasın.
+        if (tab.loading && renderedUrl.current[label] !== tab.url) return;
+
+        const snapshot = normalizeLocation(await readLocation(label));
+        if (!alive || !snapshot || snapshot.mode === "load") return;
+        if (!isFreshSnapshot(lastLocation.current[label], snapshot)) return;
+        lastLocation.current[label] = { doc: snapshot.doc, seq: snapshot.seq };
+
+        if (isSameDocument(tab.url, snapshot.href)) return;
+
+        // Arayüz "adres değişti" diye webview'ü yeniden yüklemesin.
+        renderedUrl.current[label] = snapshot.href;
+
+        // Bu pop, arayüzün istediği geri/ileri adımlarından biridir.
+        const request = historyRequest.current[label];
+        const remaining = consumeHistoryRequest(request, Date.now());
+        if (remaining) historyRequest.current[label] = remaining;
+        else delete historyRequest.current[label];
+
+        const action = locationAction(snapshot.mode);
+        if (action === "replace-url") replaceUrl(tab.id, snapshot.href);
+        else if (action === "sync-url") syncUrl(tab.id, snapshot.href);
+        else pageUrl(tab.id, snapshot.href);
+      } catch {
+        /* adres senkronizasyonu arayüzü asla bozmaz */
+      } finally {
+        busy = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 200);
+    void tick();
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [activeLabel, activeUrl, pageUrl, replaceUrl, syncUrl]);
 
   /* ---------- Akıllı Hızlandırma ve Bağlantı Kurtarma Motoru ---------- */
   // Ayarlar → Performans ve Ağ buradan yönetilir; kurtarma ekranı Rust'ın
@@ -1162,6 +1287,47 @@ export default function App() {
     if (activeUrl) void reloadTabWebview(activeLabel);
     reload();
   }, [activeLabel, activeUrl, reload]);
+
+  /**
+   * Geri (←): **webview'in kendi geçmişinde** gezinir.
+   *
+   * Eski davranış adresi yeniden yüklüyordu (SPA girdileri kayboluyordu).
+   * Artık `history.back()` çağrılır; adres `popstate` → ana çerçeve betiği →
+   * `tab_location` zinciriyle güncellenir. Webview yoksa (tarayıcı önizlemesi
+   * veya kapalı sekme) yerel geçmişe düşülür.
+   */
+  const handleBack = useCallback(() => {
+    if (!activeUrl || !isTauriRuntime) {
+      goBack();
+      return;
+    }
+    historyRequest.current[activeLabel] = addHistoryRequest(
+      historyRequest.current[activeLabel],
+      Date.now(),
+    );
+    void tabHistory(activeLabel, "back").then((started) => {
+      if (started) return;
+      delete historyRequest.current[activeLabel];
+      goBack();
+    });
+  }, [activeLabel, activeUrl, goBack]);
+
+  /** İleri (→): geri ile aynı mantık (`history.forward()`). */
+  const handleForward = useCallback(() => {
+    if (!activeUrl || !isTauriRuntime) {
+      goForward();
+      return;
+    }
+    historyRequest.current[activeLabel] = addHistoryRequest(
+      historyRequest.current[activeLabel],
+      Date.now(),
+    );
+    void tabHistory(activeLabel, "forward").then((started) => {
+      if (started) return;
+      delete historyRequest.current[activeLabel];
+      goForward();
+    });
+  }, [activeLabel, activeUrl, goForward]);
 
   const handleSubmitAddress = useCallback(
     (value: string) => {
@@ -1588,12 +1754,12 @@ export default function App() {
       }
       if (event.altKey && event.key === "ArrowLeft") {
         event.preventDefault();
-        goBack();
+        handleBack();
         return;
       }
       if (event.altKey && event.key === "ArrowRight") {
         event.preventDefault();
-        goForward();
+        handleForward();
         return;
       }
       if (event.key === "Escape") {
@@ -1609,8 +1775,8 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     browser.activeId,
-    goBack,
-    goForward,
+    handleBack,
+    handleForward,
     handleCloseTab,
     handleNewTab,
     handleReload,
@@ -1663,8 +1829,8 @@ export default function App() {
       engine={preferences.engine}
       canGoBack={browser.canGoBack}
       canGoForward={browser.canGoForward}
-      onBack={goBack}
-      onForward={goForward}
+      onBack={handleBack}
+      onForward={handleForward}
       onReload={handleReload}
       onDraftChange={(value) => browser.setDraft(activeTab.id, value)}
       onSubmit={handleSubmitAddress}
