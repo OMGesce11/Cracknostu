@@ -2,6 +2,7 @@ import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiSidebar } from "./components/AiSidebar";
 import { HomePage } from "./components/HomePage";
+import { ExtensionBridgeStrip } from "./components/ExtensionBridgeStrip";
 import { OfflineStrip } from "./components/OfflineStrip";
 import { PreferencesDialog, type PreferenceSection } from "./components/PreferencesDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -36,9 +37,9 @@ import {
   type SealTest,
 } from "./lib/seal";
 import { nextZoom, zoomLabel } from "./lib/records";
-import { bridgeTarget, pickBestHit, type PopularCard } from "./lib/extensionBridge";
+import { bridgeKey, bridgeTarget, pickBestHit, type PopularCard } from "./lib/extensionBridge";
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
-import { useContentRect } from "./hooks/useContentRect";
+import { bottomGapOf, readContentRect, useContentRect } from "./hooks/useContentRect";
 import { useShieldStats } from "./hooks/useShieldStats";
 import {
   closeTabWebview,
@@ -50,6 +51,7 @@ import {
   reloadTabWebview,
   reportWindowTabs,
   syncTab,
+  type PaneLayout,
   windowBoot,
   editorClose,
   editorOpen,
@@ -97,7 +99,14 @@ import {
   usePreferences,
 } from "./lib/preferences";
 import { fileNameOf, saveCleanPdf } from "./lib/reader";
-import { AI_DEFAULT, computePaneRects, insetPaneRects, layoutWithAi } from "./lib/split";
+import {
+  AI_DEFAULT,
+  clampPaneRect,
+  computePaneRects,
+  insetPaneRects,
+  layoutWithAi,
+  type PaneRect,
+} from "./lib/split";
 import { applyAppearance } from "./lib/appearance";
 import { cn, hostOf } from "./lib/utils";
 import { nameFromInstallUrl } from "./lib/store";
@@ -201,6 +210,10 @@ export default function App() {
   /* ---------- Eklentiler ---------- */
   const [extensions, setExtensions] = useState<ExtensionItem[]>([]);
   const [extensionsBusy, setExtensionsBusy] = useState(false);
+  /** Sayfa üstü “Eklenti Köprüsü” şeridi: kapatılan hedefler (adres bazlı). */
+  const [bridgeDismissed, setBridgeDismissed] = useState<string[]>([]);
+  const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [bridgeError, setBridgeError] = useState<string | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
   const rect = useContentRect(contentRef);
@@ -221,6 +234,14 @@ export default function App() {
 
   /** Rust tarafına en son gönderilen adres — gereksiz yeniden yüklemeyi önler. */
   const renderedUrl = useRef<Record<string, string>>({});
+  /**
+   * En son gönderilen yerleşimin imzası ve zamanı.
+   *
+   * Yerleşim artık **anında** (gecikmesiz) gönderiliyor; aynı geometrinin her
+   * karede yeniden yazılmasını önlemek için 400 ms içinde tekrarlanan özdeş
+   * istek atlanır. Daha sonraki her istek yine gönderilir (kendini onarma).
+   */
+  const lastSync = useRef<{ signature: string; at: number }>({ signature: "", at: 0 });
   const tabsRef = useRef(browser.tabs);
 
   useEffect(() => {
@@ -624,6 +645,42 @@ export default function App() {
     await installExtensionFromUrl(best.codeUrl || best.url, best.name);
   }, [extensionBridge, installExtensionFromUrl, notify]);
 
+  /**
+   * Sayfa üstü köprü şeridi: açık eklenti sayfasındaki eşdeğeri tek tıkla kur.
+   *
+   * Başarıda şerit o hedef için kapanır; hatada şeridin içinde kısa bir mesaj
+   * kalır (sayfa engellenmez).
+   */
+  const handleInstallFromBridge = useCallback(async () => {
+    if (!extensionBridge || bridgeBusy) return;
+    if (!isTauriRuntime) {
+      const message = "Eklenti kurulumu yalnızca masaüstü uygulamasında çalışır";
+      setBridgeError(message);
+      notify(message, "error");
+      return;
+    }
+
+    setBridgeBusy(true);
+    setBridgeError(null);
+    try {
+      await handleInstallExtensionFromPage();
+      setBridgeDismissed((previous) =>
+        previous.includes(bridgeKey(extensionBridge))
+          ? previous
+          : [...previous, bridgeKey(extensionBridge)],
+      );
+    } catch (error) {
+      setBridgeError(error instanceof Error ? error.message : "Kurulum başarısız oldu");
+    } finally {
+      setBridgeBusy(false);
+    }
+  }, [bridgeBusy, extensionBridge, handleInstallExtensionFromPage, notify]);
+
+  /** Adres değişince şerit hatası sıfırlanır (yeni sayfa, yeni hedef). */
+  useEffect(() => {
+    setBridgeError(null);
+  }, [activeUrl]);
+
   /** Popüler kart: GreasyFork'ta ara, en yakın betiği kur ve etkinleştir. */
   const handleQuickInstallExtension = useCallback(
     async (card: PopularCard) => {
@@ -848,32 +905,45 @@ export default function App() {
 
   // Yan panel açıksa ana içerik o kadar daralır; aynı hesap hem DOM hem
   // alt webview yerleşiminde kullanılır (iki taraf üst üste binmesin).
-  const aiLayout = useMemo(
-    () =>
-      layoutWithAi(
-        { width: rect.width, height: rect.height },
+  //
+  // Geometri **tek bir fonksiyonda** üretilir: hem React yerleşimi (DOM) hem de
+  // `tab_sync` çağrısı bu fonksiyonu kullanır. Böylece ölçüm bir kare gecikse
+  // bile iki katman aynı sonucu alır.
+  const paneGeometry = useCallback(
+    (area: { width: number; height: number }) => {
+      const layout = layoutWithAi(
+        { width: area.width, height: area.height },
         aiOpen && !isMobileShell ? aiWidth : null,
-      ),
-    [aiOpen, aiWidth, rect.width, rect.height],
-  );
-
-  const paneRects = useMemo(
-    () =>
-      computePaneRects(
-        Math.max(1, paneTabs.length),
-        browser.splitOrientation,
-        browser.splitRatio,
-        browser.splitRowRatio,
-        aiLayout.main,
-      ),
+      );
+      return {
+        main: layout.main,
+        panel: layout.panel,
+        rects: computePaneRects(
+          Math.max(1, paneTabs.length),
+          browser.splitOrientation,
+          browser.splitRatio,
+          browser.splitRowRatio,
+          layout.main,
+        ),
+      };
+    },
     [
+      aiOpen,
+      aiWidth,
       paneTabs.length,
       browser.splitOrientation,
       browser.splitRatio,
       browser.splitRowRatio,
-      aiLayout.main,
     ],
   );
+
+  const geometry = useMemo(
+    () => paneGeometry({ width: rect.width, height: rect.height }),
+    [paneGeometry, rect.width, rect.height],
+  );
+
+  const aiLayout = geometry;
+  const paneRects = geometry.rects;
 
   /**
    * Açık menünün altına kadar olan kaydırma (px).
@@ -884,79 +954,136 @@ export default function App() {
   const menuInset = overlayInset(overlay, rect.y, rect.height);
 
   /* ---------- Sekme webview senkronizasyonu ---------- */
+  /**
+   * Alt webview'leri yerleştirir.
+   *
+   * Üç kural:
+   *
+   * 1. **Taze ölçüm.** Konum her çağrıda doğrudan DOM'dan okunur; React
+   *    state'i bir kare gecikse bile alt webview doğru yere oturur.
+   * 2. **Geometrik güvence.** Her panel `clampPaneRect` ile içerik alanına
+   *    kırpılır; `y` hiçbir zaman içerik alanının üst kenarının (araç çubuğu +
+   *    sekme şeridi + şeritlerin altı) üstüne çıkamaz → araç çubuğu örtülmez.
+   * 3. **Anında + düzeltme.** İlk çağrı hemen yapılır (sekme değişiminde alt
+   *    webview eski konumda bir kare bile görünmesin), 140 ms sonraki çağrı
+   *    yazı tipi/şerit yüksekliği oturduktan sonra geometriyi tazeler.
+   */
   useEffect(() => {
     if (!isTauriRuntime) return;
     if (rect.width < 2 || rect.height < 2) return;
 
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+
+    const run = () => {
+      if (cancelled) return;
+
+      // 1) Konum: her zaman taze (state'e güvenilmez).
+      const live = readContentRect(contentRef.current) ?? rect;
+      if (live.width < 2 || live.height < 2) return;
+
+      /** Alt webview'lerin asla taşamayacağı alan. */
+      const safeArea: PaneRect = {
+        x: live.x,
+        y: live.y,
+        width: live.width,
+        height: live.height,
+      };
+      // Rust tarafına da aynı sınırlar gider: ikinci bir savunma katmanı.
+      const topInset = live.y;
+      const bottomInset = bottomGapOf(live, window.innerHeight);
+
       // Kasa kitaplığı içerik alanını kaplar: sekmeler tamamen gizlenir.
       if (vaultOpen) {
-        void syncTab({ panes: [], visible: false, focus: null });
+        void syncTab({ panes: [], visible: false, focus: null, topInset, bottomInset });
         return;
       }
 
-      // Menü açıkken panellerin üstü kırpılır: sayfa gizlenmez, menünün
-      // altından başlar; menü kapanınca eski tam yüksekliğine döner.
-      const stagePanes = menuInset > 0 ? insetPaneRects(paneRects, menuInset) : paneRects;
+      // 2) Geometri: canlı alanla yeniden üretilir.
+      const stage = paneGeometry({ width: live.width, height: live.height });
+      const clip = (rects: PaneRect[]) =>
+        menuInset > 0 ? insetPaneRects(rects, menuInset) : rects;
+      const stagePanes = clip(stage.rects);
 
       let focusLabel: string | null = null;
-      const panes = paneTabs
-        .map((tab, index) => {
-          const paneRect = stagePanes[index];
-          if (!paneRect || !tab.url) return null;
-          const navigate = renderedUrl.current[tab.label] !== tab.url;
-          if (navigate) {
-            renderedUrl.current[tab.label] = tab.url;
-            focusLabel = tab.label;
-          }
-          return {
-            label: tab.label,
-            url: tab.url,
-            navigate,
-            x: rect.x + paneRect.x,
-            y: rect.y + paneRect.y,
+      const panes: PaneLayout[] = [];
+
+      paneTabs.forEach((tab, index) => {
+        const paneRect = stagePanes[index];
+        if (!paneRect || !tab.url) return;
+
+        // 3) Güvenli alana kırp: araç çubuğunun üzerine binmek imkânsız.
+        const placed = clampPaneRect(
+          {
+            x: safeArea.x + paneRect.x,
+            y: safeArea.y + paneRect.y,
             width: paneRect.width,
             height: paneRect.height,
-          };
-        })
-        .filter((pane): pane is NonNullable<typeof pane> => Boolean(pane));
+          },
+          safeArea,
+        );
+        if (!placed) return;
+
+        const navigate = renderedUrl.current[tab.label] !== tab.url;
+        if (navigate) {
+          renderedUrl.current[tab.label] = tab.url;
+          focusLabel = tab.label;
+        }
+        panes.push({ label: tab.label, url: tab.url, navigate, ...placed });
+      });
 
       // Duck.ai yan paneli de gerçek bir alt webview olarak yerleştirilir.
-      if (aiLayout.panel) {
-        const [aiRect] =
-          menuInset > 0 ? insetPaneRects([aiLayout.panel], menuInset) : [aiLayout.panel];
-        panes.push({
-          label: aiLabel,
-          url: AI_URL,
-          navigate: false,
-          x: rect.x + aiRect.x,
-          y: rect.y + aiRect.y,
-          width: aiRect.width,
-          height: aiRect.height,
-        });
+      if (stage.panel) {
+        const [panelRect] = clip([stage.panel]);
+        const placed = clampPaneRect(
+          {
+            x: safeArea.x + panelRect.x,
+            y: safeArea.y + panelRect.y,
+            width: panelRect.width,
+            height: panelRect.height,
+          },
+          safeArea,
+        );
+        if (placed) {
+          panes.push({ label: aiLabel, url: AI_URL, navigate: false, ...placed });
+        }
       }
 
       const tabLabels = panes.filter((pane) => pane.label !== aiLabel).map((pane) => pane.label);
 
-      void syncTab({
+      const request = {
         panes,
         // Yalnızca tam ekran modal (ayarlar) sayfayı gizler. Menü ve
         // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
         visible: !overlay.hide && !vaultOpen,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
-      });
-    }, 90);
+        topInset,
+        bottomInset,
+      };
 
-    return () => window.clearTimeout(timer);
+      // Aynı yerleşim 400 ms içinde tekrar tekrar yazılmaz (IPC boşa gitmez).
+      const signature = JSON.stringify(request);
+      const now = Date.now();
+      if (signature === lastSync.current.signature && now - lastSync.current.at < 400) return;
+      lastSync.current = { signature, at: now };
+
+      void syncTab(request);
+    };
+
+    run();
+    const timer = window.setTimeout(run, 140);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
+    paneGeometry,
     paneTabs,
-    paneRects,
     rect,
     menuInset,
     overlay.hide,
     vaultOpen,
     activeLabel,
-    aiLayout,
     aiLabel,
   ]);
 
@@ -1602,6 +1729,22 @@ export default function App() {
               }}
             />
           )}
+
+          {/* Eklenti Köprüsü: Chrome Web Store sayfasında açık kaynak karşılığı */}
+          {extensionBridge &&
+            !offline &&
+            !vaultOpen &&
+            !bridgeDismissed.includes(bridgeKey(extensionBridge)) && (
+              <ExtensionBridgeStrip
+                target={extensionBridge}
+                busy={bridgeBusy}
+                error={bridgeError}
+                onInstall={() => void handleInstallFromBridge()}
+                onDismiss={() =>
+                  setBridgeDismissed((previous) => [...previous, bridgeKey(extensionBridge)])
+                }
+              />
+            )}
 
           {zapperArmed && (
             <div

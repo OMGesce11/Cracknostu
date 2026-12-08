@@ -136,6 +136,38 @@ check("GIF katmanı da karartılır", gif.includes("rgba(6, 18, 30, 0.2)"));
 const minimal = render({ home: { clock: false, search: false, shortcuts: false, order: [] } });
 check("kapatılan öğeler çizilmez", minimal.includes('data-stage-item="logo"') && !minimal.includes('data-stage-item="search"'));
 
+/* 4b) Video “hazırlanıyor” katmanı (gerçek render) */
+const loaderBundle = await build({
+  stdin: {
+    contents: 'export { VideoBackgroundLoader } from "./src/components/VideoBackgroundLoader.tsx";',
+    resolveDir: root,
+    loader: "tsx",
+  },
+  bundle: true,
+  write: false,
+  platform: "node",
+  format: "cjs",
+  jsx: "automatic",
+  external: ["react", "react-dom", "react/jsx-runtime"],
+  logLevel: "silent",
+});
+const loaderFile = path.join(root, "node_modules", ".cache-cracknostu-loader.cjs");
+fs.mkdirSync(path.dirname(loaderFile), { recursive: true });
+fs.writeFileSync(loaderFile, loaderBundle.outputFiles[0].text);
+const { VideoBackgroundLoader } = require(loaderFile);
+
+const loader = renderToStaticMarkup(
+  React.createElement(VideoBackgroundLoader, { name: "klip.mp4" }),
+);
+check("video yükleme katmanı çizilir", loader.includes("data-video-loader"));
+check("katman başlığı Türkçe", loader.includes("Video arka planı hazırlanıyor"), loader.slice(0, 80));
+check("katman film simgesi taşır", loader.includes("🎬"));
+check("cam efekti (backdrop-blur) uygulanır", loader.includes("backdrop-blur"));
+check("ilerleme çubuğu vardır", loader.includes("animate-progress"));
+check("dosya adı katmanda görünür", loader.includes("klip.mp4"));
+check("katman ekran okuyucuya durum bildirir", loader.includes('role="status"') && loader.includes('aria-busy="true"'));
+check("katman tıklamayı engellemez", loader.includes("pointer-events-none"));
+
 /* 5) Video yolu: base64 yok, disk yolu + asset:// var */
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const homeSource = read("src/components/HomePage.tsx");
@@ -170,6 +202,26 @@ check(
   guardSource.includes("MAX_INLINE_BYTES") && guardSource.includes("removeItem"),
 );
 check("kurtarma metni Türkçe bildirir", guardSource.includes("Bozuk arka plan kaydı temizlendi"));
+
+/* 5b) Video yükleme akışı: katman, onLoadedData, biçim denetimi */
+check("video katmanı ana sayfaya bağlı", homeSource.includes("<VideoBackgroundLoader") && homeSource.includes("videoLoading"));
+check(
+  "katman ilk kare hazır olunca kapanır",
+  /onLoadedData=\{\(\) => setVideoLoading\(false\)\}/.test(homeSource) ||
+    homeSource.includes("onLoadedData={() => setVideoLoading(false)}"),
+);
+check("yükleme hatası donma yerine uyarı verir", homeSource.includes("onError={() =>") && homeSource.includes('videoFailureMessage(background.name, "decode")'));
+check("zaman aşımı koruması var", homeSource.includes("VIDEO_LOAD_TIMEOUT"));
+check(
+  "desteklenmeyen biçim seçimde yakalanır",
+  homeSource.includes("canPlayVideo(") && homeSource.includes("unsupportedVideoMessage("),
+);
+check("video tüm ekranı kaplar ve kırpılır (object-cover)", homeSource.includes("object-cover"));
+check("ham file:// adresi kullanılmaz", !/file:\/\//.test(backgroundSources));
+check(
+  "panel kapalıyken de hata şeridi görünür",
+  homeSource.includes("data-home-media-error") && homeSource.includes("role=\"alert\""),
+);
 
 /* 6) Arama kutusu metin ölçeği değişkenini kullanır */
 check("arama kutusu --cn-text ölçeğini kullanır", markup.includes("text-[calc(14px*var(--cn-text))]"));

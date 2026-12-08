@@ -83,6 +83,38 @@ export function insetPaneRects(rects: PaneRect[], inset: number, minHeight = 24)
   });
 }
 
+/**
+ * Alt webview'i **güvenli alanın** içine oturtur.
+ *
+ * Alt webview'ler pencere üzerinde ayrı bir yerel katman olarak çizilir; bu
+ * yüzden arayüzün üstündeki araç çubuğu, sekme şeridi ve şeritleri (çevrimdışı
+ * kasa, zapper, eklenti köprüsü, bildirim) **her zaman** onların altında
+ * kalmalıdır. Konum `y` değeri güvenli alanın üst kenarından küçük olamaz;
+ * genişlik ve yükseklik de alanın dışına taşamaz.
+ *
+ * Ölçüm bir kare gecikirse (ya da tarayıcı DPI yuvarlaması 1-2 px kaydırırsa)
+ * bile araç çubuğu örtülmez: kırpma burada, geometride yapılır.
+ *
+ * Sığmayan (en az `minSize` px kalmayan) panel için `null` döner; çağıran taraf
+ * o paneli gizler.
+ */
+export function clampPaneRect(rect: PaneRect, safe: PaneRect, minSize = 2): PaneRect | null {
+  const safeX = Math.max(0, Math.round(safe.x));
+  const safeY = Math.max(0, Math.round(safe.y));
+  const safeRight = Math.max(safeX, Math.round(safe.x + safe.width));
+  const safeBottom = Math.max(safeY, Math.round(safe.y + safe.height));
+
+  // Önce başlangıç noktası güvenli alana çekilir (panel kayar, küçülmez),
+  // sonra boyut alanda kalan yere kırpılır.
+  const x = clamp(Math.round(rect.x), safeX, safeRight);
+  const y = clamp(Math.round(rect.y), safeY, safeBottom);
+  const width = Math.min(Math.max(0, Math.round(rect.width)), safeRight - x);
+  const height = Math.min(Math.max(0, Math.round(rect.height)), safeBottom - y);
+  if (width < minSize || height < minSize) return null;
+
+  return { x, y, width, height };
+}
+
 /** Panel sayısına göre bölme türü. */
 export function splitKind(count: number, orientation: "vertical" | "horizontal"): "single" | "vertical" | "horizontal" | "grid" {
   if (count <= 1) return "single";

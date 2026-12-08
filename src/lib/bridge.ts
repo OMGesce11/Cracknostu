@@ -44,6 +44,14 @@ export type TabSyncRequest = {
   visible: boolean;
   /** Klavye odağı verilecek panel etiketi. */
   focus: string | null;
+  /**
+   * İçerik alanının üst kenarı (araç çubuğu + sekme şeridi + şeritlerin alt
+   * kenarı). Rust tarafı bu değerin üstüne **hiçbir** alt webview yerleştirmez;
+   * böylece araç çubuğu hiçbir durumda örtülmez.
+   */
+  topInset?: number;
+  /** Alt araç çubuğu için alttan bırakılan güvenli pay. */
+  bottomInset?: number;
 };
 
 export type WindowBoot = {

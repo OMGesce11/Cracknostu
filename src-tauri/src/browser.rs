@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{editor, extensions, finder, reader, seal, shield, ua, vault, zapper};
+use crate::{chrome, editor, extensions, finder, reader, seal, shield, ua, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -71,6 +71,13 @@ pub struct TabSyncRequest {
     pub visible: bool,
     /// Klavye odağı verilecek panel etiketi.
     pub focus: Option<String>,
+    /// İçerik alanının üst kenarı: araç çubuğu + sekme şeridi + durum
+    /// şeritlerinin **alt** kenarı. Alt webview bu çizginin üstüne yerleşemez.
+    #[serde(default)]
+    pub top_inset: f64,
+    /// Alt araç çubuğu için alttan bırakılan güvenli pay.
+    #[serde(default)]
+    pub bottom_inset: f64,
 }
 
 fn emit(app: &AppHandle, ui_label: &str, payload: TabEvent) {
@@ -132,6 +139,10 @@ fn create_tab_webview(
         // Chrome kimliği: Web Store ve Google “Chrome İndir” uyarısı göstermez.
         // Platforma göre seçilir (Windows/macOS/Linux/Android Chrome sürümü).
         .user_agent(&ua::chrome_user_agent())
+        // Chrome uyumluluk katmanı: `window.chrome` sayfanın kendi
+        // betiklerinden **önce** hazır olur (Chrome Web Store “Chrome'a ekle”
+        // düğmesi ve Google servisleri bu nesneyi arar).
+        .initialization_script(chrome::script())
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
@@ -259,6 +270,58 @@ fn create_tab_webview(
     Ok(())
 }
 
+/// Bir alt webview dikdörtgenini **güvenli alana** kırpar.
+///
+/// * `top_inset` — içerik alanının üst kenarı (araç çubuğu + sekme şeridi +
+///   durum şeritlerinin altı). Panel bu çizginin üstüne **çıkamaz**; arayüzün
+///   üst çubuğu böylece hiçbir koşulda örtülmez.
+/// * `bottom_inset` — alt araç çubuğu için alttan bırakılan pay.
+/// * `window` — pencerenin mantıksal iç boyutu; biliniyorsa sağdan/alttan da
+///   kırpılır.
+///
+/// Sığmayan (2 px'den küçük kalan) panel için `None` döner: çağıran taraf o
+/// paneli atlar. Bu, arayüzdeki `clampPaneRect` ile **aynı** kuralın Rust
+/// tarafındaki ikinci savunma katmanıdır.
+#[cfg(desktop)]
+pub(crate) fn clamp_pane_area(
+    area: (f64, f64, f64, f64),
+    top_inset: f64,
+    bottom_inset: f64,
+    window: Option<(f64, f64)>,
+) -> Option<(f64, f64, f64, f64)> {
+    let (x, y, width, height) = area;
+    if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() {
+        return None;
+    }
+
+    // Ölçüm gelmezse (eski arayüz / kare gecikmesi) güvenli varsayılan: 0.
+    let top = if top_inset.is_finite() { top_inset.max(0.0) } else { 0.0 };
+    let bottom = if bottom_inset.is_finite() { bottom_inset.max(0.0) } else { 0.0 };
+
+    let x = x.max(0.0);
+    // Asla içerik alanının üstüne çıkmaz.
+    let y = y.max(top);
+
+    let max_right = match window {
+        Some((w, _)) if w.is_finite() => w.max(x),
+        _ => x + width.max(0.0),
+    };
+    let max_bottom = match window {
+        Some((_, h)) if h.is_finite() => (h - bottom).max(y),
+        _ => y + height.max(0.0),
+    };
+
+    let width = width.min(max_right - x);
+    let height = height.min(max_bottom - y);
+
+    if width < 2.0 || height < 2.0 {
+        return None;
+    }
+
+    // `y` yukarı yuvarlanır: 0.4 px'lik DPI kayması bile çubuğun üstüne çıkmaz.
+    Some((x.ceil(), y.ceil(), width.floor(), height.floor()))
+}
+
 /// Bu arayüz penceresine ait, o an görünmeyen sekmeleri gizler.
 #[cfg(desktop)]
 fn hide_tabs(app: &AppHandle, state: &AppState, ui_label: &str, keep: &[String]) {
@@ -314,10 +377,25 @@ pub async fn tab_sync(
 
     let mut keep: Vec<String> = Vec::with_capacity(request.panes.len());
 
+    // Pencerenin mantıksal iç boyutu: sağdan/alttan taşmayı engeller.
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let bounds = window
+        .inner_size()
+        .ok()
+        .map(|size| size.to_logical::<f64>(scale))
+        .map(|logical| (logical.width, logical.height));
+
     for pane in request.panes.iter() {
-        if pane.width < 2.0 || pane.height < 2.0 {
+        // Araç çubuğu/sekme şeridi **hiçbir zaman** örtülmesin: panel
+        // geometrisi güvenli alana kırpılır (`y >= top_inset`).
+        let Some((x, y, width, height)) = clamp_pane_area(
+            (pane.x, pane.y, pane.width, pane.height),
+            request.top_inset,
+            request.bottom_inset,
+            bounds,
+        ) else {
             continue;
-        }
+        };
 
         if let Some(existing) = app.get_webview(&pane.label) {
             if pane.navigate {
@@ -326,11 +404,12 @@ pub async fn tab_sync(
                     existing.navigate(parsed).map_err(to_string_err)?;
                 }
             }
+            // Sıra önemli: önce boyut, sonra konum, en son göster.
             existing
-                .set_position(LogicalPosition::new(pane.x, pane.y))
+                .set_size(LogicalSize::new(width, height))
                 .map_err(to_string_err)?;
             existing
-                .set_size(LogicalSize::new(pane.width, pane.height))
+                .set_position(LogicalPosition::new(x, y))
                 .map_err(to_string_err)?;
             existing.show().map_err(to_string_err)?;
         } else {
@@ -345,7 +424,7 @@ pub async fn tab_sync(
                 &window,
                 &pane.label,
                 parsed,
-                (pane.x, pane.y, pane.width, pane.height),
+                (x, y, width, height),
             )?;
         }
 
@@ -497,4 +576,43 @@ pub fn open_window(
         .map_err(to_string_err)?;
 
     Ok(label)
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::clamp_pane_area;
+
+    #[test]
+    fn panel_never_starts_above_the_toolbar() {
+        // Arayüz yanlış/eski bir y değeri gönderse bile panel çubuğun altında başlar.
+        let area = clamp_pane_area((16.0, 0.0, 900.0, 600.0), 96.0, 0.0, Some((1200.0, 800.0)));
+        assert_eq!(area, Some((16.0, 96.0, 900.0, 600.0)));
+    }
+
+    #[test]
+    fn fractional_inset_rounds_up() {
+        let (_, y, _, _) =
+            clamp_pane_area((0.0, 0.0, 100.0, 100.0), 44.4, 0.0, None).expect("panel");
+        assert!(y >= 44.4, "y = {y}");
+    }
+
+    #[test]
+    fn panel_is_clipped_to_the_window() {
+        let area = clamp_pane_area((0.0, 100.0, 2000.0, 2000.0), 100.0, 48.0, Some((1200.0, 800.0)));
+        assert_eq!(area, Some((0.0, 100.0, 1200.0, 652.0)));
+    }
+
+    #[test]
+    fn invalid_numbers_are_rejected() {
+        assert_eq!(clamp_pane_area((0.0, f64::NAN, 10.0, 10.0), 0.0, 0.0, None), None);
+    }
+
+    #[test]
+    fn tiny_panels_are_skipped() {
+        // Güvenli alan paneli tamamen yutuyorsa gizlenir (0 boyutlu çizim olmaz).
+        assert_eq!(
+            clamp_pane_area((0.0, 0.0, 500.0, 500.0), 799.0, 0.0, Some((1200.0, 800.0))),
+            None
+        );
+    }
 }
