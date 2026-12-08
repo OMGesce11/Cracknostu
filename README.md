@@ -308,12 +308,62 @@
   `call` ile **doğrudan cihazlar arasında** (DTLS-SRTP) akar; hiçbir sunucuda
   kaydedilmez, sinyal dışında sunucu yoktur. Ses hem odada hem **kimlik
   koduyla birebir** (`crk-id-…`) kullanılabilir.
-- [x] **Site (`cracknostu.pages.dev`)** — üst menüye **Hesap & Ortak Oturum**
-  paneli eklendi: arkadaşın tarayıcıyı indirmeden oda kodunu yazar, kendi
-  imleci ve sesiyle katılır (`site/cobrowse.js`, sıfır bağımlılık; PeerJS
-  gerektiğinde CDN'den yüklenir). Panel kimliği oluşturur/içe aktarır, kurtarma
-  anahtarını indirir. Tanıtım metni üç yeni gücü vurguluyor: **Sunucusuz
-  Kimlik + Çok Kişili Ortak Tarayıcı + Uçtan Uca Şifreli Sesli Sohbet**.
+- [x] **Site (`cracknostu.pages.dev`)** — üst menüdeki **Hesap** paneli
+  (`site/cobrowse.js`, sıfır bağımlılık) sunucusuz kimliği oluşturur, içe/dışa
+  aktarır ve kurtarma anahtarını indirir. Oda kodu, katılımcı listesi ve ses
+  düğmeleri **siteden kaldırıldı**: çoklu imleçli ortak tarayıcı ve uçtan uca
+  şifreli ses yalnızca uygulamanın içinde çalışır; panel bunu bir bilgi
+  kutusuyla açıklar. Ayrıntılar: **ADIM 11**.
+
+### ADIM 11 — gece teması, üç piksel sahne, yalnızca kimlik
+
+- [x] **Tam koyu tema** — zemin `#090C12`, kartlar `#111827` /
+  `rgba(17,24,39,0.78)` + `backdrop-blur`, kenarlıklar `#1F2D45`, metin
+  `#F1F5F9` / `#94A3B8`, vurgular `#60A5FA` + `#F59E0B`. Eski açık palet
+  (`--sky`, `--ink`, `--cream` ve `#cfe6fa`/`#eaf5ff`/`#eef8ff` gibi sabit
+  renkler) tamamen kaldırıldı; tokenlar tek yerde tanımlı.
+  `scripts/test-site-theme.mjs` paleti ve cam yüzeyleri doğrular.
+- [x] **Hesap paneli gece camı** — `rgba(17,24,39,0.94)` zemin, `#2A3C58`
+  kenarlık, okunabilirlik için `#C3CFDD` gövde metni, mavi odak halkası;
+  panel içindeki kartlar hover'da mavi kenar + `translateY(-4px)` alır.
+- [x] **Kapsam daraltması** — panelde yalnızca CRK kimliği var: oluştur, kod
+  kopyala, kurtarma anahtarını kopyala/indir, `CRK1.…` içe aktar. “Odaya Katıl”,
+  “Oda (Katılımcılar)” ve “Sesli Sohbete Katıl” bölümleri kaldırıldı; yerine
+  uygulamaya özel özellikleri anlatan bilgi kutusu geldi.
+- [x] **Üç piksel sahne (`site/scenes.js`)** — `Gün Batımı`, `Yağmurlu Çardak`
+  (fırtına bulutları, çardak, ekran ışığı yüze vuran figür, animasyonlu yağmur)
+  ve `Karlı Oda` (karlı pencere, gece şehri, sıcak lamba, masada silüet).
+  Sahneler 480×270 çözünürlükte çizilir, `image-rendering: pixelated` ile
+  büyütülür; statik katman bir kez çizilip her karede offscreen tuvalden
+  kopyalanır. Sağ alt köşedeki üç düğme tek tıkla geçiş yapar.
+  Aynı kod Node'da PNG üretir: `node scripts/render-site-scenes.mjs` →
+  `docs/site-scene-{sunset,rain,snow}.png`.
+
+<p align="center">
+  <img src="docs/site-scene-sunset.png" width="31%" alt="Gün Batımı sahnesi" />
+  <img src="docs/site-scene-rain.png" width="31%" alt="Yağmurlu Çardak sahnesi" />
+  <img src="docs/site-scene-snow.png" width="31%" alt="Karlı Oda sahnesi" />
+</p>
+- [x] **Hareket** — başlık/kart/video pencereleri kaydırmada **100 ms**
+  adımlarla yukarıdan aşağıya süzülür (en çok 400 ms gecikme), hover'da mavi
+  kenar + `translateY(-4px)`, hero logosu `float` ile yüzer, arka planda
+  süzülen piksel yıldızlar (`canvas#site-stars`) parıldar. `prefers-reduced-motion`
+  hepsini kapatır.
+- [x] **Metin** — başlık **“Cracknostu — Gizli olmalısın.”**, açıklama “Bulut
+  takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için
+  tasarlandı.”, footer “Cracknostu — Gizli, sakin ve sınır tanımayan gezinme
+  deneyimi.” “Hesapsız” sözcüğü siteden tamamen çıkarıldı. Kapanış CTA'sı
+  piksel fontla yaz-sil döngüsü yapar: *Senin özgürlüğün çok önemli.* →
+  *Senin mutlu olman çok değerli.* → *Sınırlarla uğraşma; sınır istemiyorsan
+  burası senin evin gibi hisset.* ve yanıp sönen kalın `|` imleci taşır.
+- [x] **Gerçek `.mp4` pencereleri** — dört zikzak vitrin penceresi
+  `videos/demo1.mp4`…`demo4.mp4` dosyalarını `autoplay loop muted playsinline
+  preload="metadata"` ile tam çerçeve oynatır; dosya yoksa (bugün olduğu gibi)
+  canlı animasyonlu simülasyon devreye girer.
+- [x] **Doğrulama** — `scripts/test-site-theme.mjs` (15 kontrol) kaynak
+  sözleşmesini, `scripts/test-site-dom.mjs` (9 kontrol) `jsdom` içinde gerçek
+  davranışı denetler: sahne geçişi, çizim çağrıları, CTA daktilosu, panel
+  açma/kapama, CRK kimliği üretimi ve hesaplanan gece renkleri.
 
 ---
 
@@ -653,7 +703,10 @@ gönderir.
 │   ├── test-webview-layout.mjs # Araç çubuğu garantisi (kırpma) + Rust init betiği
 │   ├── test-bridge.mjs       # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi
 │   ├── test-editor.mjs       # Sayfa düzenleyici stüdyosu (jsdom, gerçek DOM)
-│   ├── test-cobrowse-site.mjs# site istemcisi ↔ uygulama kimlik/oda uyumu
+│   ├── test-cobrowse-site.mjs# site istemcisi ↔ uygulama kimlik uyumu
+│   ├── test-site-theme.mjs   # gece paleti, sahneler, metinler, .mp4 pencereleri
+│   ├── test-site-dom.mjs     # jsdom: sahne geçişi, CTA, panel, kimlik üretimi
+│   ├── render-site-scenes.mjs# sahneleri PNG'ye render eder (docs/)
 │   └── test-cobrowse-panel.mjs# Ortak Oturum paneli render + araç çubuğu denetimi
 ├── index.html
 ├── package.json
@@ -667,9 +720,12 @@ gönderir.
 │       ├── reader-regular.ttf# temiz PDF için alt küme font (~44 KB)
 │       └── reader-bold.ttf
 ├── site/                     # cracknostu.pages.dev (saf HTML/CSS/JS)
-│   ├── index.html            # tanıtım + Hesap & Ortak Oturum paneli
-│   ├── cobrowse.js           # oda istemcisi: kimlik, imleç, ses, ekran (bağımsız)
-│   └── app.js                # sahne, daktilo sloganı, indirme sayacı
+│   ├── index.html            # tanıtım + Hesap (yalnız kimlik) paneli
+│   ├── style.css             # gece paleti, cam yüzeyler, sahne seçici
+│   ├── scenes.js             # 3 piksel sahne (canvas, DOM'suz, PNG render edilebilir)
+│   ├── cobrowse.js           # kimlik istemcisi: CRK oluştur/içe-dışa aktar (bağımsız)
+│   ├── app.js                # sahne motoru, yıldızlar, daktilolar, indirme sayacı
+│   └── videos/               # demo1…demo4.mp4 (yoksa canlı simülasyon)
 ├── docs/                     # README görselleri
 ├── src/
 │   ├── App.tsx               # yerleşim + köprü + kasa/kalkan eylemleri + kısayollar

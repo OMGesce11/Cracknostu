@@ -1,0 +1,213 @@
+/**
+ * Tanıtım sitesinin 18. tur gereksinimlerini doğrular:
+ *
+ *   1. Gece paleti (tam koyu tema) + cam yüzeyler
+ *   2. Yukarıdan aşağıya 100 ms'lik süzülme, hover'da -4px kalkma, yıldızlar
+ *   3. Hesap paneli kapsamı: yalnızca CRK kimliği (oda/ses yok)
+ *   4. Üç piksel sahne + köşe seçici
+ *   5. "hesapsız" yok, başlık/açıklama/CTA/footer metinleri birebir
+ *   6. Dört gerçek .mp4 oynatıcı
+ *
+ *   node scripts/test-site-theme.mjs
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const site = (name) => join(here, "..", "site", name);
+
+const html = await readFile(site("index.html"), "utf8");
+const css = await readFile(site("style.css"), "utf8");
+const app = await readFile(site("app.js"), "utf8");
+const scenesSource = await readFile(site("scenes.js"), "utf8");
+const cobrowse = await readFile(site("cobrowse.js"), "utf8");
+
+/* ---------------------------------------------------------------- 1. tema */
+
+test("tema: gece paleti tokenları birebir", () => {
+  const tokens = [
+    ["--bg", "#090c12"],
+    ["--surface", "#111827"],
+    ["--surface-glass", "rgba(17, 24, 39, 0.78)"],
+    ["--border", "#1f2d45"],
+    ["--text", "#f1f5f9"],
+    ["--muted", "#94a3b8"],
+    ["--accent", "#60a5fa"],
+    ["--gold", "#f59e0b"],
+  ];
+  for (const [name, value] of tokens) {
+    assert.match(css, new RegExp(`${name}: ${value.replace(/[().]/g, "\\$&")};`), `${name} eksik`);
+  }
+});
+
+test("tema: açık zemin artıkları kalmadı", () => {
+  for (const light of ["#cfe6fa", "#eaf5ff", "#eef8ff", "#b6d5f4", "#ddf0ff", "#fff6e4", "#f7c566"]) {
+    assert.equal(css.includes(light), false, `açık renk kaldı: ${light}`);
+  }
+  assert.equal(/background:\s*var\(--sky\)/.test(css), false, "--sky zemin olarak kullanılmamalı");
+});
+
+test("tema: kartlar cam yüzey + blur, panel koyu cam", () => {
+  assert.match(css, /\.cta-inner \{[\s\S]*?backdrop-filter: blur\(18px\)/);
+  assert.match(css, /\.cb-dialog \{[\s\S]*?background: rgba\(17, 24, 39, 0\.94\)/);
+  assert.match(css, /\.cb-dialog \{[\s\S]*?border: 1px solid #2a3c58/);
+  assert.match(css, /\.nav \{[\s\S]*?background: rgba\(9, 12, 18, 0\.72\)/);
+});
+
+test("tema: tarayıcı çerçevesi hover'da mavi kenar + -4px kalkar", () => {
+  assert.match(css, /\.browser:hover,[\s\S]*?transform: translateY\(-4px\)/);
+  assert.match(css, /\.cb-card:hover \{[\s\S]*?transform: translateY\(-4px\)/);
+});
+
+/* ------------------------------------------------------ 2. hareket / yıldız */
+
+test("hareket: süzülme 100 ms adımlarla, en çok 400 ms gecikme", () => {
+  assert.match(app, /Math\.min\(i \* 100, 400\)/);
+  assert.match(css, /\[data-reveal\] \{[\s\S]*?transform: translateY\(-26px\)/);
+  assert.match(css, /\.hero-logo \{[\s\S]*?animation: float 7s/);
+});
+
+test("yıldızlar: tam ekran piksel katmanı çizilir", () => {
+  assert.match(html, /<canvas class="site-stars" id="site-stars"/);
+  assert.match(css, /\.site-stars \{[\s\S]*?position: fixed/);
+  assert.match(app, /const stars = \(\(\) => \{/);
+  assert.match(app, /particles\.forEach/);
+});
+
+/* ------------------------------------------------------- 3. panel kapsamı */
+
+test("panel: yalnızca kimlik — oda, katılımcı, ses yok", () => {
+  for (const removal of [
+    'id="cb-setup"',
+    'id="cb-live"',
+    'id="cb-join"',
+    'id="cb-voice"',
+    'id="cb-leave"',
+    'id="cb-people"',
+    'id="cb-room"',
+    "Odaya katıl",
+    "Sesli sohbete katıl",
+    "Katılımcılar",
+  ]) {
+    assert.equal(html.includes(removal), false, `panelde kalmamalı: ${removal}`);
+  }
+  assert.match(html, /<h2 id="cb-title">Hesap<\/h2>/);
+  assert.match(html, />Hesap\s*</, "üst menü düğmesi 'Hesap' olmalı");
+  assert.equal(/Ortak Oturum<\/span>/.test(html), false, "eski düğme etiketi kalmamalı");
+});
+
+test("panel: uygulamaya özel özellikler bilgi kutusuyla anlatılır", () => {
+  const info =
+    "Ortak Tarayıcı Odası (Çoklu İmleç) ve Uçtan Uca Şifreli Sesli Konuşma özellikleri";
+  const info2 =
+    "yalnızca Cracknostu uygulamasının içinde çalışır. Kimliğini oluşturduktan sonra";
+  const info3 = "uygulamaya aktararak arkadaşlarınla kullanabilirsin.";
+  assert.ok(html.includes(info), "bilgi kutusu metni eksik");
+  assert.ok(html.includes(info2), "bilgi kutusu metni eksik");
+  assert.ok(html.includes(info3), "bilgi kutusu metni eksik");
+  assert.match(html, /class="cb-info"/);
+});
+
+test("kimlik: site istemcisinde oda/PeerJS kodu kalmadı", () => {
+  for (const gone of [
+    "peerjs.min.js",
+    "new Peer(",
+    "window.Peer",
+    "ROOM_CODE_PATTERN",
+    "crk-room-",
+    "getUserMedia",
+    "RTCPeerConnection",
+    "sendControl",
+  ]) {
+    assert.equal(cobrowse.includes(gone), false, `oda kodu kaldı: ${gone}`);
+  }
+  assert.match(cobrowse, /window\.CracknostuSite = \{/);
+  assert.match(cobrowse, /deriveCodeFromJwk/);
+  assert.match(cobrowse, /exportRecoveryKey/);
+});
+
+/* ------------------------------------------------------------- 4. sahneler */
+
+test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
+  assert.match(html, /<script src="scenes\.js" defer><\/script>\s*<script src="app\.js" defer>/);
+  assert.match(html, /id="sunset" class="hero-canvas"/);
+  assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
+  const labels = ["Gün Batımı", "Yağmurlu Çardak", "Karlı Oda"];
+  for (const label of labels) {
+    assert.ok(html.includes(label), `etiket eksik: ${label}`);
+  }
+  for (const id of ["sunset", "rain", "snow"]) {
+    assert.match(html, new RegExp(`data-scene="${id}"`), `sahne düğmesi eksik: ${id}`);
+  }
+  assert.match(html, /class="hero-scenes" role="group"/);
+});
+
+test("sahneler: modül üç sahneyi de build/frame ile sunar", async () => {
+  const mod = await import(pathToFileURL(site("scenes.js")).href);
+  // UMD: "type": "module" altında `module.exports` yok, globalThis kullanılır.
+  const api = globalThis.CracknostuScenes || mod.default || mod;
+  assert.deepEqual(
+    api.list.map((item) => item.id),
+    ["sunset", "rain", "snow"],
+  );
+  for (const id of ["sunset", "rain", "snow"]) {
+    const scene = api.create(id);
+    assert.equal(typeof scene.build, "function", `${id}.build yok`);
+    assert.equal(typeof scene.frame, "function", `${id}.frame yok`);
+  }
+  assert.match(scenesSource, /function rainPavilion/, "yağmur sahnesi eksik");
+  assert.match(scenesSource, /function snowWindow/, "kar sahnesi eksik");
+});
+
+/* ---------------------------------------------------------------- 5. metin */
+
+test("metin: 'hesapsız' hiçbir yerde geçmez", async () => {
+  const files = ["index.html", "style.css", "app.js", "scenes.js", "cobrowse.js"];
+  for (const file of files) {
+    const content = await readFile(site(file), "utf8");
+    assert.equal(/hesapsız/i.test(content), false, `${file} içinde 'hesapsız' var`);
+  }
+});
+
+test("metin: başlık, açıklama, footer birebir", () => {
+  assert.ok(html.includes("<title>Cracknostu — Gizli olmalısın.</title>"));
+  assert.match(html, /<h1 id="hero-title">Cracknostu — Gizli olmalısın\.<\/h1>/);
+  assert.ok(
+    html.includes(
+      "Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı.",
+    ),
+  );
+  assert.ok(
+    html.includes("Cracknostu — Gizli, sakin ve sınır tanımayan gezinme deneyimi."),
+    "footer metni birebir olmalı",
+  );
+});
+
+test("CTA: üç cümle birebir, piksel font + yanıp sönen kalın imleç", () => {
+  const lines = [
+    "Senin özgürlüğün çok önemli.",
+    "Senin mutlu olman çok değerli.",
+    "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
+  ];
+  for (const line of lines) {
+    assert.ok(app.includes(`"${line}"`), `CTA cümlesi eksik: ${line}`);
+  }
+  assert.match(css, /\.cta-type \{[\s\S]*?font-family: var\(--font-pixel\)/);
+  assert.match(html, /<span class="cta-caret">\|<\/span>/);
+  assert.match(css, /\.cta-caret \{[\s\S]*?animation: blink 1s steps\(1, end\) infinite/);
+});
+
+/* --------------------------------------------------------------- 6. videolar */
+
+test("videolar: dört pencere gerçek mp4 oynatıcı", () => {
+  for (const index of [1, 2, 3, 4]) {
+    const block = new RegExp(`src="videos/demo${index}\\.mp4"\\s+autoplay\\s+loop\\s+muted\\s+playsinline\\s+preload="metadata"`);
+    assert.match(html, block, `demo${index}.mp4 oynatıcısı eksik`);
+  }
+  assert.match(css, /\.demo-video \{[\s\S]*?object-fit: cover/);
+  assert.match(app, /frame\.classList\.add\("has-video"\)/);
+});

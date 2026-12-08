@@ -7,19 +7,19 @@
       document.documentElement.classList.add("js");
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cracknostu — Sakin, hızlı ve hesapsız gezinme deneyimi</title>
+    <title>Cracknostu — Gizli olmalısın.</title>
     <meta
       name="description"
-      content="Cracknostu; hesap açmadan, izlenmeden ve sınırlandırılmadan gezinmen için tasarlanmış açık kaynak masaüstü tarayıcı. Sunucusuz kimlik (CRK), çok kişili ortak tarayıcı, uçtan uca şifreli sesli sohbet, canlı web stüdyosu, çevrimdışı kasa ve bölünmüş ekran."
+      content="Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı."
     />
-    <meta name="theme-color" content="#1A1429" />
-    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#090C12" />
+    <meta name="color-scheme" content="dark" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Cracknostu — Özgürlük senin hakkın" />
+    <meta property="og:title" content="Cracknostu — Gizli olmalısın." />
     <meta
       property="og:description"
-      content="Hesapsız, izlenmeyen ve sınırlandırılmayan bir tarayıcı. Windows, Linux ve Android için doğrudan indir."
+      content="Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı."
     />
     <meta property="og:image" content="assets/logo.png" />
     <meta property="og:url" content="https://cracknostu.pages.dev/" />
@@ -55,10 +55,9 @@
   </head>
 
   <body id="top">
+    <!-- Yavaşça süzülen piksel yıldızlar (dekoratif) -->
+    <canvas class="site-stars" id="site-stars" aria-hidden="true"></canvas>
     <a class="skip-link" href="#main">İçeriğe geç</a>
-
-    <!-- Ortak oturumdaki diğer katılımcıların canlı imleçleri (tıklamayı engellemez) -->
-    <div id="cb-cursors" aria-hidden="true"></div>
 
     <!-- ==================== SVG ikon paleti (1.5px çizgi) ==================== -->
     <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
@@ -161,8 +160,8 @@
           <a href="#ozellikler">Özellikler</a>
           <a href="#indir">İndir</a>
           <button class="nav-session" id="cb-open" data-cb-open type="button">
-            <svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>
-            <span>Ortak Oturum</span>
+            <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg>
+            <span>Hesap</span>
           </button>
           <a
             class="nav-github"
@@ -186,17 +185,15 @@
         <div class="hero-inner">
           <span class="logo logo--cream hero-logo" aria-hidden="true"></span>
 
-          <h1 id="hero-title" class="visually-hidden">Cracknostu — hesapsız tarayıcı</h1>
+          <h1 id="hero-title">Cracknostu — Gizli olmalısın.</h1>
+          <p class="hero-lead">
+            Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı.
+          </p>
 
           <div class="typewriter">
             <p class="tw-line" id="tw-line-1"><span class="tw-text"></span></p>
             <p class="tw-line" id="tw-line-2"><span class="tw-text"></span></p>
           </div>
-          <p class="visually-hidden">
-            Özgür olmalısın neden mi? Çünkü özgürlük senin hakkın. Hesapsız olmalısın neden mi?
-            Çünkü gizlilik senin hakkın. Sınır tanımaz olmalısın neden mi? Çünkü hız senin hakkın.
-            Kontrol sahibi olmalısın neden mi? Çünkü internet senin hakkın.
-          </p>
 
           <div class="dl-wrap" data-dl-root>
             <p class="dl-detect" data-dl-detect>Cihazın algılanıyor…</p>
@@ -291,33 +288,44 @@
           </div>
         </div>
 
+        <!-- Sahne seçici: tek tıkla üç piksel sahne arasında geçiş -->
+        <div class="hero-scenes" role="group" aria-label="Kahraman sahnesi">
+          <button class="scene-btn" type="button" data-scene="sunset" aria-pressed="true">
+            Gün Batımı
+          </button>
+          <button class="scene-btn" type="button" data-scene="rain" aria-pressed="false">
+            Yağmurlu Çardak
+          </button>
+          <button class="scene-btn" type="button" data-scene="snow" aria-pressed="false">
+            Karlı Oda
+          </button>
+        </div>
       </section>
 
-      <!-- Koyu ufuk → gökyüzü mavisi geçiş -->
+      <!-- Gece göğü geçişi -->
       <div class="horizon-fade" aria-hidden="true"></div>
 
       <!-- ============ Sunucusuz kimlik · ortak tarayıcı · sesli sohbet ============ -->
       <section class="session-band" aria-labelledby="session-band-title">
         <div class="container">
-          <p class="eyebrow" data-reveal>Yeni · 17. sürüm</p>
+          <p class="eyebrow" data-reveal>Sunucusuz kimlik</p>
           <h2 id="session-band-title" data-reveal>
-            Sunucusuz Kimlik · Çok Kişili Ortak Tarayıcı · Uçtan Uca Şifreli Sesli Sohbet
+            E-posta yok, hesap yok: yalnızca cihazında doğan bir kimlik
           </h2>
           <p class="session-lead" data-reveal>
-            E-posta yok, hesap yok: cihazında bir anahtar çifti üretilir ve seni
-            <b>CRK-XXXX-XXXX</b> koduyla tanıtır. Aynı kodla arkadaşlarını ortak tarayıcıya
-            çağır; imleçleri canlı gör, izlemelerine ya da tıklamalarına izin ver, sesin
-            doğrudan cihazlar arasında aksın. Tarayıcıyı indirmeyen arkadaşın bu sayfadan
-            oda kodunu yazarak katılabilir.
+            Cracknostu seni <b>CRK-XXXX-XXXX</b> koduyla tanıtır; anahtar çifti cihazında üretilir,
+            hiçbir sunucuya gönderilmez. Kurtarma anahtarını dışa aktarıp başka bir cihaza
+            taşıyabilirsin. <b>Çoklu imleçli ortak tarayıcı odası</b> ve
+            <b>uçtan uca şifreli sesli konuşma</b> yalnızca uygulamanın içinde çalışır.
           </p>
           <div class="session-actions" data-reveal>
             <button class="session-cta" type="button" data-cb-open>
-              <svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>
-              Oda kodunla katıl
+              <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg>
+              Hesabımı oluştur
             </button>
             <span class="session-note">
               <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
-              Uçtan uca şifreli · sunucuda kayıt yok
+              Anahtar cihazda üretilir · sunucuda kayıt yok
             </span>
           </div>
         </div>
@@ -331,8 +339,8 @@
             <h2 id="features-title">Tarayıcı değil, senin alanın.</h2>
             <p class="section-lead">
               Cracknostu'nun her parçası tek bir soruyla yazıldı: bu, kullanıcıya ne kazandırıyor?
-              İşte seni bekleyen beş güç — stüdyo, kasa, bölünmüş ekran ve artık
-              <b>sunucusuz kimlikle çok kişili ortak tarayıcı</b>.
+              İşte seni bekleyen beş güç — stüdyo, kasa, bölünmüş ekran ve
+              <b>sunucusuz kimlik</b>. Ortak tarayıcı odası ve şifreli ses uygulamada seni bekliyor.
             </p>
           </header>
 
@@ -679,7 +687,7 @@
                   </div>
                 </div>
               </div>
-              <figcaption>Ortak oturum · canlı imleçler, oda kodu, sesli sohbet</figcaption>
+              <figcaption>Ortak oturum · canlı imleçler, oda kodu, sesli sohbet (uygulamada)</figcaption>
             </figure>
           </article>
         </div>
@@ -689,10 +697,12 @@
       <section class="cta" id="indir" aria-labelledby="cta-title">
         <div class="container cta-inner">
           <p class="eyebrow" data-reveal>Hazırsan</p>
-          <h2 id="cta-title" data-reveal>Senin özgürlüğün çok önemli.</h2>
+          <h2 id="cta-title" class="visually-hidden">Cracknostu — Gizli olmalısın.</h2>
+          <p class="cta-type" data-reveal aria-hidden="true">
+            <span class="cta-type-text" id="cta-type-text"></span><span class="cta-caret">|</span>
+          </p>
           <p class="cta-lead" data-reveal>
-            Hiçbir hesaba bağlı kalmadan, izlenmeden ve sınırlandırılmadan internette gezinmeye
-            hemen başla.
+            Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı.
           </p>
 
           <div class="dl-wrap dl-wrap--cta" data-dl-root data-reveal>
@@ -775,7 +785,7 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <span class="logo logo--ink footer-logo" aria-hidden="true"></span>
-          <p>Cracknostu — Sakin, hızlı ve hesapsız gezinme deneyimi.</p>
+          <p>Cracknostu — Gizli, sakin ve sınır tanımayan gezinme deneyimi.</p>
         </div>
         <a
           class="footer-link"
@@ -790,29 +800,31 @@
       </div>
     </footer>
 
-    <!-- ==================== Hesap & Ortak Oturum ==================== -->
+    <!-- ==================== Hesap (yalnızca kimlik) ==================== -->
     <div class="cb" id="cb-panel" role="dialog" aria-modal="true" aria-labelledby="cb-title" hidden>
       <div class="cb-dialog">
         <header class="cb-head">
           <span class="cb-mark" aria-hidden="true">
-            <svg class="ico"><use href="#i-users" /></svg>
+            <svg class="ico"><use href="#i-key" /></svg>
           </span>
-          <h2 id="cb-title">Hesap &amp; Ortak Oturum</h2>
-          <span class="cb-badge cb-badge--idle" id="cb-status">kapalı</span>
+          <h2 id="cb-title">Hesap</h2>
+          <span class="cb-badge cb-badge--idle" id="cb-status">kimlik yok</span>
           <button class="cb-close" type="button" data-cb-close aria-label="Paneli kapat">
             <svg class="ico" aria-hidden="true"><use href="#i-close" /></svg>
           </button>
         </header>
 
         <p class="cb-lead">
-          Arkadaşının oda kodunu yaz: kendi imlecin ve sesinle katıl. Kurulum yok, e-posta yok.
+          E-posta yok, şifre yok. Cihazında bir anahtar çifti üretilir; seni
+          <b>CRK-XXXX-XXXX</b> koduyla tanıtır. Aynı kimlik uygulamada da geçerlidir.
         </p>
 
         <section class="cb-card" aria-labelledby="cb-identity-title">
           <h3 id="cb-identity-title">Kimlik</h3>
           <code class="cb-code" id="cb-identity-code" hidden>CRK-0000-0000</code>
           <p class="cb-hint" id="cb-identity-empty">
-            Cihazında bir anahtar çifti üretilir; seni <b>CRK-XXXX-XXXX</b> koduyla tanıtır.
+            Henüz kimlik yok. Bir görünen ad seç ve kimliğini oluştur; anahtar yalnızca bu
+            cihazda kalır.
           </p>
           <input
             class="cb-input"
@@ -844,7 +856,7 @@
               id="cb-import-text"
               rows="2"
               spellcheck="false"
-              placeholder="CRK1.… (uygulamadan indirdiğin kurtarma anahtarı)"
+              placeholder="CRK1.… (kurtarma anahtarını buraya yapıştır)"
               aria-label="Kurtarma anahtarı"
               hidden
             ></textarea>
@@ -853,67 +865,34 @@
             </button>
           </div>
           <p class="cb-hint">
-            Aynı kimlik uygulamada da geçerli: kurtarma anahtarını iki yönde taşıyabilirsin.
+            Kurtarma anahtarını dışa aktarıp başka bir cihaza taşıyabilirsin; kimlik iki yönde
+            birlikte çalışır.
           </p>
         </section>
 
-        <section class="cb-card" id="cb-setup" aria-labelledby="cb-setup-title">
-          <h3 id="cb-setup-title">Odaya katıl</h3>
-          <div class="cb-join">
-            <input
-              class="cb-input cb-input--code"
-              id="cb-code"
-              maxlength="12"
-              spellcheck="false"
-              placeholder="CRK-XXXX-XX"
-              aria-label="Oda kodu"
-            />
-            <button class="cb-btn cb-btn--primary" id="cb-join" type="button">
-              <span id="cb-join-text">Odaya katıl</span>
-            </button>
-          </div>
-          <p class="cb-hint">
-            Oda sahibi uygulamada <b>“Ortak Tarayıcı Başlat”</b>a basınca kod görünür.
-            Bağlantı adresine <code>?oda=CRK-XXXX-XX</code> eklersen kod kendiliğinden dolar.
+        <div class="cb-info">
+          <b>
+            <svg class="ico" aria-hidden="true"><use href="#i-terminal" /></svg>
+            Uygulamada çalışan özellikler
+          </b>
+          <p>
+            Ortak Tarayıcı Odası (Çoklu İmleç) ve Uçtan Uca Şifreli Sesli Konuşma özellikleri
+            yalnızca Cracknostu uygulamasının içinde çalışır. Kimliğini oluşturduktan sonra
+            uygulamaya aktararak arkadaşlarınla kullanabilirsin.
           </p>
-        </section>
-
-        <section class="cb-card" id="cb-live" aria-labelledby="cb-live-title" hidden>
-          <div class="cb-live-head">
-            <h3 id="cb-live-title">Oda</h3>
-            <button class="cb-copy" id="cb-copy-room" type="button" aria-label="Oda kodunu kopyala">
-              <code id="cb-room">—</code>
-            </button>
-          </div>
-          <p class="cb-mode" id="cb-mode" data-mode="watch">
-            <svg class="ico" aria-hidden="true"><use href="#i-cursor" /></svg>
-            <span id="cb-mode-text">Sadece İzle · imleç göster</span>
-          </p>
-          <h3 class="cb-people-title">Katılımcılar</h3>
-          <ul class="cb-people" id="cb-people"></ul>
-          <p class="cb-hint" id="cb-people-empty">Seni bekliyoruz…</p>
-          <div class="cb-actions">
-            <button class="cb-btn cb-btn--primary" id="cb-voice" type="button" aria-pressed="false">
-              <svg class="ico" aria-hidden="true"><use href="#i-voice" /></svg>
-              <span id="cb-voice-text">Sesli sohbete katıl</span>
-            </button>
-            <button class="cb-btn cb-btn--danger" id="cb-leave" type="button">Ayrıl</button>
-          </div>
-        </section>
+        </div>
 
         <p class="cb-message" id="cb-message" role="status" hidden></p>
 
         <p class="cb-foot">
           <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
-          İmleç, ses ve ekran doğrudan cihazlar arasında (DTLS-SRTP) akar; hiçbir sunucuda
-          kaydedilmez. Yalnızca el sıkışma için halka açık PeerJS sinyal sunucusu kullanılır.
+          Anahtar çifti cihazında üretilir; özel anahtar hiçbir sunucuya gönderilmez, tarayıcı
+          depolamasında kalır.
         </p>
       </div>
     </div>
 
-    <!-- Host'un canlı ekranı: panel kapalıyken de görünür kalır -->
-    <div class="cb-screen" id="cb-screen" hidden></div>
-
+    <script src="scenes.js" defer></script>
     <script src="app.js" defer></script>
     <script src="cobrowse.js" defer></script>
   </body>
