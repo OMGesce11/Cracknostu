@@ -67,6 +67,37 @@ sudo pacman -S --needed base-devel curl wget file openssl \
 > `libwebkit2gtk-4.1-dev` bulunamıyorsa eski Ubuntu sürümlerinde paket adı
 > `libwebkit2gtk-4.0-dev`'dir; Tauri v2 **4.1** ister (Ubuntu 22.04+).
 
+#### Medya kodekleri (yalnızca **derleme** makinesinde, `.AppImage` içine gömülür)
+
+YouTube videolarının **kutudan çıktığı gibi** oynaması için GStreamer
+eklentileri `.AppImage` paketinin **içine** gömülür
+(`tauri.conf.json → bundle.linux.appimage.bundleMediaFramework: true`).
+Son kullanıcı — Arch Linux kullanıcıları dâhil — hiçbir ek paket kurmaz.
+
+```bash
+# Debian / Ubuntu (derleme makinesi)
+sudo apt install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+  gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav \
+  gstreamer1.0-tools libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+# Fedora
+sudo dnf install -y gstreamer1-plugins-{base,good,bad-free,bad-free-extras,ugly,libav} \
+  gstreamer1-devel
+# Arch (derleme makinesi)
+sudo pacman -S --needed gst-plugins-{base,good,bad,ugly,libav} gstreamer
+```
+
+Kontrol:
+
+```bash
+gst-inspect-1.0 avdec_h264 >/dev/null && echo "H.264 hazır"
+gst-inspect-1.0 hlsdl     >/dev/null && echo "HLS hazır"
+```
+
+`.deb`/`.rpm` paketleri sistemin kendi GStreamer paketlerini kullanır (bağımlılık
+olarak çekilir); gömme yalnızca taşınabilir `.AppImage` içindir. Ayrıca alt
+webview'ler **Safari/WebKit** kimliğiyle açıldığı için YouTube VP9/AV1 yerine
+standart **H.264/MP4** akışı gönderir — bu da kodek gereksinimini en aza indirir.
+
 **Rust** (rustup ile, sistem depolarındaki eski sürüm yerine):
 
 ```bash

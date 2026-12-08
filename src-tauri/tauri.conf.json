@@ -76,7 +76,7 @@
         "release": "1"
       },
       "appimage": {
-        "bundleMediaFramework": false
+        "bundleMediaFramework": true
       }
     },
     "android": {

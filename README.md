@@ -505,6 +505,33 @@ video oynatmayı bozmaz.
   önbelleği). Rust birim testleri (`shield.rs`: 7 test) `cargo test` ile
   koşulmalı; bu ortamda Rust derleyicisi yok.
 
+### ADIM 15 — video “kutudan çıktığı gibi”: Safari kimliği + gömülü kodekler
+
+Hiçbir kullanıcı terminalden kodek paketi kurmaz; **Arch Linux dâhil** her
+dağıtımda YouTube videoları doğrudan oynar.
+
+- [x] **Safari WebKit kimliği (User-Agent).** Alt webview'ler artık varsayılan
+  olarak macOS Safari kimliğiyle açılır:
+  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15`.
+  YouTube bu kimliği görünce VP9/AV1 (WebM) yerine **standart H.264/MP4**
+  akışı sunar; WebKitGTK'nın sistem GStreamer eklentileri bunu her dağıtımda
+  oynatır. **Tek istisna `google.com`** (ve alt alan adları): orada Chrome
+  kimliği kullanılır, böylece “Chrome İndir” uyarısı ve Chrome Web Store
+  kısıtı çıkmaz (`ua::user_agent_for`, `ua::is_google_host`).
+- [x] **Kodekler `.AppImage` içinde.** `tauri.conf.json →
+  bundle.linux.appimage.bundleMediaFramework: true` ile linuxdeploy'un
+  GStreamer eklentisi paketlenir; `.github/workflows/build.yml` Linux işi
+  `gstreamer1.0-plugins-base/good/bad/ugly`, `gstreamer1.0-libav`,
+  `gstreamer1.0-gl` ve `gstreamer1.0-tools` paketlerini kurar,
+  `gst-inspect-1.0` ile H.264/AAC/HLS/DASH eklentilerini doğrular, derleme
+  öncesi `bundleMediaFramework` ayarını denetler ve **derleme sonrası
+  AppImage'ı açıp** içinde `usr/lib/gstreamer-1.0/*` (libav, isomp4, playback)
+  dosyalarının gerçekten bulunduğunu doğrular — yoksa iş başarısız olur.
+- [x] **Doğrulama.** Yeni `npm run test:media` (27 kontrol: Safari dizesinin
+  birebir eşleşmesi, google.com istisnası, webview'in adrese göre kimlik
+  seçmesi, `bundleMediaFramework`, iş akışındaki kodek kurulumu ve paket içi
+  denetim). `cargo test` (ua.rs: 6 test) yerelde koşulmalı.
+
 ---
 
 ## Hızlı başlangıç
@@ -565,6 +592,7 @@ npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (
 npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, panel render (120 doğrulama)
 npm run test:sites     # dinamik siteler + tarih: korunan alan adları, DoH varsayılanı (54 doğrulama)
 npm run test:perf      # sıfır gecikme + medya güvenliği + GPU bayrakları (65 doğrulama)
+npm run test:media     # Safari kimliği + AppImage içine gömülü kodekler (27 doğrulama)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit
