@@ -122,7 +122,7 @@ pub fn chrome_user_agent() -> String {
 /// Yalnızca testlerde kullanılır; üretim derlemesinde yer almaz.
 #[cfg(test)]
 pub fn looks_like_chrome(user_agent: &str) -> bool {
-    let has_version = user_agent.contains(&format!("Chrome/{CHROME_MAJOR}."));
+    let has_version = user_agent.contains(&format!("Chrome/{}.", CHROME_MAJOR));
     let clean = !["Tauri", "Cracknostu", "WebKitGTK", "wry"]
         .iter()
         .any(|leak| user_agent.contains(leak));
@@ -137,7 +137,7 @@ mod tests {
     fn kimlik_chrome_gibi_gorunur() {
         let ua = chrome_user_agent();
         assert!(looks_like_chrome(&ua), "UA Chrome gibi görünmeli: {ua}");
-        assert!(ua.contains(&format!("Chrome/{CHROME_MAJOR}.0.0.0")));
+        assert!(ua.contains(&format!("Chrome/{}.0.0.0", CHROME_MAJOR)));
     }
 
     #[test]
@@ -179,7 +179,10 @@ mod tests {
             "https://user@google.com/",
         ] {
             let ua = user_agent_override(url).expect("Chrome kimliği beklenirdi");
-            assert!(ua.contains(&format!("Chrome/{CHROME_MAJOR}.")), "Chrome beklenirdi: {url}");
+            assert!(
+                ua.contains(&format!("Chrome/{}.", CHROME_MAJOR)),
+                "Chrome beklenirdi: {url}"
+            );
             assert!(!ua.contains("Version/17.6"));
         }
     }
