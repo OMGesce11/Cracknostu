@@ -11,13 +11,13 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "test:logic": "node --experimental-strip-types --test src/lib/split.test.ts src/lib/theme.test.ts src/lib/userscript.test.ts src/lib/overlay.test.ts src/lib/store.test.ts src/lib/home.test.ts src/lib/appearance.test.ts",
+    "test:logic": "node --experimental-strip-types --test src/lib/split.test.ts src/lib/videoBackground.test.ts src/lib/theme.test.ts src/lib/userscript.test.ts src/lib/overlay.test.ts src/lib/store.test.ts src/lib/home.test.ts src/lib/appearance.test.ts",
     "test:pdf": "node --experimental-strip-types --test src/lib/pdf.test.ts",
     "android:init": "tauri android init",
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge",
+    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout",
     "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
     "test:ext": "node scripts/test-extensions.mjs",
     "test:panel": "node scripts/test-store-panel.mjs",
@@ -26,7 +26,8 @@
     "test:editor": "node scripts/test-editor.mjs",
     "test:records": "node scripts/test-records.mjs",
     "test:privacy": "node scripts/test-privacy-ui.mjs",
-    "test:bridge": "node scripts/test-bridge.mjs"
+    "test:bridge": "node scripts/test-bridge.mjs",
+    "test:layout": "node scripts/test-webview-layout.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

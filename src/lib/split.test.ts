@@ -8,6 +8,7 @@ import {
   AI_MAX,
   AI_MIN,
   clampAiWidth,
+  clampPaneRect,
   computePaneRects,
   insetPaneRects,
   layoutWithAi,
@@ -192,4 +193,41 @@ test("yan panel (Duck.ai) de menü kadar kırpılır", () => {
   // Menü yan panel başlığının altında kalıyorsa panel dokunulmaz.
   const [untouched] = insetPaneRects([panel], 20);
   assert.deepEqual(untouched, panel);
+});
+
+/* ------------------------------------------------------------------ *
+ * Alt webview güvenli alan kırpması
+ * ------------------------------------------------------------------ */
+
+const CONTENT = { x: 12, y: 96, width: 1176, height: 664 };
+
+test("kırpma: panel araç çubuğunun üzerine çıkamaz", () => {
+  // Arayüz eski/yanlış bir y gönderdiğinde (ör. 0) bile panel çubuğun altında başlar.
+  const placed = clampPaneRect({ x: 12, y: 0, width: 600, height: 400 }, CONTENT);
+  assert.ok(placed);
+  assert.equal(placed.y, CONTENT.y);
+});
+
+test("kırpma: panel içerik alanının dışına taşamaz", () => {
+  const placed = clampPaneRect({ x: 12, y: 96, width: 5000, height: 5000 }, CONTENT);
+  assert.ok(placed);
+  assert.equal(placed.x, CONTENT.x);
+  assert.equal(placed.width, CONTENT.width);
+  assert.equal(placed.y + placed.height, CONTENT.y + CONTENT.height);
+});
+
+test("kırpma: negatif konum sıfıra çekilir", () => {
+  const placed = clampPaneRect({ x: -50, y: -80, width: 300, height: 200 }, CONTENT);
+  assert.ok(placed);
+  assert.deepEqual(placed, { x: 12, y: 96, width: 300, height: 200 });
+});
+
+test("kırpma: sığmayan panel gizlenir", () => {
+  assert.equal(clampPaneRect({ x: 12, y: 0, width: 600, height: 40 }, { ...CONTENT, y: 700, height: 1 }), null);
+  assert.equal(clampPaneRect({ x: 12, y: 96, width: 1, height: 400 }, CONTENT), null);
+});
+
+test("kırpma: geçerli panel aynen korunur", () => {
+  const pane = { x: 20, y: 120, width: 800, height: 500 };
+  assert.deepEqual(clampPaneRect(pane, CONTENT), pane);
 });

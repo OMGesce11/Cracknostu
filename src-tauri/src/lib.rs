@@ -1,5 +1,6 @@
 mod background;
 mod browser;
+mod chrome;
 mod editor;
 mod finder;
 mod extensions;

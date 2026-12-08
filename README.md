@@ -230,6 +230,48 @@
   - Sayfada Tauri IPC'si olmadığı için “Kaydet/Sıfırla” istekleri `status()`
     yoklamasıyla Rust'a taşınır; sonuç sayfadaki notta gösterilir.
 
+### ADIM 9 — araç çubuğu garantisi, video hazırlanıyor katmanı, Chrome köprüsü
+
+- [x] **Üst araç çubuğu artık hiçbir koşulda örtülmez** — alt webview'ler pencere
+  üzerinde ayrı bir yerel katman olarak çizildiği için (arayüzün *üstünde*)
+  yanlış/eski bir `y` değeri çubuğu kapatabiliyordu. Yerleşim üç kuralla
+  garantilendi:
+  1. **Taze ölçüm:** `tab_sync` çağrısından hemen önce içerik alanı doğrudan
+     DOM'dan okunur (`readContentRect`) — React state'i bir kare geç kalsa bile
+     konum doğrudur.
+  2. **Geometrik kırpma:** her panel `clampPaneRect()` ile içerik alanına
+     kırpılır; `y` asla içerik alanının üst kenarının (araç çubuğu + sekme
+     şeridi + durum şeritlerinin altı) üstüne çıkamaz.
+  3. **Rust tarafında ikinci savunma:** `tab_sync` artık `topInset`/`bottomInset`
+     alır ve `clamp_pane_area()` ile `y ≥ top_inset` kuralını uygular; panel
+     önce boyutlanır, sonra konumlanır, en son gösterilir.
+  Yerleşim **anında** (gecikmesiz) gönderilir, 140 ms sonra bir kez tazelenir;
+  aynı geometri 400 ms içinde tekrar yazılmaz. Konum değişimleri de izlendiği
+  için (`ResizeObserver` + `scroll`) şerit açılıp kapandığında içerik ve alt
+  webview birlikte kayar.
+- [x] **Video arka planı “hazırlanıyor” katmanı** — `.mp4`/`.webm` seçildiği an
+  ekranın ortasında cam efektli (`backdrop-blur`) bir katman açılır: **🎬 Video
+  arka planı hazırlanıyor…** + dosya adı + ilerleme çubuğu. Video `asset://`
+  (`convertFileSrc`) ya da güvenli Blob üzerinden yüklenir; **ilk kare
+  çözülünce** (`onLoadedData`) katman kendiliğinden kapanır ve video
+  `object-cover` ile tam ekran oynar. Biçim `canPlayType` ile seçim anında
+  denetlenir; desteklenmiyorsa dosya hiç kaydedilmez ve net bir uyarı çıkar.
+  Zaman aşımı (12 s), kod çözme hatası ve eksik dosya ayrı mesajlarla bildirilir
+  — katman sonsuza kadar dönmez, arayüz donmaz.
+- [x] **Chrome Web Store uyumluluğu + Eklenti Köprüsü** — her sekme webview'ine
+  sayfanın kendi betiklerinden **önce** çalışan bir uyumluluk betiği enjekte
+  edilir (`src-tauri/src/chrome.rs`): `window.chrome` yoksa oluşturulur,
+  `chrome.runtime` / `chrome.webstore` / `chrome.app` eksikse tamamlanır, olay
+  yer tutucuları (`addListener`/`removeListener`) sağlanır. Var olan bir
+  `window.chrome` **asla ezilmez**, betik ağ çağrısı yapmaz ve `try/catch`
+  içindedir. Mağaza sayfası artık “Öğe şu anda kullanılamıyor” demiyor.
+  Ayrıca bir Chrome Web Store eklenti sayfası açıldığında araç çubuğunun
+  altında ince bir şerit görünür: **⚡ Cracknostu Eklenti Köprüsü** —
+  “*… eklentisinin açık kaynak sürümünü tek tıkla kur*”. Düğme, eklentinin adını
+  algılayıp GreasyFork'ta eşdeğerini arar (`pickBestHit`), bulduğunu indirir,
+  ayrıştırır ve etkinleştirir. Şerit sayfayı engellemez, her an kapatılabilir ve
+  kapatıldığı hedef için bir daha açılmaz.
+
 ---
 
 ## Hızlı başlangıç
@@ -282,9 +324,11 @@ npm run test:pdf       # PDF üreteci, font alt kümesi, dosya adı (6 doğrulam
 npm run test:ext       # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 doğrulama)
 npm run test:panel     # Eklenti Mağazası paneli gerçek render (17 doğrulama)
 npm run test:appearance # Görünüm Stüdyosu gerçek render — 53 ayarın arayüzde olduğu (44 doğrulama)
-npm run test:home      # Yeni sekme sahnesi + canlı arka plan render (36 doğrulama)
+npm run test:home      # Yeni sekme sahnesi + canlı arka plan + video katmanı (52 doğrulama)
 npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 doğrulama)
-npm test               # yedisi birlikte
+npm run test:bridge    # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi (84 doğrulama)
+npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (38 doğrulama)
+npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit
 ```
 
@@ -518,20 +562,33 @@ tıklamaları da yığına eklenir.
 
 ### Yerleşim senkronizasyonu
 
-`ResizeObserver` + `getBoundingClientRect()` ile içerik alanının mantıksal
-piksel ölçüleri ölçülür, 90 ms debounce ile `tab_sync`'e gönderilir. Panel
-dörtgenleri `src/lib/split.ts` içindeki `computePaneRects()` ile hesaplanır ve
-**hem DOM hem de alt webview'ler için tek kaynak** olur; böylece sürüklenen
-ayırıcı ile gerçek sayfa birbirinden kopmaz. Kenar çubuğu daraltıldığında,
-sekme çubuğu yer değiştirdiğinde, pencere yeniden boyutlandırıldığında veya
-çevrimdışı şerit göründüğünde paneller yeni konuma taşınır/gizlenir.
+Panel dörtgenleri `src/lib/split.ts` içindeki `computePaneRects()` ile
+hesaplanır ve **hem DOM hem de alt webview'ler için tek kaynak** olur; böylece
+sürüklenen ayırıcı ile gerçek sayfa birbirinden kopmaz. Kenar çubuğu
+daraltıldığında, sekme çubuğu yer değiştirdiğinde, pencere
+yeniden boyutlandırıldığında veya bir şerit (çevrimdışı kasa, zapper, eklenti
+köprüsü, bildirim) göründüğünde paneller yeni konuma taşınır/gizlenir.
+
+Yerleşim üç katmanlı bir güvenceyle gönderilir:
+
+1. `ResizeObserver` + `getBoundingClientRect()` içerik alanını izler; ayrıca
+   `tab_sync` çağrısından **hemen önce** kutu doğrudan DOM'dan yeniden okunur
+   (`readContentRect`) — React state'i bir kare geç kalsa bile konum doğrudur.
+2. Her panel `clampPaneRect()` ile içerik alanına kırpılır: `y` asla araç
+   çubuğu + sekme şeridi + şeritlerin alt kenarının üstüne çıkamaz. Yerleşim
+   gecikmesiz gönderilir, 140 ms sonra bir kez tazelenir; aynı geometri
+   400 ms içinde tekrarlanmaz.
+3. Rust tarafında `tab_sync`, arayüzün gönderdiği `topInset`/`bottomInset` ile
+   `clamp_pane_area()` uygular: panel önce boyutlanır, sonra konumlanır, en son
+   gösterilir. Böylece **araç çubuğu hiçbir koşulda örtülmez**.
 
 Duck.ai paneli açıkken ana içerik genişliği `layoutWithAi()` ile hesaplanır ve
 **hem DOM yerleşimi hem de alt webview dikdörtgeni** aynı sayıyı kullanır; yan
 panel ile sekmeler hiçbir zaman üst üste binmez. Açılır bir katman (menü,
-popover, ayar penceresi, sekme sağ tık menüsü) açıldığında `visible: false`
-gönderilir: yerel alt webview katmanı arayüzün üstünde çizildiği için menüler
-ancak bu şekilde görünür ve tıklanabilir kalır.
+popover, sekme sağ tık menüsü) açıldığında sayfa gizlenmez: her popover kendi
+alt kenarını bildirir, panellerin üstü `insetPaneRects()` ile kırpılır ve
+menünün altından başlar. Yalnızca tam ekran ayarlar modalı `visible: false`
+gönderir.
 
 ---
 
@@ -547,7 +604,9 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   ├── test-extensions.mjs   # hazır eklenti betiklerini jsdom'da dener
 │   ├── test-store-panel.mjs  # Eklenti Mağazası panelinin render testi
 │   ├── test-appearance.mjs   # Görünüm Stüdyosu: 53 ayarın arayüzde olduğu
-│   ├── test-home.mjs         # Yeni sekme sahnesi + canlı arka plan render
+│   ├── test-home.mjs         # Yeni sekme sahnesi + canlı arka plan + video katmanı
+│   ├── test-webview-layout.mjs # Araç çubuğu garantisi (kırpma) + Rust init betiği
+│   ├── test-bridge.mjs       # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi
 │   └── test-editor.mjs       # Sayfa düzenleyici stüdyosu (jsdom, gerçek DOM)
 ├── index.html
 ├── package.json
@@ -578,6 +637,8 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   │   ├── ZapperPopover.tsx # zapper menüsü + kural listesi
 │   │   ├── VaultPage.tsx     # çevrimdışı kasa listesi
 │   │   ├── OfflineStrip.tsx  # ⚡ Çevrimdışı Kasa Modu şeridi
+│   │   ├── ExtensionBridgeStrip.tsx # ⚡ Eklenti Köprüsü (mağaza → açık kaynak)
+│   │   ├── VideoBackgroundLoader.tsx # 🎬 Video arka planı hazırlanıyor katmanı
 │   │   ├── HomePage.tsx      # canlı arka plan + sürükle-bırak sahne
 │   │   ├── AppearanceStudio.tsx# Ayarlar → Görünüm: 53 kişiselleştirme ayarı
 │   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
@@ -597,7 +658,8 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
 │   │   ├── backgroundMedia.ts # 2 MB/base64 kurtarma koruması + oynatma kaynağı
 │   │   ├── desktopMedia.ts   # Tauri dialog + convertFileSrc (asset://)
 │   │   ├── mediaStore.ts     # arka plan blob'u (IndexedDB, test edilebilir)
-│   │   ├── split.ts          # panel geometrisi (DOM + webview)
+│   │   ├── videoBackground.ts # video biçim desteği + yükleme/hata metinleri
+│   │   ├── split.ts          # panel geometrisi + güvenli alan kırpması (DOM + webview)
 │   │   ├── vault.ts          # kasa köprüsü + URL/biçim yardımcıları
 │   │   ├── shield.ts         # kalkan köprüsü ve kategori etiketleri
 │   │   ├── smartUrl.ts       # akıllı adres/arama çözümleyici
@@ -632,6 +694,7 @@ ancak bu şekilde görünür ve tıklanabilir kalır.
         ├── lib.rs            # Builder, durum, protokol kaydı, komut listesi
         ├── background.rs     # arka plan dosyasını asset:// kapsamına ekler
         ├── browser.rs        # panel/sekme motoru + pencereye bağlı webview'ler
+        ├── chrome.rs         # window.chrome uyumluluk betiği (Web Store)
         ├── windows.rs        # pencere ayırma, birleştirme, başlangıç bilgisi
         ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
         ├── jsbridge.rs       # eval_with_callback yardımcıları
@@ -727,6 +790,11 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
 - Motor `.crx` (Chrome Web Store) paketlerini çalıştıramaz; oradaki eklentilerin
   yerine aynı işi yapan userscript'ler kurulur. Web Store bağlantısı keşif
   içindir.
+- `window.chrome` uyumluluk katmanı mağaza sayfasının “Öğe şu anda
+  kullanılamıyor” durumunu kaldırır ve eklenti bilgilerini gösterir; ancak
+  mağazanın **kurulum akışı** Blink/Chrome yükleyicisi beklediği için gerçek
+  `.crx` kurulumu yine yapılamaz. Bunun yerine sayfa üstündeki **Eklenti
+  Köprüsü** şeridi aynı işi yapan açık kaynak userscript'i tek tıkla kurar.
 - Mağaza araması GreasyFork'un **HTML** sayfasını ayrıştırır; site yapısı
   değişirse sonuçlar boş dönebilir (panelde “GreasyFork'ta elle ara” bağlantısı
   vardır). Ağ yoksa kurulum/arama çalışmaz, hazır eklentiler çalışır.

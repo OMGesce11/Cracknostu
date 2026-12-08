@@ -36,6 +36,9 @@ fs.writeFileSync(moduleFile, bundle.outputFiles[0].text);
 const {
   bridgeActionLabel,
   bridgeDetail,
+  bridgeKey,
+  bridgeStrip,
+  BRIDGE_STRIP_TITLE,
   bridgeTarget,
   chromeExtensionId,
   chromeStoreInput,
@@ -264,6 +267,47 @@ check(
 check("uygulama: köprü hedefi hesaplanır", appSrc.includes("bridgeTarget(activeUrl ?? \"\")"));
 check("uygulama: sayfadan kurma işleyicisi", appSrc.includes("handleInstallExtensionFromPage"));
 check("uygulama: hızlı kurulum işleyicisi", appSrc.includes("handleQuickInstallExtension"));
+
+/* -------------------- sayfa üstü “Eklenti Köprüsü” şeridi ---------------- */
+
+const storePage = chromeStoreTarget(
+  "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh",
+);
+const strip = storePage ? bridgeStrip(storePage) : null;
+
+check("şerit: başlık sabiti", BRIDGE_STRIP_TITLE === "Cracknostu Eklenti Köprüsü", BRIDGE_STRIP_TITLE);
+check("şerit: mağaza eklentisi için metin üretilir", Boolean(strip), strip?.detail ?? "yok");
+check(
+  "şerit: tek tıkla kurulum vurgusu",
+  Boolean(strip && strip.detail.includes("tek tıkla") && strip.action === "Açık kaynak sürümünü kur"),
+  strip ? `${strip.detail} / ${strip.action}` : "",
+);
+check("şerit: bilinen ad kullanılır", strip?.name === "Dark Reader", strip?.name ?? "");
+check(
+  "şerit: kimlik hedefe bağlı ve tekil",
+  Boolean(storePage && bridgeKey(storePage) === `store:${storePage.id}` && bridgeKey(storePage) !== bridgeKey(null)),
+  storePage ? bridgeKey(storePage) : "",
+);
+
+const scriptPage = bridgeTarget("https://greasyfork.org/en/scripts/4511-ornek");
+const scriptStrip = scriptPage ? bridgeStrip(scriptPage) : null;
+check(
+  "şerit: betik sayfasında doğrudan kurulum",
+  Boolean(scriptStrip && scriptStrip.action === "Betiği kur" && scriptStrip.key.startsWith("script:")),
+  scriptStrip?.action ?? "",
+);
+
+// Şerit bileşeni + App kablolaması
+const stripComponent = read("src", "components", "ExtensionBridgeStrip.tsx");
+const appSource = read("src", "App.tsx");
+check("şerit bileşeni var", stripComponent.includes("data-bridge-strip"));
+check("şerit ince ve kapatılabilir", stripComponent.includes("onDismiss") && stripComponent.includes("aria-label=\"Eklenti köprüsü şeridini kapat\""));
+check("şerit kurulum düğmesi taşır", stripComponent.includes("data-bridge-install"));
+check("şerit App'e bağlı", appSource.includes("<ExtensionBridgeStrip") && appSource.includes("handleInstallFromBridge"));
+check(
+  "şerit yalnızca hedef varken ve kapatılmadıysa görünür",
+  appSource.includes("!bridgeDismissed.includes(bridgeKey(extensionBridge))"),
+);
 
 /* -------------------------------- özet --------------------------------- */
 

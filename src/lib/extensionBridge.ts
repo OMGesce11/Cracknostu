@@ -309,3 +309,52 @@ export function bridgeDetail(target: BridgeTarget): string {
     ? "Betik doğrudan kurulur ve etkinleştirilir"
     : `GreasyFork'ta “${target.query}” karşılığı aranıp kurulacak`;
 }
+
+/* ------------------------------------------------------------------ *
+ * Sayfa üstü “Eklenti Köprüsü” şeridi
+ * ------------------------------------------------------------------ */
+
+/** Şeridin başlığı (⚡ simgesiyle). */
+export const BRIDGE_STRIP_TITLE = "Cracknostu Eklenti Köprüsü";
+
+/** Şeritte gösterilecek metinler. */
+export type BridgeStrip = {
+  /** Şeridin kimliği: aynı hedef için iki kez gösterilmez. */
+  key: string;
+  title: string;
+  /** Eklentinin adı (şeritte kalın gösterilir). */
+  name: string;
+  detail: string;
+  action: string;
+};
+
+/**
+ * Şerit kimliği.
+ *
+ * Kurulum hedefi değiştiğinde (başka bir eklenti sayfası) şerit yeniden
+ * görünür; aynı sayfada kapatılan şerit bir daha açılmaz.
+ */
+export function bridgeKey(target: BridgeTarget | null): string {
+  if (!target) return "";
+  return target.kind === "chromestore" ? `store:${target.id}` : `script:${target.installUrl}`;
+}
+
+/**
+ * Şerit metinlerini üretir.
+ *
+ * Chrome Web Store eklentisi → açık kaynak (GreasyFork) karşılığı aranır.
+ * GreasyFork/`.user.js` sayfası → betik doğrudan kurulur.
+ */
+export function bridgeStrip(target: BridgeTarget): BridgeStrip {
+  const name = target.name.trim() || "Bu eklenti";
+  return {
+    key: bridgeKey(target),
+    title: BRIDGE_STRIP_TITLE,
+    name,
+    detail:
+      target.kind === "chromestore"
+        ? `“${name}” eklentisinin açık kaynak sürümünü tek tıkla kur`
+        : `“${name}” betiğini doğrudan Cracknostu'ya kur`,
+    action: target.kind === "chromestore" ? "Açık kaynak sürümünü kur" : "Betiği kur",
+  };
+}

@@ -26,10 +26,18 @@ import {
   videoPlaybackSource,
 } from "../lib/backgroundMedia";
 import { isDesktopShell, pickBackgroundPath, playbackUrlForPath } from "../lib/desktopMedia";
+import {
+  isVideoKind,
+  isVideoSupported,
+  unsupportedVideoMessage,
+  videoFailureMessage,
+  VIDEO_LOAD_TIMEOUT,
+} from "../lib/videoBackground";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn } from "../lib/utils";
 import { Clock } from "./Clock";
 import { Favicon } from "./Favicon";
+import { VideoBackgroundLoader } from "./VideoBackgroundLoader";
 
 type HomePageProps = {
   engine: SearchEngineId;
@@ -72,6 +80,8 @@ export function HomePage({
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  /** Video ilk karesini hazırlayana kadar görünen “hazırlanıyor” katmanı. */
+  const [videoLoading, setVideoLoading] = useState(false);
   const [urlDraft, setUrlDraft] = useState("");
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -112,7 +122,9 @@ export function HomePage({
         const url = await playbackUrlForPath(background.path);
         if (cancelled) return;
         if (!url) {
-          setMediaError("Dosya bulunamadı ya da okunamıyor; yeniden seç.");
+          // Donma yerine net uyarı: katman kapanır, dosya yeniden seçilebilir.
+          setMediaError(videoFailureMessage(background.name, "missing"));
+          setVideoLoading(false);
           return;
         }
         setMediaUrl(url);
@@ -125,7 +137,12 @@ export function HomePage({
     // Tarayıcı önizlemesi: IndexedDB'deki ham blob → nesne adresi.
     void (async () => {
       const blob = await loadWebBackground();
-      if (!blob || cancelled) return;
+      if (cancelled) return;
+      if (!blob) {
+        setMediaError(videoFailureMessage(background.name, "missing"));
+        setVideoLoading(false);
+        return;
+      }
       const handle = blobUrl(blob);
       revoke = handle.revoke;
       setMediaUrl(handle.url);
@@ -136,6 +153,47 @@ export function HomePage({
       revoke?.();
     };
   }, [background.source, background.kind, background.path, background.revision]);
+
+  /* ---------- Video arka planı: hazırlanıyor katmanı ---------- */
+  /**
+   * Video seçildiği **an** katman açılır; ilk kare çözülünce (`onLoadedData`)
+   * kapanır. Kayıttan geri gelen arka planda da açılır, böylece açılışta siyah
+   * bir dikdörtgen yerine “hazırlanıyor” durumu görünür.
+   */
+  useEffect(() => {
+    if (!isVideoKind(background.kind) || background.source === "none") {
+      setVideoLoading(false);
+      return;
+    }
+    setVideoLoading(true);
+    setMediaError(null);
+  }, [background.kind, background.source, background.revision]);
+
+  // Katman sonsuza kadar dönmesin: süre aşılırsa uyarı gösterilir.
+  useEffect(() => {
+    if (!videoLoading) return;
+    const timer = window.setTimeout(() => {
+      setMediaError((previous) => previous ?? videoFailureMessage(background.name, "timeout"));
+      setVideoLoading(false);
+    }, VIDEO_LOAD_TIMEOUT);
+    return () => window.clearTimeout(timer);
+  }, [videoLoading, background.name]);
+
+  /**
+   * Bu tarayıcı/cihaz verilen videoyu çözebiliyor mu?
+   *
+   * Biçim hiç bilinmiyorsa (uzantı ve MIME yok) seçim engellenmez; gerçek
+   * hata `onError` ile yakalanıp uyarıya dönüşür.
+   */
+  const canPlayVideo = (source: string, mimeHint = ""): boolean => {
+    if (typeof document === "undefined") return true;
+    try {
+      const probe = document.createElement("video");
+      return isVideoSupported(source, (mime) => probe.canPlayType(mime), mimeHint);
+    } catch {
+      return true;
+    }
+  };
 
   /* ---------- Sürükleme: imleç sahnenin dışına çıksa da takip edilir ---------- */
   useEffect(() => {
@@ -192,6 +250,12 @@ export function HomePage({
       setMediaError("Dosya çok büyük (üst sınır 200 MB). Masaüstü uygulamasında sınır yok.");
       return;
     }
+    // Biçim desteklenmiyorsa dosya hiç kaydedilmez: kayıt bozuk kalıp açılışta
+    // donma yaratmaz, kullanıcı net bir uyarı görür.
+    if (kind === "video" && !canPlayVideo(file.name, file.type)) {
+      setMediaError(unsupportedVideoMessage(file.name));
+      return;
+    }
 
     setMediaBusy(true);
     try {
@@ -241,6 +305,10 @@ export function HomePage({
         setMediaError("Yalnızca video (.mp4, .webm), GIF veya fotoğraf seçebilirsin");
         return;
       }
+      if (kind === "video" && !canPlayVideo(outcome.path)) {
+        setMediaError(unsupportedVideoMessage(outcome.name || outcome.path));
+        return;
+      }
       if (!isFilePath(outcome.path)) {
         setMediaError("Seçilen dosyanın yolu okunamadı");
         return;
@@ -268,6 +336,10 @@ export function HomePage({
       setMediaError("Geçerli bir adres gir (https://…/klip.mp4 veya …/foto.jpg)");
       return;
     }
+    if (kind === "video" && !canPlayVideo(clean)) {
+      setMediaError(unsupportedVideoMessage(clean));
+      return;
+    }
     onBackground({
       kind,
       source: "url",
@@ -283,6 +355,7 @@ export function HomePage({
   const clearBackground = () => {
     void backgroundStore.clear();
     setMediaUrl(null);
+    setVideoLoading(false);
     onBackground({
       kind: "none",
       source: "none",
@@ -418,6 +491,18 @@ export function HomePage({
               className="fixed inset-0 h-full w-full object-cover -z-10"
               // Bulanıklık kenarlarda saydamlık bırakmasın diye hafif büyütme.
               style={{ filter: styles.filter, transform: "scale(1.04)" }}
+              // İlk kare çözülünce “hazırlanıyor” katmanı kapanır.
+              onLoadedData={() => setVideoLoading(false)}
+              onCanPlay={() => setVideoLoading(false)}
+              // Sessiz video tarayıcı tarafından engellenirse oynatmayı zorla.
+              onLoadedMetadata={(event) => {
+                void event.currentTarget.play().catch(() => undefined);
+              }}
+              onError={() => {
+                // Donma yok: katman kapanır, net uyarı gösterilir.
+                setVideoLoading(false);
+                setMediaError(videoFailureMessage(background.name, "decode"));
+              }}
             />
           ) : (
             <img
@@ -431,6 +516,25 @@ export function HomePage({
           )}
           <div className="absolute inset-0" style={{ background: styles.overlay }} />
         </div>
+      )}
+
+      {/* Panel kapalıyken de uyarı görünür kalsın (donma yok, net mesaj) */}
+      {mediaError && !panelOpen && !videoLoading && (
+        <div
+          data-home-media-error
+          role="alert"
+          className="absolute bottom-4 left-1/2 z-30 w-[min(440px,90%)] -translate-x-1/2 rounded-xl bg-[#f6e2e2] px-3 py-2 text-center text-[calc(11px*var(--cn-text))] font-medium leading-snug text-[#7a1d24] shadow-soft ring-1 ring-[#7a1d24]/15 animate-fade"
+        >
+          {mediaError}
+        </div>
+      )}
+
+      {/* Video hazırlanıyor: cam efektli, ortalanmış durum katmanı */}
+      {videoLoading && (
+        <VideoBackgroundLoader
+          name={background.name}
+          note={mediaError}
+        />
       )}
 
       {/* Sahne: öğeler yüzde koordinatlarla serbest yerleşir */}
