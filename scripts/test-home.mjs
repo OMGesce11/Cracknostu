@@ -102,9 +102,16 @@ check("arka plan düğmesi var", markup.includes('aria-label="Arka plan seç (vi
 check("yerleşim düzenleme düğmesi var", markup.includes("Yerleşimi düzenle (sürükle-bırak)"));
 check("varsayılan konuma sıfırla düğmesi düzenleme moduna bağlı", !markup.includes("Varsayılan Konuma Sıfırla"));
 check("arka plan paneli başlangıçta kapalı", !markup.includes("data-home-background-panel"));
+check("sahne öğeleri arka planın üstünde (z-10)", markup.includes("absolute inset-0 z-10"));
+check(
+  "sahne araçları arka planın üstünde (z-20)",
+  markup.includes("absolute right-3 top-2 z-20"),
+);
 
 /* 3) Arka plan katmanı */
 check("arka plan yoksa katman çizilmez", !markup.includes("data-home-background"));
+
+const homeSourceHasNegativeZ = (markup) => /-z-\d/.test(markup);
 
 const video = render({
   background: { kind: "video", source: "url", url: "https://ornek.com/klip.mp4", name: "klip.mp4", blur: 12, dim: 0.4, revision: 1 },
@@ -118,11 +125,16 @@ check("video sessiz ve döngüde", videoTag.includes("autoplay") && videoTag.inc
 check("video playsinline", videoTag.includes("playsinline"));
 check("video kapak ölçeklenir", videoTag.includes("object-cover"));
 check(
-  "video tüm ekranı kaplar (fixed inset-0 h-full w-full -z-10)",
-  videoTag.includes("fixed inset-0") && videoTag.includes("h-full w-full") && videoTag.includes("-z-10"),
+  "video sahneyi kaplar (absolute inset-0 h-full w-full)",
+  videoTag.includes("absolute inset-0") && videoTag.includes("h-full w-full") && !videoTag.includes("fixed"),
   (videoTag.match(/class="[^"]*"/) || [""])[0],
 );
-check("arka plan katmanı da tam ekran", video.includes("pointer-events-none fixed inset-0 -z-10"));
+check(
+  "arka plan katmanı en altta (z-index 0 + pointer-events none)",
+  video.includes("pointer-events-none absolute inset-0 z-0") && video.includes('data-layer="background"'),
+  (video.match(/data-home-background[^>]*/) || [""])[0],
+);
+check("arka planda negatif z-index kalmadı", !homeSourceHasNegativeZ(video));
 check("bulanıklık uygulanır", video.includes("filter:blur(12px)"), video.match(/filter:[^";]*/)?.[0] ?? "");
 check("karartma katmanı uygulanır", video.includes("rgba(6, 18, 30, 0.4)"), video.match(/rgba\(6, 18, 30[^)]*\)/)?.[0] ?? "");
 

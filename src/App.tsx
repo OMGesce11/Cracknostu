@@ -1,6 +1,8 @@
 import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiSidebar } from "./components/AiSidebar";
+import { CoBrowseCursors, CoBrowseMedia } from "./components/CoBrowseCursors";
+import { CoBrowsePanel } from "./components/CoBrowsePanel";
 import { HomePage } from "./components/HomePage";
 import { ExtensionBridgeStrip } from "./components/ExtensionBridgeStrip";
 import { OfflineStrip } from "./components/OfflineStrip";
@@ -40,6 +42,7 @@ import { nextZoom, zoomLabel } from "./lib/records";
 import { bridgeKey, bridgeTarget, pickBestHit, type PopularCard } from "./lib/extensionBridge";
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { bottomGapOf, readContentRect, useContentRect } from "./hooks/useContentRect";
+import { useCoBrowse } from "./hooks/useCoBrowse";
 import { useShieldStats } from "./hooks/useShieldStats";
 import {
   closeTabWebview,
@@ -212,6 +215,8 @@ export default function App() {
   const [extensionsBusy, setExtensionsBusy] = useState(false);
   /** Sayfa üstü “Eklenti Köprüsü” şeridi: kapatılan hedefler (adres bazlı). */
   const [bridgeDismissed, setBridgeDismissed] = useState<string[]>([]);
+  /** Ortak oturum paneli açık mı? */
+  const [coBrowseOpen, setCoBrowseOpen] = useState(false);
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
 
@@ -902,6 +907,38 @@ export default function App() {
   /* ---------- Bölünmüş panel geometrisi ---------- */
   // Bölme yokken de tek panel vardır: aktif sekme.
   const paneTabs = browser.panes.length > 0 ? browser.panes : [activeTab];
+
+  // Panel dışına tıklama / Escape ile kapat (araç çubuğu düğmesi hariç).
+  useEffect(() => {
+    if (!coBrowseOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest("[data-cobrowse-panel]") || target.closest("[data-cobrowse-toggle]")) return;
+      setCoBrowseOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCoBrowseOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [coBrowseOpen]);
+
+  /* ---------- Ortak oturum (WebRTC) ---------- */
+  // İmleçler görünen sayfaların içine çizilir; uzaktan kontrol aktif sekmeye gider.
+  const coBrowsePageLabels = useMemo(
+    () => paneTabs.filter((tab) => Boolean(tab.url)).map((tab) => tab.label),
+    [paneTabs],
+  );
+  const coBrowse = useCoBrowse({
+    pageLabels: coBrowsePageLabels,
+    actionLabel: activeUrl ? activeTab.label : "",
+    notify,
+  });
 
   // Yan panel açıksa ana içerik o kadar daralır; aynı hesap hem DOM hem
   // alt webview yerleşiminde kullanılır (iki taraf üst üste binmesin).
@@ -1651,6 +1688,9 @@ export default function App() {
       onCopyAddress={() => void handleCopyAddress()}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
+      coBrowseOpen={coBrowseOpen}
+      coBrowseCount={coBrowse.state.participants.length}
+      onToggleCoBrowse={() => setCoBrowseOpen((value) => !value)}
       extensions={extensions}
       extensionsBusy={extensionsBusy}
       onToggleExtension={handleToggleExtension}
@@ -1717,7 +1757,12 @@ export default function App() {
       >
         {tabBarFirst && tabStrip}
 
-        <main data-glass className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content">
+        {/* `relative isolate`: kabuk katmanları (araç çubuğu/sekme şeridi z-40)
+            içerikteki arka plan katmanından (z-0) her zaman üstte kalır. */}
+        <main
+          data-glass
+          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content"
+        >
           {toolbarTop && toolbar}
 
           {offline && (
@@ -1856,8 +1901,26 @@ export default function App() {
             )}
           </div>
 
+          {/* Ortak oturum paneli (araç çubuğunun üstünde, kabuk katmanı) */}
+          {coBrowseOpen && (
+            <CoBrowsePanel api={coBrowse} onClose={() => setCoBrowseOpen(false)} />
+          )}
+
           {!toolbarTop && toolbar}
         </main>
+
+        {/* Canlı çoklu imleç + uzak ses/ekran katmanları */}
+        {coBrowse.state.status === "live" && (
+          <>
+            <CoBrowseCursors cursors={coBrowse.cursors} selfId={coBrowse.state.selfId} />
+            <CoBrowseMedia
+              streams={coBrowse.remoteStreams}
+              names={Object.fromEntries(
+                coBrowse.state.participants.map((participant) => [participant.id, participant.name]),
+              )}
+            />
+          </>
+        )}
 
         {!tabBarFirst && tabStrip}
       </div>

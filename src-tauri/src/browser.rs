@@ -28,7 +28,7 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{chrome, editor, extensions, finder, reader, seal, shield, ua, vault, zapper};
+use crate::{chrome, cursors, editor, extensions, finder, reader, seal, shield, ua, vault, zapper};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -153,6 +153,9 @@ fn create_tab_webview(
         .initialization_script(finder::script())
         // Temiz okuma: menüleri/reklamları atlayan içerik çıkarıcısı.
         .initialization_script(reader::script())
+        // Ortak oturum imleç katmanı: sayfa içinde, tıklamayı engellemeyen
+        // katmanda diğer katılımcıların fare imleçleri çizilir.
+        .initialization_script(cursors::script())
         // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
         // zararlı olarak işaretlenen alan adları engellenir.
         .on_navigation(move |target| {

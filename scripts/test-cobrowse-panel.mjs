@@ -1,0 +1,228 @@
+/**
+ * Ortak Oturum arayüzünün **gerçek** render testi.
+ *
+ * `CoBrowsePanel` (kimlik kartı dâhil) `react-dom/server` ile HTML'e çevrilir
+ * ve iki durumda denetlenir: oda yok (kimlik + katılma) ve yayında (oda kodu,
+ * katılımcılar, izin modu, ses/ekran, site bağlantısı).
+ *
+ * Ayrıca araç çubuğundaki 1.5 px çizgili **Kullanıcılar** düğmesinin ve
+ * `App` bağlantısının (imleç katmanı + panel) yerinde olduğu kaynak üzerinden
+ * doğrulanır — Tauri/Chromium gerekmez.
+ */
+import path from "node:path";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { build } from "esbuild";
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+
+const results = [];
+const check = (name, condition, extra = "") => results.push([Boolean(condition), name, extra]);
+
+const bundle = await build({
+  entryPoints: [path.join(root, "src", "components", "CoBrowsePanel.tsx")],
+  bundle: true,
+  write: false,
+  platform: "node",
+  format: "cjs",
+  jsx: "automatic",
+  external: ["react", "react-dom", "react/jsx-runtime"],
+  logLevel: "silent",
+});
+
+const fs = await import("node:fs");
+const moduleFile = path.join(root, "node_modules", ".cache-cracknostu-cobrowse.cjs");
+fs.mkdirSync(path.dirname(moduleFile), { recursive: true });
+fs.writeFileSync(moduleFile, bundle.outputFiles[0].text);
+const { CoBrowsePanel } = require(moduleFile);
+
+/* ----------------------------- sahte API ----------------------------- */
+
+const publicJwk = { kty: "EC", crv: "P-256", x: "x".repeat(43), y: "y".repeat(43) };
+const identity = {
+  code: "CRK-2345-6789",
+  label: "Ada",
+  createdAt: 1700000000000,
+  publicJwk,
+  privateJwk: { ...publicJwk, d: "d".repeat(43) },
+};
+
+const host = {
+  id: "crk-room-8q2m7t",
+  name: "Ada",
+  code: identity.code,
+  color: "#d9534f",
+  host: true,
+  mode: "control",
+  voice: true,
+  verified: true,
+  joinedAt: 1,
+};
+const guest = {
+  id: "crk-site-abc",
+  name: "Mert",
+  code: "",
+  color: "#1f5ea8",
+  host: false,
+  mode: "watch",
+  voice: false,
+  verified: false,
+  joinedAt: 2,
+};
+
+const makeApi = (patch = {}) => {
+  const calls = [];
+  const api = {
+    state: {
+      status: "idle",
+      role: null,
+      roomCode: "",
+      selfId: "",
+      self: null,
+      participants: [],
+      cursors: {},
+      mode: "watch",
+      peers: 0,
+      voiceOn: false,
+      screenOn: false,
+      error: null,
+    },
+    identity: null,
+    name: "",
+    busy: null,
+    error: null,
+    cursors: {},
+    remoteStreams: [],
+    createNewIdentity: async () => null,
+    importKey: () => ({ ok: true, identity }),
+    recoveryKey: () => "CRK1.govde.sagla",
+    recoveryFile: () => "dosya",
+    setName: (value) => calls.push(["name", value]),
+    startHost: async () => {
+      calls.push(["host"]);
+      return "CRK-8Q2M-7T";
+    },
+    joinRoom: async (code) => {
+      calls.push(["join", code]);
+      return true;
+    },
+    leave: () => calls.push(["leave"]),
+    setMode: (mode) => calls.push(["mode", mode]),
+    toggleVoice: async () => calls.push(["voice"]),
+    toggleScreen: async () => calls.push(["screen"]),
+    ...patch,
+  };
+  return { api, calls };
+};
+
+const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, { api, onClose: () => {} }));
+
+/* --------------------------- 1. kapalı hâl --------------------------- */
+
+{
+  const { api } = makeApi();
+  const html = render(api);
+  check("panel: başlık ve durum rozeti", html.includes("Ortak Oturum") && html.includes("kapalı"));
+  check("panel: kimlik yokken sunucusuz açıklama", html.includes("sunucusuz") && html.includes("CRK-XXXX-XXXX"));
+  check("panel: kimlik oluşturma düğmesi", html.includes("data-create-identity") && html.includes("Oluştur"));
+  check("panel: oda açma düğmesi", html.includes("Ortak Tarayıcı Başlat") && html.includes("data-cobrowse-host"));
+  check("panel: oda kodu girişi", html.includes('placeholder="CRK-XXXX-XX"') && html.includes("data-cobrowse-join"));
+  check("panel: site yönlendirmesi", html.includes("cracknostu.pages.dev"));
+}
+
+/* --------------------------- 2. yayında ------------------------------ */
+
+{
+  const { api } = makeApi({
+    identity,
+    name: "Ada",
+    state: {
+      status: "live",
+      role: "host",
+      roomCode: "CRK-8Q2M-7T",
+      selfId: host.id,
+      self: host,
+      participants: [host, guest],
+      cursors: {},
+      mode: "control",
+      peers: 1,
+      voiceOn: true,
+      screenOn: false,
+      error: null,
+    },
+  });
+  const html = render(api);
+  check("yayında: oda kodu görünür", html.includes("CRK-8Q2M-7T") && html.includes("data-cobrowse-room"));
+  check("yayında: kimlik kodu ve kurtarma", html.includes("CRK-2345-6789") && html.includes("Kurtarmayı kopyala"));
+  check("yayında: iki katılımcı", html.includes('data-participant="crk-room-8q2m7t"') && html.includes('data-participant="crk-site-abc"'));
+  check("yayında: host rozeti ve (sen) işareti", html.includes("host") && html.includes("(sen)"));
+  check("yayında: izin modu açık", html.includes("data-cobrowse-mode") && html.includes("Ortak"));
+  check("yayında: kontrol modu etiketi", html.includes("Ortak Kullanım"));
+  check("yayında: ses ve ekran düğmeleri", html.includes("data-cobrowse-voice") && html.includes("data-cobrowse-screen"));
+  check("yayında: site bağlantısı kopyalama", html.includes("data-cobrowse-copy-link") && html.includes("Bağlantıyı kopyala"));
+  check("yayında: DTLS-SRTP açıklaması", html.includes("DTLS-SRTP") && html.includes("kaydedilmez"));
+  check("yayında: katılımcı sayısı", html.includes(">2<"));
+}
+
+/* ----------------------- 3. tarayıcıda gezinti ------------------------ */
+
+{
+  const { api } = makeApi({
+    state: {
+      status: "live",
+      role: "guest",
+      roomCode: "CRK-8Q2M-7T",
+      selfId: guest.id,
+      self: guest,
+      participants: [host, guest],
+      cursors: {},
+      mode: "watch",
+      peers: 1,
+      voiceOn: false,
+      screenOn: false,
+      error: "Oda bulunamadı: kod yanlış",
+    },
+    error: "Oda bulunamadı: kod yanlış",
+  });
+  const html = render(api);
+  check("konuk: mod düğmesi yok (yalnız host değiştirir)", !html.includes("data-cobrowse-mode"));
+  check("konuk: hata mesajı gösterilir", html.includes("Oda bulunamadı") && html.includes("data-cobrowse-message"));
+}
+
+/* --------------------------- 4. kaynak kontrolü ----------------------- */
+
+{
+  const toolbar = readFileSync(path.join(root, "src", "components", "Toolbar.tsx"), "utf8");
+  check(
+    "araç çubuğu: 1.5px çizgili Kullanıcılar düğmesi",
+    toolbar.includes("data-cobrowse-toggle") &&
+      toolbar.includes("<Users size={16} strokeWidth={1.5}") &&
+      toolbar.includes('aria-label="Ortak Oturum"'),
+  );
+  check(
+    "araç çubuğu: katılımcı rozeti",
+    toolbar.includes("coBrowseCount > 1") && toolbar.includes("coBrowseOpen"),
+  );
+
+  const appSource = readFileSync(path.join(root, "src", "App.tsx"), "utf8");
+  check("App: panel + imleç katmanı bağlı", appSource.includes("<CoBrowsePanel") && appSource.includes("<CoBrowseCursors"));
+  check("App: uzak ses/ekran katmanı", appSource.includes("<CoBrowseMedia"));
+  check("App: panel yalnız oturum açıkken imleç çizer", appSource.includes('coBrowse.state.status === "live"'));
+  check("App: sayfa etiketleri hook'a geçiyor", appSource.includes("pageLabels: coBrowsePageLabels"));
+}
+
+/* ------------------------------- rapor ------------------------------- */
+
+let failed = 0;
+console.log("Ortak Oturum arayüzü — render + kaynak denetimleri\n");
+for (const [ok, name, extra] of results) {
+  if (!ok) failed += 1;
+  console.log(`${ok ? "✓" : "✗"} ${name}${extra ? `  (${extra})` : ""}`);
+}
+console.log("─".repeat(58));
+console.log(`${results.length - failed}/${results.length} kontrol geçti`);
+if (failed > 0) process.exitCode = 1;

@@ -404,3 +404,70 @@ export async function editorForget(site: string): Promise<boolean> {
     return false;
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * Ortak oturum: sayfa içi imleçler ve uzaktan kontrol
+ * ------------------------------------------------------------------ */
+
+/** Sayfaya çizilecek tek bir katılımcı imleci. */
+export type PageCursor = {
+  id: string;
+  name: string;
+  color: string;
+  /** 0–1 oran. */
+  x: number;
+  y: number;
+};
+
+/**
+ * İmleçleri görünen sayfa webview'lerine iter.
+ *
+ * Alt webview arayüzün üstünde çizildiği için imleçler **sayfanın içinde**
+ * gösterilir (`scripts/cursors.js`). Rust tarafı veriyi doğrular/kırpar.
+ */
+export async function pushPageCursors(labels: string[], cursors: PageCursor[]): Promise<number> {
+  if (!isTauriRuntime || labels.length === 0) return 0;
+  try {
+    return await invoke<number>("co_cursor_push", { labels, cursors });
+  } catch (error) {
+    warn("co_cursor_push", error);
+    return 0;
+  }
+}
+
+/** Sayfadaki tüm imleçleri temizler. */
+export async function clearPageCursors(labels: string[]): Promise<void> {
+  if (!isTauriRuntime || labels.length === 0) return;
+  try {
+    await invoke("co_cursor_clear", { labels });
+  } catch (error) {
+    warn("co_cursor_clear", error);
+  }
+}
+
+/** Uzaktan kontrol eylemi (`click` | `scroll` | `move`). */
+export type PageAction = "click" | "scroll" | "move";
+
+/**
+ * Konuğun tıklama/kaydırma eylemini sayfaya iletir.
+ *
+ * Yalnızca oda sahibi "Ortak Kullanım" iznini açtığında çağrılır.
+ */
+export async function pageAction(
+  label: string,
+  action: PageAction,
+  point: { x?: number; y?: number; dy?: number } = {},
+): Promise<void> {
+  if (!isTauriRuntime || !label) return;
+  try {
+    await invoke("co_page_action", {
+      label,
+      action,
+      x: point.x ?? 0,
+      y: point.y ?? 0,
+      dy: point.dy ?? 0,
+    });
+  } catch (error) {
+    warn("co_page_action", error);
+  }
+}
