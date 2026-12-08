@@ -8,9 +8,10 @@
  *    - `location.js` sarmalayıcıları özgün fonksiyonu `apply(this, arguments)`
  *      ile çağırır, **dönüş değerini birebir** korur ve adres bildirimini
  *      `setTimeout(…, 0)` ile asenkron yapar.
- * 2. **Video tamponu temizliği**
- *    - `media.js` yalnızca ana çerçevede çalışır, oynatılan/görünen videoya
- *      dokunmaz, ekran dışı eski videoların tamponlarını bırakır.
+ * 2. **Video tamponu temizliği YOK (bilinçli geri alma)**
+ *    - Ekran dışı videoların tamponlarını boşaltan `media.js` betiği Shorts
+ *      oynatıcısını bozduğu için **tamamen kaldırıldı**. Burada hiçbir betiğin
+ *      `<video>` / `MediaSource` / oynatma durumuna dokunmadığı kilitlenir.
  * 3. **Akıllı RAM Tasarrufu**
  *    - 5 dakika arka planda kalan sekme uyutulur: webview kapatılır, kaydırma
  *      konumu saklanır, sekmeye dönüldüğü an geri yüklenir.
@@ -28,7 +29,10 @@ const read = (...parts) => fs.readFileSync(path.join(root, ...parts), "utf8");
 const require = createRequire(import.meta.url);
 
 const mediaRs = read("src-tauri", "src", "media.rs");
-const mediaJs = read("src-tauri", "scripts", "media.js");
+const scriptsDir = path.join(root, "src-tauri", "scripts");
+const scriptNames = fs.readdirSync(scriptsDir).filter((name) => name.endsWith(".js"));
+const scriptText = (name) => fs.readFileSync(path.join(scriptsDir, name), "utf8");
+const hasMediaJs = fs.existsSync(path.join(scriptsDir, "media.js"));
 const locationJs = read("src-tauri", "scripts", "location.js");
 const browserRs = read("src-tauri", "src", "browser.rs");
 const stateRs = read("src-tauri", "src", "state.rs");
@@ -124,30 +128,34 @@ check("location.js: popstate işleyicisi de ertelenir", /function onPop\(\) \{\s
 check("location.js: yığın 200 girdiyle sınırlı", locationJs.includes("MAX_ENTRIES = 200"));
 check("location.js: iframe kilidi korunur", locationJs.includes("if (window.top !== window) return;"));
 
-/* --------------------- 2) video tamponu temizliği --------------------- */
+/* ------------- 2) video tamponu temizliği kaldırıldı ------------- */
+// Kullanıcı geri bildirimi: bu betik YouTube Shorts'ta kaydırılan videoların
+// açılmamasına yol açtı. Dosya silindi; hiçbir enjeksiyon kalmadı.
 
-let mediaValid = true;
-try {
-  new vm.Script(mediaJs, { filename: "media.js" });
-} catch (error) {
-  mediaValid = false;
-}
-check("media.js: geçerli JavaScript", mediaValid);
-check("media.js: yalnızca ana çerçeve", mediaJs.includes("if (window.top !== window) return;"));
-check("media.js: konsola yazmaz", !/console\.(log|warn|error|info|debug)/.test(mediaJs));
-check("media.js: ağ isteği yok", !/\bfetch\(|XMLHttpRequest/.test(mediaJs));
-check("media.js: oynatılan video korunur", /playing\(video\) \|\| visibleArea\(video\) > VISIBLE_AREA/.test(mediaJs));
-check("media.js: tam ekranda çalışmaz", mediaJs.includes("document.fullscreenElement"));
-check("media.js: arka planda çalışmaz", mediaJs.includes('document.visibilityState === "hidden"'));
-check("media.js: 1. kademe preload=none", mediaJs.includes('video.preload = "none"'));
-check("media.js: 2. kademe tampon bırakma", mediaJs.includes("function release(video)"));
-check("media.js: tampon bırakma yalnızca görünmez öğede", mediaJs.includes("invisible(video)"));
-check("media.js: yalnızca duraklatılmış öğe", mediaJs.includes("if (!video.paused) return false;"));
-check("media.js: toplu boşaltma sınırı", mediaJs.includes("RELEASE_BUDGET"));
-check("media.js: tek oynatıcılı sayfada tampon bırakılmaz", mediaJs.includes("var allowRelease = videos.length > 1;"));
-check("media.js: tarama aralığı 4 sn", mediaJs.includes("SWEEP_MS = 4_000"));
-check("media.js: gözlem sayaçları", mediaJs.includes("window.__cnMedia"));
-check("browser.rs: betik enjekte edilir", browserRs.includes(".initialization_script(media::CLEANUP_SCRIPT)"));
+check("video temizliği: media.js dosyası silindi", !hasMediaJs);
+check(
+  "video temizliği: media.rs'te yordam kalmadı",
+  !mediaRs.includes("CLEANUP_SCRIPT") && !/include_str!\([^)]*media\.js/.test(mediaRs),
+);
+check(
+  "video temizliği: browser.rs enjeksiyonu kaldırıldı",
+  !browserRs.includes("CLEANUP_SCRIPT") && !/initialization_script\(\s*media/.test(browserRs),
+);
+check(
+  "video temizliği: adres betiği enjeksiyonu korunur",
+  browserRs.includes(".initialization_script(location::SCRIPT)"),
+);
+check(
+  "video temizliği: hiçbir sayfa betiği <video>/MediaSource'a dokunmaz",
+  scriptNames.every(
+    (name) =>
+      !/HTMLVideoElement|MediaSource|SourceBuffer|preload\s*=\s*["']none["']/.test(scriptText(name)),
+  ),
+);
+check(
+  "video temizliği: media.rs neden kaldırıldığını belgeler",
+  mediaRs.includes("Shorts") && /kaldırıldı/.test(mediaRs),
+);
 
 /* ---------------------- 3) akıllı sekme uyutma ---------------------- */
 
@@ -207,8 +215,24 @@ check(
   /window\.setInterval\(sweep, SLEEP_SWEEP_MS\)/.test(appTsx) && appTsx.includes("shouldHibernate("),
 );
 check(
-  "App: uyuyan sekme etkinleşince uyanır",
-  /if \(!activeTab\.sleeping\) return;[\s\S]{0,300}wakeTab\(activeTab\.id\)/.test(appTsx),
+  "App: görünür uyuyan sekme anında uyanır",
+  /visibleTabs\.filter\(\(tab\) => tab\.sleeping\)[\s\S]{0,600}wakeTab\(tab\.id\)/.test(appTsx),
+);
+check(
+  "App: uyandırma panel eşitlemesini zorlar (wakeNonce)",
+  appTsx.includes("setWakeNonce") && /aiLabel,\s*wakeNonce,/.test(appTsx),
+);
+check(
+  "App: masaüstünde etkin sekmede yer tutucu kart yok",
+  // Sayfa yüklüyken masaüstünde yalnızca boş zemin çizilir; URL kartı
+  // (WebStage) yalnızca tarayıcı önizlemesinde kalır.
+  /isTauriRuntime \? \(\s*<div className="h-full w-full bg-content"/.test(appTsx) &&
+    (appTsx.match(/data-stage-surface/g) ?? []).length === 1 &&
+    (appTsx.match(/data-pane-surface/g) ?? []).length === 1,
+);
+check(
+  "hook: etkin sekme uyku isteğini reddeder",
+  /case "sleep":[\s\S]{0,300}action\.id === state\.activeId\) return state;/.test(hookTs),
 );
 check("App: webview kapandıktan sonra durum işaretlenir", /hibernateTab\(tab\.label\)\.then\(\(slept\) => \{[\s\S]{0,600}sleepTab\(tab\.id\)/.test(appTsx));
 check("App: yenile uyuyan sekmeyi uyandırır", /if \(activeTab\.sleeping\) \{\s*wakeActiveTab\(\);/.test(appTsx));
@@ -234,17 +258,18 @@ check(
   !/if\s+[^\n]*(host|youtube|google)[^\n]*\{[\s\S]{0,120}media::apply_autoplay/.test(browserRs),
 );
 check(
-  "evrensel: iki betik her webview'e enjekte edilir",
-  /initialization_script\(location::SCRIPT\)[\s\S]{0,300}initialization_script\(media::CLEANUP_SCRIPT\)/.test(browserRs),
+  "evrensel: adres betiği her webview'e enjekte edilir (site koşulu yok)",
+  /let builder = WebviewBuilder::new[\s\S]{0,1200}initialization_script\(location::SCRIPT\)/.test(
+    browserRs,
+  ),
 );
 check(
-  "evrensel: betiklerde alan adı listesi yok",
-  !/youtube\.com|googlevideo|instagram\.com|tiktok\.com|facebook\.com/i.test(mediaJs) &&
-    !/youtube\.com|googlevideo/i.test(locationJs),
+  "evrensel: adres betiğinde alan adı listesi yok",
+  !/youtube\.com|googlevideo|instagram\.com|tiktok\.com|facebook\.com/i.test(locationJs),
 );
 check(
-  "evrensel: betikler adresi süzmez (hostname kontrolü yok)",
-  !/location\.hostname|location\.host\b/.test(mediaJs) && !/location\.hostname|location\.host\b/.test(locationJs),
+  "evrensel: adres betiği adresi süzmez (hostname kontrolü yok)",
+  !/location\.hostname|location\.host\b/.test(locationJs),
 );
 check(
   "evrensel: adres takibi standart olaylarla çalışır (site bağımsız)",
@@ -259,10 +284,8 @@ check(
     locationJs.indexOf('"popstate"') < locationJs.indexOf('"yt-navigate-finish"'),
 );
 check(
-  "evrensel: video temizliği tüm <video> öğelerini tarar",
-  mediaJs.includes('document.querySelectorAll("video")') &&
-    // Siteye özel seçici yok (yalnızca yorumda "Shorts" geçebilir).
-    !/querySelector(All)?\(\s*["'][^"']*(ytd-|reel-|shorts|instagram|tiktok)/i.test(mediaJs),
+  "evrensel: hiçbir betik <video> oynatmayı ele geçirmez",
+  scriptNames.every((name) => !/HTMLVideoElement|MediaSource|SourceBuffer/.test(scriptText(name))),
 );
 
 /* ------------------------------- test ağı ------------------------------- */

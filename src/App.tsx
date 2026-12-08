@@ -293,6 +293,16 @@ export default function App() {
    * istek atlanır. Daha sonraki her istek yine gönderilir (kendini onarma).
    */
   const lastSync = useRef<{ signature: string; at: number }>({ signature: "", at: 0 });
+  /**
+   * Webview'in yeniden kurulması gerektiğinde artırılır. Panel eşitlemesi bu
+   * sayaca bağlıdır; böylece sekme durumu değişmese bile alt webview anında
+   * yeniden oluşturulur (ör. uyku isteği tam sekme değişirken tamamlandıysa).
+   */
+  const [wakeNonce, setWakeNonce] = useState(0);
+  const bumpWake = useCallback(() => {
+    lastSync.current = { signature: "", at: 0 };
+    setWakeNonce((value) => value + 1);
+  }, []);
   const tabsRef = useRef(browser.tabs);
 
   useEffect(() => {
@@ -1096,6 +1106,9 @@ export default function App() {
           delete historyRequest.current[tab.label];
           delete pendingNav.current[tab.label];
           sleepTab(tab.id);
+          // Yarış koruması: webview kapatılırken sekme etkinleştiyse uyku
+          // reddedilir; panel eşitlemesi yine de çalışıp webview'i kurmalı.
+          bumpWake();
         });
       }
     };
@@ -1106,23 +1119,32 @@ export default function App() {
     activeTab.id,
     preferences.turbo.sleepAfterMs,
     preferences.turbo.sleepTabs,
+    bumpWake,
     sleepTab,
     visibleTabs,
   ]);
 
   /**
-   * Uyuyan sekme etkinleşti: webview yeniden oluşturulur ve sayfa **kaldığı
-   * yerden** açılır (kaydırma konumu Rust tarafında saklanır). `renderedUrl`
-   * silinir, böylece panel eşitlemesi adrese yeniden gider.
+   * **Görünür hiçbir sekme uyuyamaz.**
+   *
+   * Etkin sekme ya da bölünmüş görünümdeki bir panel uykuya düşmüşse (ör.
+   * uyku isteği ile sekme değişimi aynı anda olduysa) burada anında uyandırılır:
+   * webview yeniden oluşturulur, sayfa kaldığı yerden açılır. Aksi hâlde
+   * kullanıcı yer tutucu kartla karşılaşırdı.
    */
   useEffect(() => {
-    if (!activeTab.sleeping) return;
-    delete renderedUrl.current[activeTab.label];
-    delete lastLocation.current[activeTab.label];
-    delete historyRequest.current[activeTab.label];
-    delete backgroundSince.current[activeTab.label];
-    wakeTab(activeTab.id);
-  }, [activeTab.id, activeTab.label, activeTab.sleeping, wakeTab]);
+    const sleeping = visibleTabs.filter((tab) => tab.sleeping);
+    if (sleeping.length === 0) return;
+    for (const tab of sleeping) {
+      delete renderedUrl.current[tab.label];
+      delete lastLocation.current[tab.label];
+      delete historyRequest.current[tab.label];
+      delete backgroundSince.current[tab.label];
+      wakeTab(tab.id);
+    }
+    // Bekleme penceresi atlanır: webview hemen kurulur.
+    bumpWake();
+  }, [bumpWake, visibleTabs, wakeTab]);
 
   /* ---------- Akıllı Hızlandırma ve Bağlantı Kurtarma Motoru ---------- */
   // Ayarlar → Performans ve Ağ buradan yönetilir; kurtarma ekranı Rust'ın
@@ -1372,6 +1394,7 @@ export default function App() {
     turbo.recovery,
     activeLabel,
     aiLabel,
+    wakeNonce,
   ]);
 
   /* ---------- Eylemler ---------- */
@@ -1394,7 +1417,9 @@ export default function App() {
     delete historyRequest.current[activeLabel];
     delete backgroundSince.current[activeLabel];
     wakeTab(activeTab.id);
-  }, [activeLabel, activeTab.id, wakeTab]);
+    // Bekleme penceresi sıfırlanır: alt webview anında yeniden kurulur.
+    bumpWake();
+  }, [activeLabel, activeTab.id, bumpWake, wakeTab]);
 
   const handleReload = useCallback(() => {
     if (!activeUrl) return;
@@ -2185,19 +2210,31 @@ export default function App() {
                 onFocus={handleSelectTab}
                 onRatio={browser.setRatio}
                 onRowRatio={browser.setRowRatio}
-                renderPane={(tab) => (
-                  <WebStage
-                    tab={tab}
-                    compact={paneTabs.length > 1}
-                    onHome={() => {
-                      handleSelectTab(tab.id);
-                      handleHome();
-                    }}
-                  />
-                )}
+                renderPane={(tab) =>
+                  // Masaüstünde sayfa alt webview'de çizilir: panelin altında
+                  // **kart/yer tutucu yoktur**, yalnızca sayfa zemini.
+                  isTauriRuntime ? (
+                    <div className="h-full w-full bg-content" data-pane-surface />
+                  ) : (
+                    <WebStage
+                      tab={tab}
+                      compact={paneTabs.length > 1}
+                      onHome={() => {
+                        handleSelectTab(tab.id);
+                        handleHome();
+                      }}
+                    />
+                  )
+                }
               />
             ) : activeUrl ? (
-              <WebStage tab={activeTab} onHome={handleHome} />
+              // Masaüstünde içerik alanının tamamı alt webview'e aittir.
+              // Yer tutucu kart yalnızca tarayıcı önizlemesinde gösterilir.
+              isTauriRuntime ? (
+                <div className="h-full w-full bg-content" data-stage-surface />
+              ) : (
+                <WebStage tab={activeTab} onHome={handleHome} />
+              )
             ) : (
               <HomePage
                 key={activeTab.id}

@@ -618,6 +618,7 @@ birleştirme ve arayüz kablolaması.
    etkiliyordu.
 2. **Uzun kullanımda RAM büyüyordu.** Ekran dışında kalan onlarca eski
    `<video>` öğesinin çözücüleri ve tamponları serbest bırakılmıyordu.
+   (Bu maddeye yönelik sayfa betiği **geri alındı** — aşağıdaki nota bakın.)
 3. **Arka plan sekmeleri bellekte kalıyordu.** Açık her sekme, sayfasıyla
    birlikte yaşıyordu.
 
@@ -629,10 +630,8 @@ Yapılanlar:
 > iki betik **her** sayfaya enjekte edilir ve uyku kuralı adresin şemasına
 > bakar (`http`/`https`) — hangi site olduğu önemli değil. `pushState` /
 > `replaceState` / `popstate` / `hashchange` standart API'lerdir; YouTube'a özgü
-> `yt-navigate-finish` yalnızca **ek** dinleyicidir. Video temizliği
-> `document.querySelectorAll("video")` ile çalışır, hiçbir siteye özel seçici
-> yoktur. Bilinçli iki istisna: (a) tek oynatıcılı sayfalarda tampon
-> bırakılmaz, (b) çevrimdışı kasa sayfaları (`vault://`) uyutulmaz.
+> `yt-navigate-finish` yalnızca **ek** dinleyicidir. Bilinçli tek istisna:
+> çevrimdışı kasa sayfaları (`vault://`) uyutulmaz.
 
 - [x] **Otomatik oynatma açık** (`src-tauri/src/media.rs`): alt webview
   oluşturulur oluşturulmaz `media-playback-requires-user-gesture = false`,
@@ -644,27 +643,42 @@ Yapılanlar:
   çağırır, **dönüş değerini birebir** korur ve tüm bildirimi
   `setTimeout(…, 0)` ile bir sonraki görev döngüsüne bırakır. `popstate` ve
   `yt-navigate-finish` de aynı şekilde ertelenir; yığın 200 girdiyle sınırlıdır.
-- [x] **Video tamponu temizliği** (`src-tauri/scripts/media.js`): yalnızca ana
-  çerçevede, yalnızca **duraklatılmış + ekran dışı** videolarda çalışır.
-  12 saniye sonra `preload = "none"`, 45 saniye sonra görünmez (DOM'dan
-  kopmuş / `display:none`) eski videoların medya kaynağı bırakılır
-  (`src` kaldırılır + `load()`). Oynatılan, görünen ve tam ekran videoya asla
-  dokunulmaz; tek oynatıcılı sayfalarda hiç çalışmaz ve aynı turda en fazla
-  2 tampon boşaltılır.
+- [x] ~~**Video tamponu temizliği** (`src-tauri/scripts/media.js`)~~ →
+  **tamamen kaldırıldı.** Ekran dışı eski videoların `src` özniteliğini silip
+  `load()` çağıran bu betik, YouTube Shorts oynatıcısının kendi yönettiği
+  `MediaSource` akışını bozuyordu: kaydırdıkça sonraki videolar açılmıyordu.
+  Artık **hiçbir** betik `<video>` öğesine, `MediaSource`/`SourceBuffer`
+  nesnesine, `preload` değerine ya da oynatma durumuna dokunmaz. Bellek
+  yönetimi yalnızca iki güvenli yolla yapılır: otomatik oynatma ayarları ve
+  arka plan sekmelerini uyutma. `src-tauri/scripts/media.js` dosyası silindi,
+  `media.rs` yalnızca `apply_autoplay` içerir.
 - [x] **Akıllı RAM Tasarrufu** (`tab_hibernate`): 5 dakikadan uzun süre arka
   planda kalan sekmenin webview'i kapatılır — RAM ve donanım çözücüleri
   serbest kalır. Sekmenin **başlığı, simgesi ve adresi korunur**; kaydırma
   konumu Rust tarafında saklanır, sekmeye dönüldüğü an sayfa **kaldığı
   yerden** açılır. Ses/video oynatan sekmeler uyutulmaz. Sekme şeridinde ay
   simgesi görünür.
+- [x] **Etkin sekme asla uyumaz.** Uyku kararı hem arayüzde (`shouldHibernate`
+  → `active`/`visible`), hem durum makinesinde (`sleep` eylemi etkin sekmeyi
+  reddeder), hem de sahne eşitlemesinde korunur: görünür bir sekme uykuya
+  düşmüşse anında uyandırılır ve alt webview yeniden kurulur (`wakeNonce`).
+  Böylece uyku isteği ile sekme değişimi aynı ana denk gelse bile ekranda
+  boş/kart kaplı bir alan kalmaz.
+- [x] **Yer tutucu kart yalnızca önizlemede.** Masaüstünde sayfa yüklüyken
+  içerik alanında `WebStage` (simge + alan adı + “Ana sayfa”) **hiç
+  çizilmez**; alanın tamamı alt webview'e aittir ve webview araç çubuğunun
+  hemen altından başlar. Boş zemin `bg-content` ile eşleştiği için sayfa
+  yüklenirken bile ekranda mavi kart/boşluk görünmez. Bileşen yalnızca
+  tarayıcı önizlemesinde (gerçek webview yokken) kullanılır.
 - [x] **Ayarlar → Performans**: “Akıllı RAM Tasarrufu (Arka Plan Sekmelerini
   Uyut)” anahtarı, varsayılan **açık** (5 dakika; `sleepAfterMs` ile
   ayarlanabilir, 1–30 dakika aralığında).
 
-`npm run test:memory` (76 kontrol) bu sözleşmeyi kilitler: medya ayarları,
-`safe` dönüş değeri, asenkron bildirim, tampon temizliği sınırları, uyku
-kararı, kaydırma geri yüklemesi, ayar anahtarı ve **site bağımsızlığı**
-(alan adı listesi / `hostname` kontrolü yok).
+`npm run test:memory` (69 kontrol) bu sözleşmeyi kilitler: medya ayarları,
+`safe` dönüş değeri, asenkron bildirim, **video/MediaSource müdahalesinin
+yokluğu** (`media.js` silindi, geri gelmemesi test edilir), uyku kararı,
+etkin sekmenin uyutulmaması, kaydırma geri yüklemesi, ayar anahtarı ve **site
+bağımsızlığı** (alan adı listesi / `hostname` kontrolü yok).
 
 ---
 

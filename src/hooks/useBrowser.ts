@@ -175,12 +175,17 @@ function reducer(state: BrowserState, action: Action): BrowserState {
 
     case "activate": {
       if (state.activeId === action.id) return state;
+      // Etkinleşen sekme uyanır (webview bir sonraki senkronizasyonda kurulur).
+      const awake = (tab: Tab): Tab =>
+        tab.id === action.id && tab.sleeping
+          ? { ...tab, sleeping: false, loading: Boolean(tab.url) }
+          : tab;
       // Bölünmüş görünümde odaklanan panel tıklanan sekmeyi gösterir.
       if (state.panes.length >= 2 && !state.panes.includes(action.id)) {
         const panes = state.panes.map((id) => (id === state.activeId ? action.id : id));
-        return { ...state, activeId: action.id, panes };
+        return { ...state, activeId: action.id, panes, tabs: state.tabs.map(awake) };
       }
-      return { ...state, activeId: action.id };
+      return { ...state, activeId: action.id, tabs: state.tabs.map(awake) };
     }
 
     case "set-draft":
@@ -259,6 +264,9 @@ function reducer(state: BrowserState, action: Action): BrowserState {
       );
 
     case "sleep":
+      // **Etkin sekme asla uyutulmaz**: kullanıcının baktığı sayfa bellekte
+      // kalmalı, yer tutucu kart görünmemeli.
+      if (action.id === state.activeId) return state;
       // Webview kapatıldı: yükleme göstergesi de durur, adres korunur.
       return updateTab(state, action.id, (tab) =>
         tab.sleeping ? tab : { ...tab, sleeping: true, loading: false },
