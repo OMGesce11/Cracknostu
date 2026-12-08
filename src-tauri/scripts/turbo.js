@@ -28,6 +28,40 @@
   // Başlangıç betiği sayfayı **asla** bozmaz: tüm gövde korunur.
   try {
 
+  /**
+   * Ağır/DOM işlerini ilk çizimden **sonra** çalıştırır.
+   *
+   * `requestIdleCallback` varsa tarayıcının boşta olduğu ana bırakır, yoksa
+   * `DOMContentLoaded`, o da olmazsa `setTimeout(0)`. Amaç: hiçbir özellik
+   * sayfanın ilk boyamasını (YouTube'un oynatıcı kabuğu dâhil) bekletmesin.
+   */
+  function later(fn) {
+    function run() {
+      try {
+        fn();
+      } catch (error) {
+        /* iş sayfayı etkilemez */
+      }
+    }
+    try {
+      if (typeof requestIdleCallback === "function") {
+        requestIdleCallback(run, { timeout: 900 });
+        return;
+      }
+    } catch (error) {
+      /* yoksay */
+    }
+    try {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", run, { once: true });
+        return;
+      }
+    } catch (error) {
+      /* yoksay */
+    }
+    setTimeout(run, 0);
+  }
+
   var MAX_BYTES = 1500000;
   var CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
   var CACHE_NAME = "cracknostu-turbo-v1";
@@ -120,6 +154,45 @@
     "gvt1.com",
     "gvt2.com"
   ];
+
+  /*
+   * Medya/CDN alan adları: HLS/DASH parçaları ve video akışları buralardan
+   * gelir. Reklam CDN'i gibi görünseler bile **asla** engellenmezler; bir
+   * parçayı kesmek oynatıcıyı sonsuz "hazırlanıyor" durumunda bırakır.
+   */
+  var MEDIA_HOSTS = [
+    "cloudfront.net",
+    "akamaihd.net",
+    "akamaized.net",
+    "akamai.net",
+    "fastly.net",
+    "fastlylb.net",
+    "b-cdn.net",
+    "cdn77.org",
+    "cloudflarestream.com",
+    "videodelivery.net",
+    "mux.com",
+    "vimeocdn.com",
+    "vimeo.com",
+    "jwplatform.com",
+    "jwplayer.com",
+    "brightcove.net",
+    "ttvnw.net",
+    "twitch.tv",
+    "scdn.co",
+    "sndcdn.com",
+    "spotifycdn.com",
+    "soundcloud.com",
+    "dailymotion.com",
+    "dmcdn.net"
+  ];
+
+  /**
+   * Akış/medya dosya uzantıları: URL'nin sonuna bakılır (sorgu dizesi
+   * yok sayılır). `.m3u8` (HLS manifesti), `.mpd` (DASH), `.m4s`/`.ts`
+   * (parça), `.mp4`/`.webm` (dosya) hiçbir zaman engellenmez.
+   */
+  var MEDIA_EXT_RE = /\.(?:m3u8|mpd|m4s|m4v|mp4|webm|ogv|ogg|opus|mkv|mov|m4a|mp3|aac|flac|wav|vtt|ts|cmfv|cmfa)(?:[?#].*)?$/i;
 
   var HEAVY_PATHS = [
     /\/ads?\//i, /\/adserver\//i, /\/advert/i, /\/banners?\//i,
@@ -222,8 +295,17 @@
 
   /** Korunan (asla engellenmeyen) bir alan adı mı? */
   function protectedHost(value) {
-    var host = hostOf(value);
+    var raw = String(value || "");
+    var host = hostOf(raw);
     if (!host) return false;
+    // 1) Akış/medya dosyası: uzantı tek başına yeterli.
+    if (MEDIA_EXT_RE.test(raw)) return true;
+    // 2) Medya/CDN alan adı.
+    for (var m = 0; m < MEDIA_HOSTS.length; m += 1) {
+      var media = MEDIA_HOSTS[m];
+      if (host === media || host.slice(-(media.length + 1)) === "." + media) return true;
+    }
+    // 3) Site API'leri (YouTube, Google).
     for (var i = 0; i < PROTECTED_HOSTS.length; i += 1) {
       var domain = PROTECTED_HOSTS[i];
       if (host === domain || host.slice(-(domain.length + 1)) === "." + domain) return true;
@@ -647,19 +729,13 @@
     isTextMode: function () {
       return !!settings.textMode;
     },
-    shouldBlock: function (url) {
-      return heavyHost(url) !== "" || heavyPath(url);
-    },
+    shouldBlock: shouldBlock,
     config: CONFIG
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", cleanDom, { once: true });
-  } else {
-    cleanDom();
-  }
-
-  observeResources();
+  // DOM temizliği ve kaynak gözlemcisi **boşta** kurulur: ilk çizim beklemez.
+  later(cleanDom);
+  later(observeResources);
 
   // Sekme kapanırken sayaçlar kaybolmasın diye küçük bir özet bırakılır.
   window.addEventListener("pagehide", function () {

@@ -456,7 +456,13 @@ pub fn arm(app: &AppHandle, label: &str, url: &str) {
             }
 
             // Neden yüklenmedi? DNS mi, zaman aşımı mı, sunucu mu?
-            let result = probe(&url);
+            // Sonda **ayrı bloklayıcı iş parçacığında** koşar: yürütücü
+            // (executor) hiçbir zaman DNS/TCP beklemez.
+            let probe_url = url.clone();
+            let result = match tauri::async_runtime::spawn_blocking(move || probe(&probe_url)).await {
+                Ok(value) => value,
+                Err(_) => return,
+            };
             emit(
                 &app,
                 TurboEvent {
@@ -534,7 +540,11 @@ fn settle_desktop(app: &AppHandle, label: &str, url: &str) {
             return;
         }
 
-        let result = probe(&url);
+        let probe_url = url.clone();
+        let result = match tauri::async_runtime::spawn_blocking(move || probe(&probe_url)).await {
+            Ok(value) => value,
+            Err(_) => return,
+        };
         emit(
             &app,
             TurboEvent {
@@ -589,6 +599,7 @@ pub fn begin_retry(app: &AppHandle, label: &str, url: &str) -> bool {
             }
             attempt += 1;
 
+            // Ayrı std ipliği: sonda UI/yürütücü iş parçacığını bloklamaz.
             let result = probe(&url);
             if !app.state::<TurboRuntime>().is_retrying(&label, token) {
                 return;

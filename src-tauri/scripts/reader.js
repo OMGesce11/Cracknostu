@@ -9,6 +9,13 @@
  * Harici bağımlılık yok; "readability" yaklaşımının küçük bir uyarlamasıdır.
  */
 (() => {
+
+  /*
+   * Sayfa güvenliği: gövdenin tamamı tek bir `try/catch` içinde.
+   * Tek bir betik hatası bile sitenin kendi JavaScript'ini (ve video
+   * oynatıcısını) durdurmaz; konsola hata basılmaz.
+   */
+  try {
   if (window.__cnReader) return;
 
   /** Reklam, menü, pop-up gibi gürültülü sınıf/kimlik parçaları. */
@@ -238,4 +245,7 @@
   }
 
   window.__cnReader = { extract };
+  } catch (error) {
+    /* Okuma hatası sayfanın kendi betiklerini durdurmaz */
+  }
 })();

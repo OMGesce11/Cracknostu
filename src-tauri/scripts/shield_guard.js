@@ -44,6 +44,22 @@
     }
   }
 
+  /**
+   * Akış/medya dosyası mı? — HLS (`.m3u8`), DASH (`.mpd`), parçalar (`.m4s`,
+   * `.ts`) ve doğrudan video dosyaları (`.mp4`, `.webm`) **asla** engellenmez:
+   * tek bir parçayı kesmek oynatıcıyı sonsuz "hazırlanıyor" ekranında bırakır.
+   */
+  var MEDIA_EXT_RE =
+    /\.(?:m3u8|mpd|m4s|m4v|mp4|webm|ogv|ogg|opus|mkv|mov|m4a|mp3|aac|flac|wav|vtt|ts|cmfv|cmfa)(?:[?#].*)?$/i;
+
+  function isMediaUrl(value) {
+    try {
+      return MEDIA_EXT_RE.test(String(value || ""));
+    } catch (error) {
+      return false;
+    }
+  }
+
   /** Korunan alan adı mı? (YouTube, Google medya API'leri…) */
   function isProtected(host) {
     if (!host) return false;
@@ -92,8 +108,9 @@
   function blockedBy(value) {
     if (paused) return false;
     var host = hostOf(value);
-    // İçerik/medya API'leri hiçbir zaman engellenmez (yanlış pozitif sigortası).
+    // İçerik/medya API'leri ve akış dosyaları hiçbir zaman engellenmez.
     if (isProtected(host)) return false;
+    if (isMediaUrl(value)) return false;
     var category = matchHost(host);
     if (!category) return false;
     record(host, category);

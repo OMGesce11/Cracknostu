@@ -17,7 +17,7 @@
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session && npm run test:site && npm run test:turbo && npm run test:sites",
+    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session && npm run test:site && npm run test:turbo && npm run test:sites && npm run test:perf",
     "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
     "test:ext": "node scripts/test-extensions.mjs",
     "test:panel": "node scripts/test-store-panel.mjs",
@@ -31,7 +31,8 @@
     "test:layout": "node scripts/test-webview-layout.mjs",
     "test:session": "node --experimental-strip-types --test src/lib/coBrowseClient.test.ts scripts/test-cobrowse-site.mjs && node scripts/test-cobrowse-panel.mjs",
     "test:site": "node scripts/test-site-theme.mjs && node scripts/test-site-dom.mjs",
-    "test:sites": "node scripts/test-dynamic-sites.mjs"
+    "test:sites": "node scripts/test-dynamic-sites.mjs",
+    "test:perf": "node scripts/test-performance.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
