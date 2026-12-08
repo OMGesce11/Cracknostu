@@ -31,7 +31,7 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
 const bundle = await build({
   stdin: {
     contents: `
-      export { clampPaneRect, computePaneRects, insetPaneRects, layoutWithAi } from "./src/lib/split.ts";
+      export { clampPaneRect, computePaneRects, layoutWithAi } from "./src/lib/split.ts";
       export { bridgeStrip, bridgeKey, bridgeTarget } from "./src/lib/extensionBridge.ts";
     `,
     resolveDir: root,
@@ -50,7 +50,6 @@ fs.writeFileSync(moduleFile, bundle.outputFiles[0].text);
 const {
   clampPaneRect,
   computePaneRects,
-  insetPaneRects,
   layoutWithAi,
   bridgeStrip,
   bridgeKey,
@@ -76,18 +75,6 @@ const second = clampPaneRect(
   CONTENT,
 );
 check("bölünmüş ikinci panel de çubuğun altında", second && second.y >= CONTENT.y, JSON.stringify(second));
-
-// Menü açıkken içerik üstten kırpılır: y hâlâ güvenli alanın altında kalır.
-const insetPanes = insetPaneRects(computePaneRects(1, "vertical", 0.5, 0.5, CONTENT), 64);
-const insetPane = clampPaneRect(
-  { x: CONTENT.x + insetPanes[0].x, y: CONTENT.y + insetPanes[0].y, width: insetPanes[0].width, height: insetPanes[0].height },
-  CONTENT,
-);
-check(
-  "menü açıkken panel menünün altından başlar",
-  insetPane && insetPane.y >= CONTENT.y + 64 && insetPane.y + insetPane.height <= CONTENT.y + CONTENT.height,
-  JSON.stringify(insetPane),
-);
 
 const ai = layoutWithAi({ width: CONTENT.width, height: CONTENT.height }, 380);
 const aiPane = clampPaneRect(
@@ -154,19 +141,42 @@ check(
 const app = read("src/App.tsx");
 const hook = read("src/hooks/useContentRect.ts");
 const splitSource = read("src/lib/split.ts");
+const overlaySource = read("src/lib/overlay.ts");
 
 check("içerik alanı senkron ölçülür (readContentRect)", hook.includes("export function readContentRect"));
 check("kanca scroll/ResizeObserver ile konumu izler", hook.includes('addEventListener("scroll"') && hook.includes("ResizeObserver"));
-check("alt boşluk yardımcısı var", hook.includes("bottomGapOf"));
 check(
-  "tab_sync konumu her çağrıda tazeler",
-  app.includes("readContentRect(contentRef.current)"),
+  "Rust'a ölçüm olduğu gibi gider (ek pay yok)",
+  app.includes("readContentRect(contentRef.current)") &&
+    !app.includes("bottomInset") &&
+    !app.includes("bottomGapOf"),
   "App.tsx",
 );
 check("her panel güvenli alana kırpılır", app.includes("clampPaneRect(") && splitSource.includes("export function clampPaneRect"));
+check("Rust'a yalnızca üst sınır gönderilir", app.includes("topInset") && !app.includes("bottomInset"), "App.tsx");
 check(
-  "Rust'a üst/alt güvenli pay gönderilir",
-  app.includes("topInset") && app.includes("bottomInset"),
+  "menü/popover açıkken sayfa aşağı kaydırılmaz",
+  !app.includes("overlayInset") && !app.includes("menuInset") && !app.includes("insetPaneRects"),
+  "App.tsx",
+);
+check(
+  "menü açıkken webview yalnızca gizlenir",
+  app.includes("visible: !overlay.open") && app.includes("webviewVisible={!overlay.open"),
+  "App.tsx",
+);
+check(
+  "açık katman ölçümü/kaydırması tamamen kaldırıldı",
+  !overlaySource.includes("OVERLAY_DEFAULT_SHIFT") &&
+    !overlaySource.includes("setOverlayBottom") &&
+    !overlaySource.includes("useOverlayPanel"),
+  "src/lib/overlay.ts",
+);
+check("kaydırma yardımcısı kaldırıldı", !splitSource.includes("insetPaneRects"));
+check("alt boşluk yardımcısı kaldırıldı", !hook.includes("bottomGapOf"));
+check(
+  "geçerli adreste yer tutucu masaüstünde render edilmez",
+  /isTauriRuntime \? null : <WebStage tab={activeTab}/.test(app) &&
+    /renderPane=\{\(tab\) =>[\s\S]{0,260}isTauriRuntime \? null :/.test(app),
   "App.tsx",
 );
 check(
@@ -189,40 +199,37 @@ check("Adaptör: eklenti köprüsü şeridi sayfa akışında", app.includes("<E
 
 /* ---------------- 5) Rust kaynağı ---------------- */
 const browserRs = read("src-tauri/src/browser.rs");
-const chromeRs = read("src-tauri/src/chrome.rs");
 const libRs = read("src-tauri/src/lib.rs");
+const scripts = fs.readdirSync(path.join(root, "src-tauri", "scripts"));
 
-check("chrome modülü kayıtlı", libRs.includes("mod chrome;"));
+check("chrome modülü kaldırıldı", !libRs.includes("mod chrome;"));
+check("location modülü kaldırıldı", !libRs.includes("mod location;"));
+check("geri/ileri komutu korunur", libRs.includes("history::tab_history"));
+check("sayfaya gezinme betiği enjekte edilmez", !scripts.includes("location.js"));
 check(
-  "window.chrome betiği ilk başlatma betiği",
-  browserRs.indexOf(".initialization_script(chrome::script())") <
-    browserRs.indexOf(".initialization_script(shield::guard_script())"),
+  "chrome/location başlatma betiği yok",
+  !browserRs.includes("initialization_script(chrome::script())") &&
+    !browserRs.includes("initialization_script(location::SCRIPT)"),
   "browser.rs",
 );
-check("tab_sync üst payı taşır", browserRs.includes("pub top_inset: f64") && browserRs.includes("pub bottom_inset: f64"));
+check("tab_sync üst sınırı taşır", browserRs.includes("pub top_inset: f64"));
 check(
-  "eski arayüz için varsayılan pay (serde default)",
+  "eski arayüz için varsayılan üst sınır (serde default)",
   browserRs.includes("#[serde(default)]\n    pub top_inset: f64"),
 );
+check("alt pay alanı tamamen kaldırıldı", !browserRs.includes("bottom_inset"));
 check("panel kırpma fonksiyonu var", browserRs.includes("fn clamp_pane_area("));
 check("kırpma tab_sync içinde uygulanır", browserRs.includes("clamp_pane_area(\n            (pane.x, pane.y, pane.width, pane.height)"));
 check("y hiçbir zaman top_inset'in üstüne çıkmaz", browserRs.includes("let y = y.max(top);"));
 check("panel önce boyutlanır sonra konumlanır", browserRs.indexOf(".set_size(LogicalSize::new(width, height))") < browserRs.indexOf(".set_position(LogicalPosition::new(x, y))"));
 check("Rust birim testleri eklendi", browserRs.includes("mod tests") && browserRs.includes("panel_never_starts_above_the_toolbar"));
 
-check("chrome betiği var olan nesneyi ezmez", chromeRs.includes("if (!has(w.chrome))"));
+check("adres çubuğu on_navigation'dan beslenir", browserRs.includes("address_for(target") && browserRs.includes('kind: "navigate"'));
+check("reklam/izleme alan adları süzülür", browserRs.includes("googlesyndication.com") && browserRs.includes("doubleclick.net") && browserRs.includes("fn is_ad_host("));
 check(
-  "chrome alt nesneleri tamamlanır",
-  ["runtime", "webstore", "app"].every((key) => chromeRs.includes(`ensure("${key}"`)),
+  "adres yalnızca http(s) ve aynı köken için yazılır",
+  browserRs.includes('matches!(target.scheme(), "http" | "https")') && browserRs.includes("same_origin"),
 );
-// Yalnızca enjekte edilen betik gövdesi taranır (Rust birim testleri hariç).
-const chromeScript = chromeRs.slice(chromeRs.indexOf("pub const SCRIPT"), chromeRs.indexOf('"#;'));
-check(
-  "chrome betiği ağ çağrısı yapmaz",
-  chromeScript.length > 200 && !/fetch\(|XMLHttpRequest|sendBeacon|WebSocket\(/.test(chromeScript),
-  `${chromeScript.length} bayt`,
-);
-check("chrome betiği try/catch ile korunur", chromeRs.includes("try {") && chromeRs.includes("} catch (_)"));
 
 const failed = results.filter(([ok]) => !ok);
 const line = "─".repeat(58);

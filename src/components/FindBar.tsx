@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useOverlayPanel } from "../lib/overlay";
+import { useOverlayLayer } from "../lib/overlay";
 import type { FindResult } from "../lib/seal";
 
 type FindBarProps = {
@@ -22,7 +22,7 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // Alt webview yerel çizildiği için şeridin alt kenarı kadar sayfa aşağı kayar.
-  const panelRef = useOverlayPanel("find-bar", true);
+  useOverlayLayer("find-bar", true);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -53,7 +53,6 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
     <div
       role="search"
       aria-label="Sayfa içinde bul"
-      ref={panelRef}
       data-find-bar
       className="absolute right-3 top-1 z-40 flex items-center gap-1 rounded-xl bg-panel px-1.5 py-1 shadow-lift ring-1 ring-ink/10 animate-pop"
     >

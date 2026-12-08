@@ -21,7 +21,7 @@ export function LockScreen({ fingerprint, onUnlock, onSkip }: LockScreenProps) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useOverlayLayer("lock-screen", true, { hide: true });
+  useOverlayLayer("lock-screen", true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {

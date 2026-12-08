@@ -25,7 +25,7 @@ import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
 import type { ZapRule } from "../lib/bridge";
 import type { ExtensionItem, ScriptHit } from "../lib/extensions";
-import { useOverlayPanel } from "../lib/overlay";
+import { useOverlayLayer } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn, hostOf, isHttps } from "../lib/utils";
@@ -239,9 +239,9 @@ export function Toolbar({
 
   // "..." menüsü: alt kenarı ölçülür, alt webview gizlenmek yerine menünün
   // altından başlar (her popover kendi katmanını aynı şekilde bildirir).
-  const menuPanelRef = useOverlayPanel("toolbar-menu", menuOpen);
+  useOverlayLayer("toolbar-menu", menuOpen);
   // Ekranı böl menüsü için de aynı ölçüm kullanılır.
-  const splitPanelRef = useOverlayPanel("split-menu", splitOpen);
+  useOverlayLayer("split-menu", splitOpen);
 
   // Eklenti paneli dışına tıklanınca kapanır.
   useEffect(() => {
@@ -476,7 +476,6 @@ export function Toolbar({
 
           {menuOpen && (
             <MainMenu
-              panelRef={menuPanelRef}
               onClose={() => setMenuOpen(false)}
               privateWindow={privateWindow}
               onNewTab={onNewTab}
@@ -528,7 +527,6 @@ export function Toolbar({
 
           {splitOpen && (
             <div
-              ref={splitPanelRef}
               role="menu"
               aria-label="Bölme seçenekleri"
               className="absolute right-0 top-[calc(100%+6px)] z-40 w-[186px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"

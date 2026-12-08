@@ -12,8 +12,7 @@
 //! | --- | --- |
 //! | `media-playback-requires-user-gesture = false` | tıklama beklemeden oynat |
 //! | `enable-media-stream = true` | `getUserMedia`/WebRTC akışları |
-//! | `enable-mediasource = true` | MSE (`blob:` kaynaklı YouTube akışı) |
-//! | `media-playback-allows-inline = true` | satır içi (tam ekrana zorlamaz) |
+//! | `enable-mediasource = true` | MSE (`blob:` kaynaklı akışlar) |
 //!
 //! Windows'ta WebView2 (Chromium) bu ayarları API olarak sunmaz; eşdeğeri
 //! `--autoplay-policy=no-user-gesture-required` bayrağıdır ve
@@ -28,7 +27,7 @@
 //! `<video>` öğesine, `MediaSource`/`SourceBuffer` nesnesine ya da oynatma
 //! durumuna dokunmaz. Bellek yönetimi yalnızca iki güvenli yolla yapılır:
 //! otomatik oynatma ayarları (aşağıda) ve arka plan sekmelerini uyutma
-//! (`tab_hibernate`).
+//! (`tab_hibernate`). Bu üç ayar dışında medya motoruna **hiç** dokunulmaz.
 
 use tauri::Webview;
 
@@ -47,10 +46,10 @@ pub fn apply_autoplay(webview: &Webview) {
             // `inner()` WebKitGTK'da `webkit2gtk::WebView` verir.
             let view = handle.inner();
             if let Some(settings) = view.settings() {
+                // Yalnızca üç temel ayar: sayfa oynatmayı kendi yönetir.
                 settings.set_media_playback_requires_user_gesture(false);
-                settings.set_enable_media_stream(true);
                 settings.set_enable_mediasource(true);
-                settings.set_media_playback_allows_inline(true);
+                settings.set_enable_media_stream(true);
             }
         });
     }
@@ -58,9 +57,8 @@ pub fn apply_autoplay(webview: &Webview) {
     #[cfg(not(target_os = "linux"))]
     {
         // Windows: `--autoplay-policy=no-user-gesture-required`
-        // (tauri.conf.json → additionalBrowserArgs).
-        // macOS: WKWebView politikası Rust'tan verilemez; sayfa içi
-        // `media.js` reddedilen `play()` çağrısını yeniden dener.
+        // (tauri.conf.json → additionalBrowserArgs). Sayfaya betik enjekte
+        // edilmez; motor kendi varsayılanlarıyla oynatır.
         let _ = webview;
     }
 }

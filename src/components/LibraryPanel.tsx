@@ -85,7 +85,7 @@ export function LibraryPanel({
   const [form, setForm] = useState({ site: "", username: "", secret: "" });
   const [reveal, setReveal] = useState<Record<string, boolean>>({});
   // Tam ekran panel: yerel alt webview gizlenir ki panel arkasında kalmasın.
-  useOverlayLayer("library-panel", Boolean(tab), { hide: true });
+  useOverlayLayer("library-panel", Boolean(tab));
 
   const collection = TABS.find((entry) => entry.id === tab)?.collection ?? "bookmarks";
 

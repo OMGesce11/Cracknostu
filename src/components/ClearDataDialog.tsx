@@ -38,7 +38,7 @@ export function ClearDataDialog({ onClose, onClear, onNotice }: ClearDataDialogP
     downloads: false,
   });
   const [busy, setBusy] = useState(false);
-  useOverlayLayer("clear-data", true, { hide: true });
+  useOverlayLayer("clear-data", true);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

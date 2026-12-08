@@ -399,7 +399,7 @@ const dialog = read("src", "components", "PreferencesDialog.tsx");
 
 check("App: motor bağlı", /useTurbo\(\{/.test(appTsx));
 check("App: kurtarma ekranı çizilir", /<RecoveryScreen/.test(appTsx));
-check("App: kurtarma açıkken webview gizlenir", /!overlay\.hide && !vaultOpen && !turbo\.recovery/.test(appTsx));
+check("App: kurtarma açıkken webview gizlenir", /!overlay\.open && !vaultOpen && !turbo\.recovery/.test(appTsx));
 check("App: hızlı okuma düğmesi bağlı", /onFastRead=\{\(\) => void turbo\.fastRead\(\)\}/.test(appTsx));
 check("App: ayarlar paneli beslenir", /turboSettings=\{turbo\.settings\}/.test(appTsx));
 

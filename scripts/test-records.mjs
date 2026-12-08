@@ -286,8 +286,8 @@ check(
   /useOverlayLayer\("library-panel", Boolean\(tab\)/.test(library),
 );
 check(
-  "FindBar: şeridin altına kadar sayfa kayar",
-  /useOverlayPanel\("find-bar"/.test(read("src", "components", "FindBar.tsx")),
+  "FindBar: açıkken sayfa gizlenir (kaydırma yok)",
+  /useOverlayLayer\("find-bar", true\)/.test(read("src", "components", "FindBar.tsx")),
 );
 
 const toolbar = read("src", "components", "Toolbar.tsx");
