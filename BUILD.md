@@ -94,7 +94,9 @@ Kontrol:
 
 ```bash
 gst-inspect-1.0 avdec_h264 >/dev/null && echo "H.264 hazır"
-gst-inspect-1.0 hlsdl     >/dev/null && echo "HLS hazır"
+gst-inspect-1.0 avdec_aac  >/dev/null && echo "AAC hazır"
+gst-inspect-1.0 hlsdemux   >/dev/null && echo "HLS hazır"   # adı 'hlsdemux'tur, 'hlsdl' değil
+gst-inspect-1.0 dashdemux  >/dev/null && echo "DASH hazır"
 ```
 
 `.deb`/`.rpm` paketleri sistemin kendi GStreamer paketlerini kullanır (bağımlılık

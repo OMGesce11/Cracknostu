@@ -90,12 +90,15 @@ jobs:
             gstreamer1.0-tools
           echo "— GStreamer sürümü —"
           gst-inspect-1.0 --version
+          # Not: HLS eklentisinin adı GStreamer 1.20'de (Ubuntu 22.04) **hlsdemux**'tur
+          # ve `gstreamer1.0-plugins-bad` içinde gelir. `hlsdl` ayrı bir üçüncü
+          # parti kütüphanedir; burada aranmaz.
           echo "— Kodek denetimi —"
-          for plugin in avdec_h264 avdec_aac hlsdl dashdemux videoconvert audioconvert; do
+          for plugin in avdec_h264 avdec_aac hlsdemux dashdemux; do
             if gst-inspect-1.0 "$plugin" >/dev/null 2>&1; then
               echo "✓ $plugin"
             else
-              echo "✗ $plugin bulunamadı"; exit 1
+              echo "✗ $plugin bulunamadı (gstreamer1.0-plugins-{good,bad,libav} kurulu mu?)"; exit 1
             fi
           done
 

@@ -109,7 +109,12 @@ check(
 check("build.yml: kodek varlığı denetlenir (gst-inspect)", workflow.includes("gst-inspect-1.0"));
 check(
   "build.yml: H.264/AAC/HLS/DASH denetimi",
-  ["avdec_h264", "avdec_aac", "hlsdl", "dashdemux"].every((plugin) => workflow.includes(plugin)),
+  ["avdec_h264", "avdec_aac", "hlsdemux", "dashdemux"].every((plugin) => workflow.includes(plugin)),
+);
+check(
+  "build.yml: HLS eklentisi doğru adla aranır (hlsdemux, hlsdl değil)",
+  !/gst-inspect-1\.0 hlsdl|for plugin in[^\n]*\bhlsdl\b/.test(workflow),
+  "Ubuntu 22.04'te HLS eklentisi `hlsdemux`; `hlsdl` üçüncü parti bir kütüphanedir",
 );
 check(
   "build.yml: derleme öncesi gömme ayarı doğrulanır",

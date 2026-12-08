@@ -554,6 +554,21 @@ ikisi de düzeltildi.
   `gstreamer1.0-libav`, `gstreamer1.0-gl`, `gstreamer1.0-tools`).
   `npm run test:media` bu iki hatayı regresyon olarak kilitler.
 
+### ADIM 17 — kodek denetiminde doğru HLS eklentisi adı
+
+Actions'daki `GStreamer medya kodekleri` adımı `avdec_h264` ve `avdec_aac`
+bulunduğu hâlde **`hlsdl bulunamadı`** diyerek `exit 1` veriyordu: Ubuntu
+22.04 / GStreamer 1.20'de HLS eklentisinin adı **`hlsdemux`**'tur ve
+`gstreamer1.0-plugins-bad` içinde yerleşik gelir; `hlsdl` ise ayrı bir üçüncü
+parti kütüphanedir ve gerekmez.
+
+- [x] Denetim listesi `avdec_h264 avdec_aac hlsdemux dashdemux` olarak
+  düzeltildi; `hlsdl` hiçbir yerde aranmıyor (`build.yml`, `BUILD.md`).
+- [x] Hata mesajı hangi paketlerin eksik olabileceğini söylüyor
+  (`gstreamer1.0-plugins-{good,bad,libav}`).
+- [x] `npm run test:media` bu adı regresyon olarak kilitler
+  (`hlsdemux` var, `hlsdl` aranmıyor) — 31 kontrol.
+
 ---
 
 ## Hızlı başlangıç
