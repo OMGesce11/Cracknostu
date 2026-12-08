@@ -206,17 +206,13 @@ fn create_tab_webview(
     // hesaplanır ve sayfaya gömülür (Ayarlar → Performans ve Ağ).
     let (turbo_script, recovery_script) = turbo::scripts(app, url.as_str());
 
-    // Kimlik seçimi `url` taşınmadan **önce** yapılır.
-    let user_agent = ua::user_agent_for(url.as_str());
+    // Kimlik: motorun **doğal sistem User-Agent**'ı kullanılır (hiçbir sahte
+    // tarayıcı kimliği yok). Yalnızca `https://google.com` ve alt alan adları
+    // için Chrome kimliği geçersiz kılınır: “Chrome İndir” uyarısı ve Chrome
+    // Web Store kısıtı yalnızca bu kimlikle kaybolur.
+    let user_agent = ua::user_agent_override(url.as_str());
 
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
-        // Kimlik adrese göre seçilir:
-        //   • Google dışı her yer (YouTube dâhil) → **Safari/WebKit**; YouTube
-        //     bu kimlikle VP9/AV1 yerine standart **H.264/MP4** akışı sunar,
-        //     böylece ek GStreamer kodek paketi kurmak gerekmez.
-        //   • google.com ve alt alan adları → Chrome; “Chrome İndir” uyarısı ve
-        //     Chrome Web Store kısıtı yalnızca bu kimlikle kaybolur.
-        .user_agent(&user_agent)
         // Adres çubuğu sayfaya **betik enjekte etmez**: adres yalnızca
         // aşağıdaki yerleşik `on_navigation` / `on_page_load` olaylarından
         // gelir. Sayfalar (YouTube dâhil) motorun saf hâlinde çalışır.
@@ -422,6 +418,13 @@ fn create_tab_webview(
         })
         .devtools(cfg!(debug_assertions));
 
+    // Doğal kimlik varsayılandır: `user_agent` **yalnızca** google.com için
+    // uygulanır (diğer tüm adreslerde motor kendi sistem kimliğini kullanır).
+    let builder = match user_agent {
+        Some(agent) => builder.user_agent(&agent),
+        None => builder,
+    };
+
     let child = window
         .add_child(
             builder,
@@ -430,10 +433,10 @@ fn create_tab_webview(
         )
         .map_err(to_string_err)?;
 
-    // Otomatik oynatma: kullanıcı etkileşimi beklenmez (YouTube Shorts'ta
-    // ikinci/üçüncü videonun açılmamasının nedeni buydu). MediaStream ve
-    // MediaSource ayarları da burada açılır.
-    media::apply_autoplay(&child);
+    // Oynatma + GPU + disk önbelleği: kullanıcı etkileşimi beklenmez
+    // (YouTube Shorts'ta ikinci/üçüncü videonun açılmamasının nedeni buydu),
+    // donanım hızlandırma zorunlu, WebContext önbelleği tarayıcı kipinde.
+    media::apply_webview_settings(&child);
 
     Ok(())
 }

@@ -1,30 +1,33 @@
-//! Tarayıcı kimliği (User-Agent) — medya uyumluluğu + mağaza uyumluluğu.
+//! Tarayıcı kimliği (User-Agent) — **doğal kimlik**, tek istisna google.com.
 //!
-//! **Varsayılan kimlik artık macOS Safari/WebKit'tir.** WebKitGTK, Chromium'un
-//! aksine H.264/MP4 akışını sistem GStreamer eklentileriyle oynatır. YouTube,
-//! kendisini Chrome sanan bir tarayıcıya VP9/AV1 (WebM) akışı gönderir; bu
-//! kodekler her dağıtımda hazır olmadığı için video “sonsuz yükleniyor”
-//! durumunda kalabiliyordu. Safari kimliğiyle YouTube **standart H.264/MP4**
-//! akışı sunar ve video kutudan çıktığı gibi oynar (Arch Linux dâhil, ek
-//! `gstreamer` paketi kurmadan).
+//! ## Neden sahte Safari kimliği kaldırıldı?
+//!
+//! Önceki sürüm, YouTube'un H.264/MP4 akışı sunması için **her** siteye
+//! `Macintosh; Intel Mac OS X … Version/17.x Safari/…` kimliği
+//! veriyordu. Bu sahte kimlik YouTube'da ters tepti: “Safari” olarak görülen
+//! WebKitGTK'ya YouTube **uyumsuz masaüstü akışı** gönderiyor, sayfa kendini
+//! `?themeRefresh=1` adresine yönlendirip duruyor ve Shorts akışı donuyordu.
+//!
+//! Artık alt webview'ler **motorun kendi doğal sistem kimliğini** kullanır
+//! (`WebviewBuilder::user_agent` hiç çağrılmaz). Sayfalar gerçekte oldukları
+//! motoru görür; tarayıcı kimliği yalanı yoktur.
 //!
 //! Tek istisna **google.com**'dur: Google'ın “Chrome İndir” uyarısı ve Chrome
-//! Web Store kısıtı yalnızca Chrome kimliğiyle kaybolur; bu yüzden google.com
-//! ve alt alan adlarında Chrome kimliği kullanılır (`user_agent_for`).
+//! Web Store kısıtı yalnızca Chrome kimliğiyle kaybolur. `user_agent_override`
+//! yalnızca bu alan adları için `Some(...)` döner; diğer tüm adreslerde `None`
+//! döner ve motor kendi kimliğini kullanır.
 //!
-//! Her iki kimlik de tek yerden yönetilir (`CHROME_MAJOR`, `SAFARI_IDENTITY`);
-//! “Tauri”, “Cracknostu”, “WebKitGTK” gibi uygulama izleri taşımaz.
-//!
-//! Örnekler:
-//! - varsayılan: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15`
-//! - google.com: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36`
+//! H.264/MP4 tercihi artık kimlik hilesiyle değil, **GStreamer kodek
+//! sıralamasıyla** yapılır (bkz. `lib.rs` → `tune_graphics`, VP9/AV1 çözücüler
+//! devre dışı, H.264 birincil).
 
-/// Taklit edilen Chrome ana sürümü.
+/// Taklit edilen Chrome ana sürümü (yalnızca google.com için).
 pub const CHROME_MAJOR: &str = "131";
-/// Ortak motor parçası (tüm Chrome kimliklerinde aynı).
+/// Ortak motor parçası (Chrome kimliğinde aynen bulunur).
 pub const ENGINE: &str = "AppleWebKit/537.36 (KHTML, like Gecko)";
-/// Masaüstü kimliğinin kuyruğu.
-pub const SAFARI: &str = "Safari/537.36";
+/// Chrome kimliğinin kuyruğu (`Safari/537.36` standardın parçasıdır; Chrome
+/// dışında hiçbir yerde kullanılmaz).
+pub const CHROME_SUFFIX: &str = "Safari/537.36";
 
 /// İşletim sistemi parçası: `X11; Linux x86_64`, `Windows NT 10.0; Win64; x64`…
 #[cfg(target_os = "windows")]
@@ -54,25 +57,13 @@ fn platform() -> &'static str {
     target_os = "ios"
 )))]
 fn platform() -> &'static str {
-    // Linux ve diğer masaüstü hedefleri (X11 kimliği en uyumlu olanıdır).
+    // Linux ve diğer masaüstü hedefleri.
     "X11; Linux x86_64"
 }
 
 /// Mobil kimliklerde `Mobile` işareti bulunur (Google bu ayrımı denetler).
 fn is_mobile() -> bool {
     cfg!(any(target_os = "android", target_os = "ios"))
-}
-
-/// Standart **macOS Safari / WebKit** kimliği.
-///
-/// YouTube bu kimliği görünce H.264/MP4 (`video/mp4; codecs="avc1…"`) sunar;
-/// VP9/AV1 (WebM) yolu hiç denenmez, dolayısıyla eksik kodek sorunu çıkmaz.
-pub const SAFARI_IDENTITY: &str =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15";
-
-/// Safari kimliği (sahiplik gerekmesin diye `String`).
-pub fn safari_user_agent() -> String {
-    SAFARI_IDENTITY.to_string()
 }
 
 /// Adresteki alan adını (küçük harf, port ve kullanıcı bilgisi olmadan) çıkarır.
@@ -93,20 +84,22 @@ pub fn is_google_host(url: &str) -> bool {
     host == "google.com" || host.ends_with(".google.com")
 }
 
-/// Adrese göre kimlik: **google.com → Chrome**, diğer her yer → Safari.
+/// Alt webview için kimlik **geçersiz kılması**.
 ///
-/// Alt webview oluşturulurken `browser.rs` bu fonksiyonu çağırır; böylece
-/// YouTube/HLS siteleri Safari kimliğiyle H.264 alır, Google servisleri ise
-/// “tarayıcınız güncel değil” uyarısı göstermez.
-pub fn user_agent_for(url: &str) -> String {
+/// * `None` → motorun kendi doğal sistem kimliği kullanılır (varsayılan yol).
+/// * `Some(chrome)` → yalnızca google.com ve alt alan adlarında.
+///
+/// `browser.rs` bu değeri yalnızca `Some` olduğunda `user_agent(...)` ile
+/// uygular; böylece sayfalar gerçek motorlarını görür.
+pub fn user_agent_override(url: &str) -> Option<String> {
     if is_google_host(url) {
-        chrome_user_agent()
+        Some(chrome_user_agent())
     } else {
-        safari_user_agent()
+        None
     }
 }
 
-/// Alt webview'lere verilecek kullanıcı kimliği.
+/// Chrome kimliği (yalnızca google.com ve mağaza istekleri için).
 ///
 /// Chrome Web Store ve Google bu kimliği güncel Chrome olarak görür; böylece
 /// “Chrome İndir” uyarısı çıkmaz ve eklenti sayfası tam açılır.
@@ -115,12 +108,12 @@ pub fn chrome_user_agent() -> String {
     // Tüm parçalar **açık adlandırılmış** argüman olarak verilir: örtük
     // yakalama ile sabit/fonksiyon karışması derleme sürprizi yaratmasın.
     format!(
-        "Mozilla/5.0 ({platform}) {engine} Chrome/{major}.0.0.0{mobile} {safari}",
+        "Mozilla/5.0 ({platform}) {engine} Chrome/{major}.0.0.0{mobile} {suffix}",
         platform = platform(),
         engine = ENGINE,
         major = CHROME_MAJOR,
         mobile = mobile,
-        safari = SAFARI,
+        suffix = CHROME_SUFFIX,
     )
 }
 
@@ -133,7 +126,7 @@ pub fn looks_like_chrome(user_agent: &str) -> bool {
     let clean = !["Tauri", "Cracknostu", "WebKitGTK", "wry"]
         .iter()
         .any(|leak| user_agent.contains(leak));
-    has_version && user_agent.contains(ENGINE) && user_agent.ends_with(SAFARI) && clean
+    has_version && user_agent.contains(ENGINE) && user_agent.ends_with(CHROME_SUFFIX) && clean
 }
 
 #[cfg(test)]
@@ -156,28 +149,23 @@ mod tests {
     }
 
     #[test]
-    fn safari_kimligi_birebir_istenen_dize() {
-        assert_eq!(
-            safari_user_agent(),
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
-        );
-        let ua = safari_user_agent();
-        assert!(ua.starts_with("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"));
-        assert!(ua.contains("Version/17.6"));
-        assert!(!ua.contains("Chrome/"), "Safari kimliğinde Chrome izi olmamalı");
-    }
-
-    #[test]
-    fn varsayilan_kimlik_safari() {
+    fn varsayilan_kimlik_gecersiz_kilma_yok() {
+        // Sahte Safari kimliği tamamen kaldırıldı: bu adreslerde `None` döner ve
+        // motor kendi doğal kimliğini kullanır.
         for url in [
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube.com/shorts/abc123",
             "https://youtu.be/dQw4w9WgXcQ",
             "https://m.twitch.tv/",
             "https://example.com/",
             "https://notgoogle.com/",
             "https://google.com.evil.test/",
         ] {
-            assert_eq!(user_agent_for(url), safari_user_agent(), "Safari beklenirdi: {url}");
+            assert_eq!(
+                user_agent_override(url),
+                None,
+                "doğal kimlik beklenirdi: {url}"
+            );
         }
     }
 
@@ -190,7 +178,7 @@ mod tests {
             "http://google.com:443/",
             "https://user@google.com/",
         ] {
-            let ua = user_agent_for(url);
+            let ua = user_agent_override(url).expect("Chrome kimliği beklenirdi");
             assert!(ua.contains(&format!("Chrome/{CHROME_MAJOR}.")), "Chrome beklenirdi: {url}");
             assert!(!ua.contains("Version/17.6"));
         }

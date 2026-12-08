@@ -65,7 +65,7 @@ check("ua: macOS platform parçası", uaRs.includes('"Macintosh; Intel Mac OS X 
 check("ua: Android platform parçası", uaRs.includes('"Linux; Android 14; Pixel 8"'));
 check(
   "ua: kimlik Chrome/Mozilla biçiminde kurulur",
-  /Mozilla\/5\.0 \(\{platform\}\) \{engine\} Chrome\/\{major\}\.0\.0\.0\{mobile\} \{safari\}/.test(uaRs),
+  /Mozilla\/5\.0 \(\{platform\}\) \{engine\} Chrome\/\{major\}\.0\.0\.0\{mobile\} \{suffix\}/.test(uaRs),
 );
 check(
   "ua: biçim argümanları açık (örtük yakalama yok)",
@@ -73,7 +73,7 @@ check(
     /engine = ENGINE/.test(uaRs) &&
     /major = CHROME_MAJOR/.test(uaRs) &&
     /mobile = mobile/.test(uaRs) &&
-    /safari = SAFARI/.test(uaRs),
+    /suffix = CHROME_SUFFIX/.test(uaRs),
 );
 check("ua: mobil işareti platforma bağlı", /fn is_mobile\(\) -> bool/.test(uaRs));
 check("ua: Chrome ana sürümü tek sabitte", /CHROME_MAJOR: &str = "131"/.test(uaRs));
@@ -81,8 +81,8 @@ check("ua: uygulama izi taşımaz", /looks_like_chrome/.test(uaRs) && uaRs.inclu
 check("ua: `chrome_user_agent()` dışa açık", /pub fn chrome_user_agent\(\) -> String/.test(uaRs));
 check("ua: modül kayıtlı", /\nmod ua;/.test(libRs));
 check(
-  "ua: alt webview kimliği adrese göre seçilir",
-  /\.user_agent\(&user_agent\)/.test(browserRs) && /ua::user_agent_for\(url\.as_str\(\)\)/.test(browserRs),
+  "ua: doğal kimlik + yalnız google için geçersiz kılma",
+  /\.user_agent\(&agent\)/.test(browserRs) && /ua::user_agent_override\(url\.as_str\(\)\)/.test(browserRs),
 );
 check("ua: mağaza istekleri de tarayıcı kimliğiyle", extensionsRs.includes("&crate::ua::chrome_user_agent()"));
 check("ua: eski `Cracknostu` kimliği kalmadı", !extensionsRs.includes("compatible; Cracknostu/1.0"));

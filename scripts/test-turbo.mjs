@@ -179,7 +179,6 @@ fs.writeFileSync(
   [
     'export { PerformancePanel } from "../src/components/PerformancePanel";',
     'export { RecoveryScreen } from "../src/components/RecoveryScreen";',
-    'export { LoadMeter } from "../src/components/LoadMeter";',
   ].join("\n"),
 );
 
@@ -377,17 +376,12 @@ check(
 );
 check("Kurtarma: kasa yoksa 3. seçenek otomatik", /data-recovery-option="retry"[\s\S]*?otomatik/.test(noVault));
 
-/* Yükleme şeridi: 4 sn sonra görünür, kapalıyken hiç çizilmez */
-const meterOn = html(
-  React.createElement(ui.LoadMeter, { visible: true, progress: 62, onFastRead: noop }),
-);
-const meterOff = html(
-  React.createElement(ui.LoadMeter, { visible: false, progress: 0, onFastRead: noop }),
-);
-check("Şerit: 4 sn sonra çizilir", meterOn.includes("data-smart-load"));
-check("Şerit: ilerleme yüzdesi", meterOn.includes("62%") && meterOn.includes("%62"));
-check("Şerit: '⚡ Hızlı Okuma Moduna Geç'", meterOn.includes("⚡ Hızlı Okuma Moduna Geç"));
-check("Şerit: kapalıyken boş", meterOff === "");
+/* Yükleme şeridi tamamen kaldırıldı: adres çubuğu ile sayfa arasında
+   hiçbir şerit yok (üstte boş alan bırakmıyordu). */
+const toolbarTsx = read("src", "components", "Toolbar.tsx");
+check("Şerit: LoadMeter bileşeni silindi", !fs.existsSync(path.join(root, "src/components/LoadMeter.tsx")));
+check("Şerit: Toolbar'da hızlı okuma şeridi yok", !toolbarTsx.includes("LoadMeter"));
+check("Şerit: eski şerit metni hiçbir yerde yok", !read("src", "App.tsx").includes("Hızlı Okuma Moduna Geç") && !toolbarTsx.includes("Hızlı Okuma Moduna Geç"));
 
 /* ------------------------------------------------------------------ */
 /* 5 · Bağlantı noktaları (App, ayarlar)                               */
@@ -400,7 +394,11 @@ const dialog = read("src", "components", "PreferencesDialog.tsx");
 check("App: motor bağlı", /useTurbo\(\{/.test(appTsx));
 check("App: kurtarma ekranı çizilir", /<RecoveryScreen/.test(appTsx));
 check("App: kurtarma açıkken webview gizlenir", /!overlay\.open && !vaultOpen && !turbo\.recovery/.test(appTsx));
-check("App: hızlı okuma düğmesi bağlı", /onFastRead=\{\(\) => void turbo\.fastRead\(\)\}/.test(appTsx));
+check(
+  "App: hızlı okuma yalnızca ayarlar panelinden",
+  /onTurboFastRead=\{\(\) => void turbo\.fastRead\(\)\}/.test(appTsx) &&
+    !/onFastRead=\{\(\) => void turbo\.fastRead\(\)\}/.test(appTsx),
+);
 check("App: ayarlar paneli beslenir", /turboSettings=\{turbo\.settings\}/.test(appTsx));
 
 check("Tercihler: turbo bloğu", /turbo: TurboSettings;/.test(prefs));

@@ -60,6 +60,51 @@ fn tune_graphics() {
             std::env::remove_var("GST_VIDEO_SINK");
         }
     }
+
+    #[cfg(target_os = "linux")]
+    tune_codecs();
+}
+
+/// **H.264/MP4 tercihi** — ağır AV1 ve VP9 yazılım çözücüleri devre dışı.
+///
+/// YouTube gibi siteler oynatıcıyı kurarken `MediaSource.isTypeSupported(...)`
+/// ile motorun hangi kodekleri çözebildiğini sorar. WebKitGTK bu listeyi
+/// GStreamer kayıt defterinden üretir. AV1/VP9 çözücüleri **sıfır önceliğe**
+/// (GST_RANK_NONE = 0) çekildiğinde motor bu tipleri desteklemediğini bildirir
+/// ve site **H.264/MP4 (avc1)** akışına düşer: hem videolar anında başlar hem
+/// de Shorts'ta aşağı kaydırırken ikinci/üçüncü video donmaz.
+///
+/// * `avdec_h264:MAX` — H.264 yazılımsal çözücü birincil (her dağıtımda var).
+/// * `vp9dec`, `av1dec`, `dav1ddec`, `vavp9dec`, `vaav1dec` … → `0`.
+/// * Kullanıcı `GST_PLUGIN_FEATURE_RANK` değişkenini kendisi verdiyse **dokunulmaz**
+///   (kendi tercihi geçerlidir).
+///
+/// Değişken GStreamer ilk kez başlatılmadan **önce** yazılmalıdır; bu yüzden
+/// `run()` içinde, herhangi bir webview oluşturulmadan önce çağrılır.
+#[cfg(target_os = "linux")]
+fn tune_codecs() {
+    const RANK_ENV: &str = "GST_PLUGIN_FEATURE_RANK";
+    if std::env::var_os(RANK_ENV).is_some() {
+        return;
+    }
+
+    // Sıfır öncelik: bu çözücüler "yok" sayılır.
+    let disabled = [
+        "vp9dec",
+        "vp9alphadecodebin",
+        "vavp9dec",
+        "av1dec",
+        "av1alphadecodebin",
+        "dav1ddec",
+        "vaav1dec",
+    ];
+    let mut value = String::from("avdec_h264:MAX");
+    for feature in disabled {
+        value.push(',');
+        value.push_str(feature);
+        value.push_str(":0");
+    }
+    std::env::set_var(RANK_ENV, value);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

@@ -3,11 +3,13 @@
  *
  * İki değişikliği kilitler:
  *
- *  1. **Safari/WebKit kimliği.** Alt webview'ler varsayılan olarak macOS Safari
- *     kimliğiyle açılır; YouTube bu kimlikle VP9/AV1 yerine standart
- *     **H.264/MP4** akışı sunar, dolayısıyla kullanıcı ek kodek paketi kurmaz.
- *     Tek istisna `google.com` (ve alt alan adları): orada Chrome kimliği
- *     kullanılır (“Chrome İndir” uyarısı / Web Store kısıtı için).
+ *  1. **Doğal kimlik, sahte Safari yok.** Alt webview'ler motorun kendi sistem
+ *     User-Agent'ıyla açılır; sahte `Macintosh … Safari/605.1.15` kimliği
+ *     tamamen kaldırıldı (YouTube'da `?themeRefresh=1` döngüsüne ve Shorts
+ *     donmasına yol açıyordu). Tek istisna `google.com` (ve alt alan adları):
+ *     orada Chrome kimliği kullanılır (“Chrome İndir” uyarısı / Web Store
+ *     kısıtı için). H.264/MP4 tercihi artık GStreamer kodek sıralamasıyla
+ *     yapılır (bkz. `tune_codecs`).
  *  2. **Kodekler AppImage'ın içinde.** Linux işi GStreamer eklentilerini kurar
  *     ve `bundleMediaFramework` ile `.AppImage` içine gömer; ayrıca derleme
  *     sonrası paketin içinde eklentilerin gerçekten bulunduğu doğrulanır.
@@ -30,53 +32,86 @@ const readme = read("README.md");
 const buildDoc = read("BUILD.md");
 
 /* ------------------------------------------------------------------ */
-/* 1 · Safari WebKit kimliği                                           */
+/* 1 · Doğal kimlik + H.264 tercihi + önbellek                         */
 /* ------------------------------------------------------------------ */
 
-const SAFARI_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15";
-
-check("ua.rs: Safari kimliği birebir sabit", uaRs.includes(SAFARI_UA));
-check("ua.rs: `safari_user_agent()` dışa açık", /pub fn safari_user_agent\(\) -> String/.test(uaRs));
-check("ua.rs: adrese göre kimlik seçici", /pub fn user_agent_for\(url: &str\) -> String/.test(uaRs));
+check(
+  "ua.rs: sahte Safari kimliği tamamen kaldırıldı",
+  !uaRs.includes("SAFARI_IDENTITY") &&
+    !uaRs.includes("safari_user_agent") &&
+    !uaRs.includes("Version/17.6 Safari/605.1.15"),
+);
+check(
+  "ua.rs: doğal kimlik (None) varsayılan",
+  /pub fn user_agent_override\(url: &str\) -> Option<String>/.test(uaRs) &&
+    /if is_google_host\(url\) \{\s*Some\(chrome_user_agent\(\)\)\s*\} else \{\s*None\s*\}/.test(
+      uaRs,
+    ),
+);
 check("ua.rs: google.com denetimi", /pub fn is_google_host\(url: &str\) -> bool/.test(uaRs));
 check(
   "ua.rs: yalnızca google.com + alt alan adları Chrome'a düşer",
-  /host == "google\.com" \|\| host\.ends_with\("\.google\.com"\)/.test(uaRs),
+  uaRs.includes('host == "google.com"') && uaRs.includes('host.ends_with(".google.com")'),
 );
+check("ua.rs: Chrome kimliği hâlâ üretilebilir (yalnız google)", /pub fn chrome_user_agent\(\) -> String/.test(uaRs));
 check(
-  "ua.rs: varsayılan dal Safari",
-  /if is_google_host\(url\) \{\s*safari_user_agent\(\)/.test(uaRs) === false &&
-    /if is_google_host\(url\) \{\s*chrome_user_agent\(\)\s*\} else \{\s*safari_user_agent\(\)/.test(uaRs),
-);
-check("ua.rs: Chrome kimliği hâlâ üretilebilir", /pub fn chrome_user_agent\(\) -> String/.test(uaRs));
-check(
-  "ua.rs: Safari kimliğinde Chrome izi yok",
-  !/SAFARI_IDENTITY[\s\S]{0,240}Chrome\//.test(uaRs),
-);
-check(
-  "ua.rs: Rust birim testleri (Safari + google ayrımı)",
-  /fn safari_kimligi_birebir_istenen_dize\(\)/.test(uaRs) &&
-    /fn varsayilan_kimlik_safari\(\)/.test(uaRs) &&
+  "ua.rs: Rust birim testleri (doğal kimlik + google ayrımı)",
+  /fn varsayilan_kimlik_gecersiz_kilma_yok\(\)/.test(uaRs) &&
     /fn google_alinan_adinda_chrome_kimligi\(\)/.test(uaRs),
 );
 
 check(
-  "browser.rs: webview kimliği adrese göre seçilir",
-  /let user_agent = ua::user_agent_for\(url\.as_str\(\)\);/.test(browserRs) &&
-    /\.user_agent\(&user_agent\)/.test(browserRs),
+  "browser.rs: kimlik geçersiz kılması yalnızca google için",
+  /let user_agent = ua::user_agent_override\(url\.as_str\(\)\);/.test(browserRs) &&
+    /Some\(agent\) => builder\.user_agent\(&agent\)[\s\S]{0,40}None => builder/.test(browserRs),
 );
 check(
-  "browser.rs: eski sabit (Chrome) kimlik kullanılmıyor",
-  !/\.user_agent\(&ua::chrome_user_agent\(\)\)/.test(browserRs),
+  "browser.rs: zincirde koşulsuz user_agent yok",
+  !/\.user_agent\(&user_agent\)\n\s*\.initialization_script/.test(browserRs),
 );
 check(
   "browser.rs: kimlik seçimi url taşınmadan önce",
-  browserRs.indexOf("let user_agent = ua::user_agent_for") <
+  browserRs.indexOf("let user_agent = ua::user_agent_override") <
     browserRs.indexOf("WebviewBuilder::new(label, WebviewUrl::External(url))"),
 );
 
-/* ------------------------------------------------------------------ */
+const mediaRs = read("src-tauri", "src", "media.rs");
+const libRs = read("src-tauri", "src", "lib.rs");
+
+for (const setting of [
+  "set_media_playback_requires_user_gesture(false)",
+  "set_enable_mediasource(true)",
+  "set_enable_media_stream(true)",
+  "set_enable_page_cache(true)",
+  "set_hardware_acceleration_policy(HardwareAccelerationPolicy::Always)",
+]) {
+  check(`media.rs: ${setting}`, mediaRs.includes(setting));
+}
+check(
+  "media.rs: WebContext disk önbelleği WebBrowser",
+  mediaRs.includes("context.set_cache_model(CacheModel::WebBrowser)") &&
+    mediaRs.includes("view.context()"),
+);
+check(
+  "media.rs: ayarlar Linux hedefinde uygulanır",
+  /#\[cfg\(target_os = "linux"\)\][\s\S]{0,900}HardwareAccelerationPolicy::Always/.test(mediaRs),
+);
+check(
+  "lib.rs: H.264/MP4 tercihi (VP9/AV1 çözücüleri devre dışı)",
+  /fn tune_codecs\(\)/.test(libRs) &&
+    libRs.includes("GST_PLUGIN_FEATURE_RANK") &&
+    libRs.includes("avdec_h264:MAX") &&
+    ["vp9dec", "av1dec", "dav1ddec"].every((name) => libRs.includes(`"${name}"`)),
+);
+check(
+  "lib.rs: kodek ayarı herhangi bir webview'den önce",
+  libRs.indexOf("tune_codecs();") < libRs.indexOf("tauri::Builder::default()"),
+);
+check(
+  "lib.rs: kullanıcı GST sıralaması verirse dokunulmaz",
+  /var_os\(RANK_ENV\)\.is_some\(\) \{\s*return;/.test(libRs),
+);
+
 /* 2 · Medya kodekleri AppImage içinde                                 */
 /* ------------------------------------------------------------------ */
 

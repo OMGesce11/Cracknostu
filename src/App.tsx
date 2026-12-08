@@ -1952,10 +1952,6 @@ export default function App() {
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
       onCopyAddress={() => void handleCopyAddress()}
-      slowLoad={turbo.slow && !turbo.recovery}
-      loadProgress={turbo.progress}
-      onFastRead={() => void turbo.fastRead()}
-      textMode={turbo.textMode}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}

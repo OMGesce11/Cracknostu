@@ -91,7 +91,7 @@ check(
 check("media.rs: hata olsa bile sekme açılır", mediaRs.includes("let _ = webview.with_webview("));
 check(
   "browser.rs: her alt webview'e medya ayarı uygulanır",
-  /let child = window\s*\.add_child\([\s\S]{0,400}media::apply_autoplay\(&child\);/.test(browserRs),
+  /let child = window\s*\.add_child\([\s\S]{0,400}media::apply_webview_settings\(&child\);/.test(browserRs),
 );
 check(
   "tauri.conf: Windows autoplay politikası",
@@ -232,10 +232,10 @@ check("sekme şeridi: uyku göstergesi", tabStripTsx.includes("data-tab-sleeping
 // tek yol `create_tab_webview` olduğu için medya ayarları ve iki betik her
 // sekmeye, her adrese uygulanır. Burada "adres/alan adı koşulu yok" kilitlenir.
 
-check("evrensel: medya ayarı her sekme webview'inde uygulanır", browserRs.split("media::apply_autoplay").length === 2);
+check("evrensel: medya ayarı her sekme webview'inde uygulanır", browserRs.split("media::apply_webview_settings").length === 2);
 check(
-  "evrensel: apply_autoplay adres/alan adına bakmaz",
-  !/if\s+[^\n]*(host|youtube|google)[^\n]*\{[\s\S]{0,120}media::apply_autoplay/.test(browserRs),
+  "evrensel: apply_webview_settings adres/alan adına bakmaz",
+  !/if\s+[^\n]*(host|youtube|google)[^\n]*\{[\s\S]{0,120}media::apply_webview_settings/.test(browserRs),
 );
 check(
   "evrensel: adres çubuğu yerleşik olaylardan beslenir (site koşulu yok)",
