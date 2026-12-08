@@ -1,7 +1,8 @@
 # Cracknostu
 
 > Hesapsız, sakin ve hızlı masaüstü tarayıcı.
-> **Tauri v2** + Rust + React + TypeScript + Tailwind CSS v4 + Lucide ikonları.
+> **Electron 33 (gerçek Chromium)** + React + TypeScript + Tailwind CSS v4 +
+> Lucide ikonları. Mobil kabuk Tauri v2 (Android WebView) olarak kalır.
 >
 > İnsan eliyle çizilmiş gibi sade bir arayüz: çerçeve yok, gölge yok, gereksiz
 > açıklama yok. Her parça taşınabilir, renkler canlı değişebilir, ekran
@@ -761,6 +762,67 @@ Yalnızca açılış hızı ve video akıcılığı iyileştirildi.
   sıralamasını kilitler; `npm test` tüm süitler yeşil, `npm run build` temiz.
   `cargo check` bu ortamda derleyici olmadığı için CI'da koşar.
 
+### ADIM 22 — gerçek Chromium motoru (Electron) + RAM modu
+
+Arka plan web motoru Linux WebKitGTK'dan **gerçek Chromium'a** (Electron 33)
+taşındı. Arayüz (`src/`) ve **tüm özellikler** aynen duruyor: Canlı Web
+Stüdyosu, Ortak İmleçler, Gizli Dil Şifrelemesi, Çevrimdışı Kasa, Eklentiler,
+Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
+
+- [x] **Mimari.** `electron/main.cjs` ana süreç; her sekme ayrı bir
+  **`WebContentsView`** (iframe değil). Böylece YouTube, YouTube Shorts
+  (sınırsız kaydırma), Chrome Web Store ve tüm siteler kutudan çıktığı gibi
+  açılır: X-Frame-Options/CSP engeli yok, çerezler paylaşılır, kodek sorunu
+  yok (H.264/AAC Chromium'un içinde).
+- [x] **Sıfır boşluk.** Panel geometrisi `clampPaneArea` ile güvenli alana
+  kırpılır: sayfa **tam olarak adres çubuğunun bittiği çizgiden** başlar,
+  sağdan/alttan taşmaz, pencereyi boşluksuz doldurur. Aynı kural Rust
+  tarafında da vardı; artık tek yerde ve testle kilitli.
+- [x] **Arayüz hiç değişmedi.** `electron/preload.cjs`, Tauri v2'nin
+  `__TAURI_INTERNALS__` sözleşmesini (`invoke`, `transformCallback`,
+  `convertFileSrc`, `plugin:event|listen/unlisten`) birebir uygular. Bu yüzden
+  `src/` içindeki **tüm `invoke(...)` çağrıları** aynı adlarla çalışır ve 73
+  Tauri komutunun tamamı Electron tarafında karşılanır (test bunu zorunlu
+  kılar: eksik komut → test hatası).
+- [x] **Belge başı enjeksiyonu.** Kalkan, zapper, düzenleyici, bul, temiz
+  okuma, imleçler, turbo ve kurtarma betikleri `src-tauri/scripts/*.js`
+  dosyalarının **kendisidir**; `electron/tab-preload.cjs` bunları
+  `webFrame.executeJavaScript` ile sayfanın kendi betiklerinden önce çalıştırır
+  (CSP'den bağımsız). Uzak sayfalara IPC yetkisi verilmez.
+- [x] **Düşük RAM.** Chromium bayrakları (`ram.cjs`): `--process-per-site`
+  (aynı site = tek süreç), `--enable-gpu-rasterization`, arka plan
+  telemetrisi/servisleri kapalı (`--disable-background-networking`,
+  `--disable-component-update`, `--disable-domain-reliability`,
+  `--disable-client-side-phishing-detection`, `--disable-sync`,
+  `--disable-breakpad`, `--no-pings`), moda göre JS yığın sınırı ve işleyici
+  sayısı.
+- [x] **RAM Modu (Ayarlar → Performans).** Üç mod: **Tasarruf** (2 dk uyku,
+  512 MB JS, 4 işleyici), **Dengeli** (5 dk, 1 GB, 6), **Maksimum Hız**
+  (15 dk, 2 GB, 10). Arka planda bekleyen sekmeler eşik dolunca **otomatik
+  uyur** (sayfa boşaltılır, RAM ve donanım çözücüleri serbest kalır; başlık,
+  simge, adres ve kaydırma konumu korunur). Oynatma süren sekme uyutulmaz.
+- [x] **Yerel şifreleme korundu.** `electron/lib/seal.cjs` — **AES-256-GCM**,
+  tek kullanımlık 12 baytlık nonce, AAD olarak koleksiyon adı, 120 000 turlu
+  ana parola sarmalı, 64+ karakterlik base32 kod, kilitliyken okuma reddi.
+  Anahtar işletim sistemi anahtarlığına (Electron `safeStorage`: DPAPI /
+  Keychain / libsecret) mühürlenir; mümkün değilse `0600` izinli dosya.
+- [x] **Özellikler.** Çevrimdışı kasa (`vault://` protokolü + sıkı CSP),
+  Turbo + kurtarma, eklentiler (7 hazır + userscript + GreasyFork arama),
+  zapper, Canlı Web Stüdyosu, ortak imleçler (sayfa içi katman), PDF kaydı,
+  DoH sondası, çoklu pencere/birleştirme — hepsi Chromium üzerinde.
+- [x] **Paketleme.** `electron-builder`: Linux `.AppImage` + `.deb`, Windows
+  `.msi` + `-setup.exe`; enjeksiyon betikleri pakete `resources/app-scripts`
+  olarak girer ve CI paketi açıp varlığını doğrular. Android `.apk` işi
+  (Tauri) korunur; `main` dalına push → otomatik derleme → **Releases/latest**.
+- [x] **Doğrulama.** `npm run test:electron` (262 kontrol: gerçek AES-GCM
+  gidiş-dönüşü, kurcalama reddi, kilit, kasa protokolü + yol kaçışı, RAM
+  bayrakları, GreasyFork ayrıştırma, kalkan listesinin **Rust ile aynı**
+  olması, komut yüzeyinin tamlığı, `node --check`); ayrıca **sahte Electron
+  ile ana süreç gerçekten yüklenip** IPC komutları çağrılır (kasa kaydı diske
+  yazılıyor mu, `WebContentsView` doğru dikdörtgende mi, RAM modu kalıcı mı);
+  `tsc --noEmit` temiz;
+  `npm run build` temiz; `npm test` tüm süitler yeşil.
+
 ---
 
 ## Hızlı başlangıç
@@ -771,8 +833,9 @@ Yalnızca açılış hızı ve video akıcılığı iyileştirildi.
 | Araç | Sürüm |
 | --- | --- |
 | Node.js | 20+ |
-| Rust | 1.92+ (`rustup` önerilir) |
-| Tauri CLI | `@tauri-apps/cli` (devDependency olarak gelir) |
+| Rust | yalnız Android derlemesi için (1.92+, `rustup`) |
+| Electron | devDependency olarak gelir (`electron@33`) |
+| electron-builder | devDependency olarak gelir |
 
 Platform bağımlılıkları:
 
@@ -821,7 +884,8 @@ npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (
 npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, panel render (120 doğrulama)
 npm run test:sites     # dinamik siteler + tarih: korunan alan adları, DoH varsayılanı (54 doğrulama)
 npm run test:perf      # sıfır gecikme + medya güvenliği + GPU bayrakları (65 doğrulama)
-npm run test:media     # doğal kimlik + GPU/önbellek/kodek ayarları + AppImage kodekleri (38 doğrulama)
+npm run test:media     # doğal kimlik + Chromium paket içeriği + kodek ayarları (33 doğrulama)
+npm run test:electron  # Electron köprüsü + ana süreç (sahte Electron): AES-GCM kasa, kasa protokolü, WebContentsView, RAM modu, komut yüzeyi (262)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit

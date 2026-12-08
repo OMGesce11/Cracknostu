@@ -1,0 +1,1227 @@
+"use strict";
+
+/**
+ * Cracknostu — Electron ana süreci (gerçek Chromium motoru).
+ *
+ * ## Mimari
+ *
+ * ```
+ *  ┌──────────────────────────── BrowserWindow (main) ───────────────────────────┐
+ *  │  webContents: arayüz (React) — preload.cjs üzerinden `invoke(...)` köprüsü   │
+ *  │  contentView                                                                 │
+ *  │    ├── WebContentsView  "t1"  → sayfa (gerçek Chromium)                      │
+ *  │    ├── WebContentsView  "t2"  → bölünmüş ekranın ikinci paneli               │
+ *  │    └── …                                                                     │
+ *  └─────────────────────────────────────────────────────────────────────────────┘
+ * ```
+ *
+ * Arayüz hiç değişmez: `preload.cjs` Tauri'nin `__TAURI_INTERNALS__` sözleşmesini
+ * birebir uygular (`invoke`, `transformCallback`, `plugin:event|listen`), bu
+ * yüzden `src/` içindeki tüm `invoke(...)` çağrıları **aynı adlarla** çalışır.
+ * Komutlar burada (`COMMANDS`) karşılanır; ağır mantık `electron/lib/*.cjs`
+ * modüllerindedir ve düz Node testleriyle doğrulanır.
+ *
+ * ## RAM
+ *
+ * `ram.cjs` moduna göre Chromium bayrakları süreç başlamadan uygulanır
+ * (`--process-per-site`, `--enable-gpu-rasterization`, telemetri kapalı, JS
+ * yığın sınırı). Uyku eşiği Ayarlar → Performans'taki RAM Modu ile belirlenir.
+ */
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  net,
+  protocol,
+  safeStorage,
+  session,
+  shell,
+} = require("electron");
+
+const util = require("./lib/util.cjs");
+const ram = require("./lib/ram.cjs");
+const { createScripts } = require("./lib/scripts.cjs");
+const { createSeal } = require("./lib/seal.cjs");
+const {
+  createVault,
+  hydrateAssets,
+  appendRemoteSheets,
+  isVaultUrl,
+  guessMime,
+} = require("./lib/vault.cjs");
+const { createTurbo, probe, failureCode } = require("./lib/turbo.cjs");
+const { createExtensions, parseSearch } = require("./lib/extensions.cjs");
+const {
+  createZapper,
+  createEditor,
+  isMalwareHost,
+  ruleCount,
+  sanitizeCursors,
+  sanitizeAction,
+} = require("./lib/sites.cjs");
+const { createTabManager } = require("./lib/tabs.cjs");
+
+/* ------------------------------------------------------------------ */
+/* Yollar                                                              */
+/* ------------------------------------------------------------------ */
+
+const ROOT = path.join(__dirname, "..");
+const DEV_URL = process.env.CRACKNOSTU_DEV_URL || "";
+const IS_DEV = Boolean(DEV_URL);
+
+/** Paketlenmiş uygulamada betikler `resources/app-scripts` altındadır. */
+function scriptsDir() {
+  const packaged = path.join(process.resourcesPath || "", "app-scripts");
+  if (app.isPackaged && fs.existsSync(packaged)) return packaged;
+  return path.join(ROOT, "src-tauri", "scripts");
+}
+
+const APP_NAME = "Cracknostu";
+const MAIN_LABEL = "main";
+
+// Uygulama adı **yollardan önce** sabitlenir: `userData` klasörü buna bağlıdır.
+app.setName(APP_NAME);
+
+const dataDir = () => app.getPath("userData");
+
+/* ------------------------------------------------------------------ */
+/* Başlatma bayrakları (RAM modu)                                       */
+/* ------------------------------------------------------------------ */
+
+const ramStorePath = path.join(dataDir(), "ram.json");
+const ramMode = ram.normalizeMode(util.readJson(ramStorePath, {}).mode);
+
+for (const [key, value] of ram.flagsFor(ramMode)) {
+  if (value === null) app.commandLine.appendSwitch(key);
+  else app.commandLine.appendSwitch(key, value);
+}
+
+// Linux: GPU birleştirme ve donanımsal video kod çözme açık kalsın.
+if (process.platform === "linux") {
+  app.commandLine.appendSwitch("enable-features", "VaapiVideoDecoder,VaapiVideoEncoder,CanvasOopRasterization");
+  app.commandLine.appendSwitch("ignore-gpu-blocklist");
+}
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "vault",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
+  {
+    scheme: "asset",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true },
+  },
+]);
+
+/* ------------------------------------------------------------------ */
+/* Durum                                                               */
+/* ------------------------------------------------------------------ */
+
+/** label → { label, win, tabs, bootUrl, urls, private } */
+const windows = new Map();
+/** Etkin eklenti uygulamaları için son URL (uygulama anında). */
+const listeners = new Map();
+/** `convertFileSrc` ile erişime açılan dosyalar (kullanıcı seçimi). */
+const allowedAssets = new Set();
+let windowCounter = 0;
+let quitting = false;
+
+const scripts = createScripts({ dir: scriptsDir() });
+const seal = createSeal({
+  dir: path.join(dataDir(), "seal"),
+  secureStore: {
+    read: () => {
+      const file = path.join(dataDir(), "seal", "keyring.bin");
+      try {
+        const raw = fs.readFileSync(file);
+        if (!raw.length) return null;
+        if (!safeStorage.isEncryptionAvailable()) return raw.toString("utf8");
+        return safeStorage.decryptString(raw);
+      } catch {
+        return null;
+      }
+    },
+    write: (text) => {
+      if (!safeStorage.isEncryptionAvailable()) return false;
+      const file = path.join(dataDir(), "seal", "keyring.bin");
+      util.ensureDir(path.dirname(file));
+      fs.writeFileSync(file, safeStorage.encryptString(text), { mode: 0o600 });
+      return true;
+    },
+    source: () => "keyring",
+  },
+});
+const vault = createVault({ dir: path.join(dataDir(), "vault") });
+const turbo = createTurbo({ dir: dataDir() });
+const extensions = createExtensions({ dir: path.join(dataDir(), "extensions"), scripts });
+const zapper = createZapper({ dir: dataDir() });
+const editor = createEditor({ dir: dataDir() });
+
+const tabBundleFor = (url) => {
+  const vaultUrl = (() => {
+    const id = vault.idForUrl(url);
+    return id ? `vault://localhost/${id}/index.html` : null;
+  })();
+
+  return {
+    scripts: scripts.pageBundle(turbo.pageConfig(url, { vaultUrl })),
+    extensions: extensions.scriptsFor(url).map((item) =>
+      item.code ? scripts.wrapExtension(item.id, item.code) : "",
+    ),
+  };
+};
+
+/* ------------------------------------------------------------------ */
+/* Olay köprüsü (Tauri `plugin:event`)                                  */
+/* ------------------------------------------------------------------ */
+
+function addListener(webContents, event, key, target) {
+  const id = `${webContents.id}:${key}:${event}`;
+  listeners.set(id, { webContents, event, key, target });
+  return key;
+}
+
+function removeListener(webContents, event, key) {
+  listeners.delete(`${webContents.id}:${key}:${event}`);
+}
+
+/** Bir olayı dinleyen arayüzlere gönderir (isteğe bağlı pencere etiketi). */
+function emit(event, payload, targetLabel = null) {
+  for (const [id, listener] of listeners.entries()) {
+    if (listener.event !== event) continue;
+    const owner = ownerOf(listener.webContents);
+    if (targetLabel && owner && owner.label !== targetLabel) continue;
+    if (listener.webContents.isDestroyed()) {
+      listeners.delete(id);
+      continue;
+    }
+    listener.webContents.send("cn:event", {
+      event,
+      id: listener.key,
+      payload,
+    });
+  }
+}
+
+function ownerOf(webContents) {
+  if (!webContents) return null;
+  for (const entry of windows.values()) {
+    if (!entry.win.isDestroyed() && entry.win.webContents.id === webContents.id) return entry;
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pencere                                                             */
+/* ------------------------------------------------------------------ */
+
+function nextLabel() {
+  windowCounter += 1;
+  return `w${windowCounter}`;
+}
+
+function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}) {
+  const finalLabel = label || (windows.has(MAIN_LABEL) ? nextLabel() : MAIN_LABEL);
+
+  const win = new BrowserWindow({
+    width: 1360,
+    height: 900,
+    minWidth: 940,
+    minHeight: 620,
+    show: false,
+    backgroundColor: "#0f1720",
+    title: APP_NAME,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+      backgroundThrottling: true,
+    },
+  });
+
+  const tabSession = session.fromPartition(isPrivate ? `temp:${finalLabel}` : "persist:cracknostu");
+  tabSession.setSpellCheckerEnabled(false);
+  registerProtocols(tabSession);
+
+  const entry = {
+    label: finalLabel,
+    win,
+    bootUrl,
+    urls: [],
+    private: isPrivate,
+    session: tabSession,
+    tabs: null,
+  };
+
+  entry.tabs = createTabManager({
+    win,
+    session: tabSession,
+    bundleFor: tabBundleFor,
+    emit: (event, payload) => emit(event, payload, finalLabel),
+    hooks: {
+      parseUrlInput: util.parseUrlInput,
+      clampPaneArea: util.clampPaneArea,
+      addressFor: util.addressFor,
+      isMalwareHost,
+      isVaultUrl,
+    },
+    tabPreloadPath: path.join(__dirname, "tab-preload.cjs"),
+    autoRecoverFor: () => {
+      const settings = turbo.settings();
+      return { enabled: settings.autoRecover, retryMs: settings.retryMs };
+    },
+    turboEnabledFor: () => turbo.settings().enabled,
+  });
+
+  windows.set(finalLabel, entry);
+
+  win.on("resize", () => entry.tabs?.relayout());
+  win.on("closed", () => {
+    entry.tabs?.flush();
+    for (const [id, listener] of listeners.entries()) {
+      if (listener.webContents === win.webContents) listeners.delete(id);
+    }
+    windows.delete(finalLabel);
+    if (isPrivate) {
+      tabSession
+        .clearStorageData()
+        .then(() => tabSession.clearCache())
+        .catch(() => {});
+    }
+    if (windows.size === 0 && !quitting) app.quit();
+  });
+
+  win.once("ready-to-show", () => win.show());
+
+  if (IS_DEV) {
+    // `electron:dev` Vite ile aynı anda başlar; sunucu hazır olmadan gelen
+    // istek boş/hatalı sayfa bırakır. Bu yüzden birkaç kez yeniden denenir.
+    let attempts = 0;
+    const loadDev = () => {
+      attempts += 1;
+      win.loadURL(DEV_URL).catch(() => {});
+    };
+    win.webContents.on("did-fail-load", (_event, _code, _description, _url, isMainFrame) => {
+      if (!isMainFrame || attempts >= 40) return;
+      setTimeout(loadDev, 350);
+    });
+    loadDev();
+  } else {
+    win.loadFile(path.join(ROOT, "dist", "index.html"));
+  }
+
+  return entry;
+}
+
+function activeWindow() {
+  return BrowserWindow.getFocusedWindow() || [...windows.values()][0]?.win || null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Çevrimdışı kasa + dosya protokolleri                                */
+/* ------------------------------------------------------------------ */
+
+function registerProtocols(tabSession) {
+  const handler = (request) => {
+    const answer = vault.serve(request.url);
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: { "content-type": answer.mime, "cache-control": "no-store" },
+    });
+  };
+
+  for (const target of [protocol, tabSession.protocol]) {
+    try {
+      target.handle("vault", handler);
+    } catch {
+      /* zaten kayıtlı */
+    }
+  }
+
+  const serveAsset = async (request) => {
+    let file = "";
+    try {
+      const parsed = new URL(request.url);
+      file = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+    } catch {
+      return new Response("Bad request", { status: 400 });
+    }
+
+    if (!allowedAssets.has(file) || !fs.existsSync(file)) {
+      return new Response("Not found", { status: 404 });
+    }
+
+    try {
+      const bytes = await fs.promises.readFile(file);
+      return new Response(bytes, { headers: { "content-type": guessMime(file) } });
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
+  };
+
+  for (const target of [protocol, tabSession.protocol]) {
+    try {
+      target.handle("asset", serveAsset);
+    } catch {
+      /* zaten kayıtlı */
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sekme yardımcıları                                                  */
+/* ------------------------------------------------------------------ */
+
+function tabsFor(event) {
+  const owner = ownerOf(event?.sender);
+  return owner ? owner.tabs : null;
+}
+
+function requireTabs(event) {
+  const tabs = tabsFor(event);
+  if (!tabs) throw new Error("Sekme bulunamadı");
+  return tabs;
+}
+
+function requireWindow(event) {
+  const owner = ownerOf(event?.sender);
+  if (!owner) throw new Error("Pencere bulunamadı");
+  return owner;
+}
+
+async function evalJson(label, code, timeoutMs = 1200) {
+  const entry = [...windows.values()].find((item) => item.tabs?.has(label));
+  if (!entry) return null;
+  return entry.tabs.evalJson(label, code, timeoutMs);
+}
+
+async function evaluate(label, code, timeoutMs = 1500) {
+  const entry = [...windows.values()].find((item) => item.tabs?.has(label));
+  if (!entry) return null;
+  return entry.tabs.evaluate(label, code, timeoutMs);
+}
+
+/* ------------------------------------------------------------------ */
+/* Kasa yakalama (vault_save)                                          */
+/* ------------------------------------------------------------------ */
+
+const CAPTURE_BOOTSTRAP = (captureJs) => `(function () {
+  if (window.__cnVaultRunning) return;
+  window.__cnVaultRunning = true;
+  window.__cnVaultReady = false;
+  window.__cnVaultError = null;
+  window.__cnVaultMeta = null;
+  window.__cnVaultHtml = null;
+  window.__cnVaultHtmlB64 = null;
+${captureJs}
+  window.__cnVaultProgress = { label: "Sayfa hazırlanıyor…" };
+  try {
+    window.__cnVaultCapture()
+      .then(function (raw) {
+        var data = JSON.parse(raw);
+        var html = data.html || "";
+        delete data.html;
+        window.__cnVaultMeta = JSON.stringify(data);
+        window.__cnVaultHtmlB64 = window.__cnVaultEncodeBase64(html);
+        window.__cnVaultReady = true;
+        window.__cnVaultProgress = { label: "Paket hazır" };
+      })
+      .catch(function (error) {
+        window.__cnVaultError = String(error && error.message ? error.message : error);
+      })
+      .then(function () {
+        window.__cnVaultRunning = false;
+      });
+  } catch (error) {
+    window.__cnVaultError = String(error && error.message ? error.message : error);
+    window.__cnVaultRunning = false;
+  }
+})();`;
+
+const CAPTURE_STATE = `(function () { return JSON.stringify({
+  running: !!window.__cnVaultRunning,
+  ready: !!window.__cnVaultReady,
+  error: window.__cnVaultError || '',
+  progress: (window.__cnVaultProgress && window.__cnVaultProgress.label) || ''
+}); })()`;
+
+const CAPTURE_CLEANUP =
+  "window.__cnVaultReady = false; window.__cnVaultRunning = false; window.__cnVaultMeta = null; " +
+  "window.__cnVaultHtml = null; window.__cnVaultHtmlB64 = null; window.__cnVaultProgress = null;";
+
+async function fetchBinary(url) {
+  try {
+    const response = await net.fetch(url, { bypassCustomProtocolHandlers: true });
+    if (!response.ok) return null;
+    const mime = (response.headers.get("content-type") || "").split(";")[0].trim() || guessMime(url);
+    if (mime.startsWith("text/html")) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > 16 * 1024 * 1024) return null;
+    return { mime, bytes };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchText(url) {
+  try {
+    const response = await net.fetch(url, { bypassCustomProtocolHandlers: true });
+    if (!response.ok) return null;
+    const text = await response.text();
+    if (!text || text.length > 4 * 1024 * 1024) return null;
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+async function vaultSave(event, label) {
+  const entry = requireWindow(event);
+  const target = entry.tabs.currentUrl(label);
+  if (!/^https?:/i.test(target)) {
+    throw new Error("Yalnızca açık web sayfaları kasaya kaydedilebilir");
+  }
+
+  emit("vault-progress", { label: "Sayfa hazırlanıyor…", running: true }, entry.label);
+  await evaluate(label, CAPTURE_BOOTSTRAP(scripts.read("vault_capture.js")), 8000);
+
+  const started = Date.now();
+  let state = { running: true, ready: false, error: "", progress: "" };
+  let lastProgress = "";
+
+  while (Date.now() - started < 90_000) {
+    const raw = await evalJson(label, CAPTURE_STATE, 4000);
+    if (raw && typeof raw === "object") state = { ...state, ...raw };
+
+    if (state.error) {
+      await evaluate(label, CAPTURE_CLEANUP, 2000);
+      emit("vault-progress", { label: "Kasa kaydı başarısız", running: false }, entry.label);
+      throw new Error(`Sayfa kaydedilemedi: ${state.error}`);
+    }
+    if (state.ready) break;
+
+    if (state.progress && state.progress !== lastProgress) {
+      lastProgress = state.progress;
+      emit("vault-progress", { label: lastProgress, running: true }, entry.label);
+    }
+    await util.delay(280);
+  }
+
+  if (!state.ready) {
+    await evaluate(label, CAPTURE_CLEANUP, 2000);
+    emit("vault-progress", { label: "Kasa kaydı iptal edildi", running: false }, entry.label);
+    throw new Error("Kasa kaydı zaman aşımına uğradı");
+  }
+
+  const metaRaw = await evalJson(label, "window.__cnVaultMeta || ''", 6000);
+  let meta = {};
+  try {
+    meta = typeof metaRaw === "string" ? JSON.parse(metaRaw) : metaRaw || {};
+  } catch {
+    meta = {};
+  }
+
+  const length = Number(await evalJson(label, "window.__cnVaultHtmlB64 ? window.__cnVaultHtmlB64.length : 0", 6000)) || 0;
+  if (!length) {
+    await evaluate(label, CAPTURE_CLEANUP, 2000);
+    throw new Error("Sayfa içeriği okunamadı");
+  }
+
+  const chunkBytes = 256 * 1024;
+  let encoded = "";
+  for (let offset = 0; offset < length; offset += chunkBytes) {
+    const end = Math.min(offset + chunkBytes, length);
+    const piece = await evalJson(label, `window.__cnVaultHtmlB64.slice(${offset}, ${end})`, 10000);
+    encoded += String(piece || "");
+    emit(
+      "vault-progress",
+      { label: `Arşiv aktarılıyor… %${Math.min(100, Math.round(((offset + (end - offset)) * 100) / length))}`, running: true },
+      entry.label,
+    );
+  }
+
+  await evaluate(label, CAPTURE_CLEANUP, 2000);
+
+  let html = Buffer.from(encoded, "base64").toString("utf8");
+
+  if (Array.isArray(meta.misses) && meta.misses.length) {
+    emit("vault-progress", { label: "Kalan görseller indiriliyor…", running: true }, entry.label);
+    html = await hydrateAssets(html, meta.misses, fetchBinary);
+  }
+  if (Array.isArray(meta.missedSheets) && meta.missedSheets.length) {
+    emit("vault-progress", { label: "Stil dosyaları indiriliyor…", running: true }, entry.label);
+    html = await appendRemoteSheets(html, meta.missedSheets, fetchText);
+  }
+
+  const parsed = new URL(target);
+  const host = parsed.hostname.replace(/^www\./, "") || "sayfa";
+
+  const saved = vault.write({
+    url: meta.url || target,
+    title: meta.title || host,
+    host,
+    savedAt: meta.capturedAt || util.nowIso(),
+    html,
+    images: Number(meta.inlined) || 0,
+    styles: Number(meta.styles) || 0,
+  });
+
+  emit("vault-progress", { label: `Kasaya kaydedildi: ${saved.title}`, running: false }, entry.label);
+  return saved;
+}
+
+/* ------------------------------------------------------------------ */
+/* Komutlar                                                            */
+/* ------------------------------------------------------------------ */
+
+const COMMANDS = {
+  /* ---- sekmeler ---- */
+  tab_sync: async (event, args) => {
+    requireTabs(event).sync(args?.request || {});
+    return null;
+  },
+  tab_close: async (event, args) => {
+    requireTabs(event).close(String(args?.label || ""));
+    return null;
+  },
+  tab_reload: async (event, args) => {
+    requireTabs(event).reload(String(args?.label || ""));
+    return null;
+  },
+  tabs_close_all: async (event) => {
+    requireTabs(event).closeAll();
+    return null;
+  },
+  tab_history: async (event, args) => requireTabs(event).history(String(args?.label || ""), args?.direction),
+  tab_hibernate: async (event, args) => requireTabs(event).hibernate(String(args?.label || "")),
+
+  /* ---- pencereler ---- */
+  window_boot: async (event) => {
+    const entry = requireWindow(event);
+    return {
+      label: entry.label,
+      initialUrl: entry.bootUrl || null,
+      detached: entry.label !== MAIN_LABEL,
+    };
+  },
+  window_report_tabs: async (event, args) => {
+    const entry = requireWindow(event);
+    entry.urls = Array.isArray(args?.urls) ? args.urls.slice(0, 200) : [];
+    return null;
+  },
+  window_detach: async (event, args) => {
+    const label = nextLabel();
+    createWindow({ label, bootUrl: String(args?.url || "") });
+    return label;
+  },
+  window_new: async (_event, args) => {
+    const label = windows.has(MAIN_LABEL) ? nextLabel() : MAIN_LABEL;
+    createWindow({ label, private: Boolean(args?.private) });
+    return label;
+  },
+  window_list: async () => [...windows.keys()],
+  window_merge_all: async (event) => {
+    const buyer = requireWindow(event);
+    const urls = [];
+    for (const entry of [...windows.values()]) {
+      if (entry === buyer) continue;
+      urls.push(...entry.urls);
+      entry.win.close();
+    }
+    emit("merge-tabs", { urls }, buyer.label);
+    return urls;
+  },
+  window_fullscreen: async (event, args) => {
+    const entry = requireWindow(event);
+    const on = Boolean(args?.on);
+    entry.win.setFullScreen(on);
+    return on;
+  },
+
+  /* ---- mühür (AES-256-GCM) ---- */
+  seal_status: async () => seal.status(),
+  seal_self_test: async () => seal.selfTest(),
+  seal_put: async (_event, args) => seal.put(String(args?.collection || ""), String(args?.data || "")),
+  seal_list: async (_event, args) => seal.list(String(args?.collection || "")),
+  seal_delete: async (_event, args) => seal.remove(String(args?.collection || ""), String(args?.code || "")),
+  seal_clear: async (_event, args) => seal.clear(String(args?.collection || "")),
+  seal_master_set: async (_event, args) => seal.masterSet(String(args?.password || "")),
+  seal_master_unlock: async (_event, args) => seal.masterUnlock(String(args?.password || "")),
+  seal_master_clear: async (_event, args) => seal.masterClear(String(args?.password || "")),
+  seal_lock: async () => seal.lock(),
+  doh_probe: async (_event, args) => dohProbe(args),
+
+  /* ---- çevrimdışı kasa ---- */
+  vault_save: async (event, args) => vaultSave(event, String(args?.label || "")),
+  vault_list: async () => vault.list(),
+  vault_delete: async (_event, args) => {
+    vault.remove(String(args?.id || ""));
+    return null;
+  },
+  vault_page_url: async (_event, args) => vault.pageUrl(String(args?.id || "")),
+
+  /* ---- kalkan ---- */
+  shield_status: async (event, args) => {
+    const label = String(args?.label || "");
+    const snapshot = await evalJson(label, "window.__cnShield ? window.__cnShield.snapshot() : 'null'", 1200);
+    const data = snapshot && typeof snapshot === "object" ? snapshot : {};
+    return {
+      total: Number(data.total) || 0,
+      paused: Boolean(data.paused),
+      site: String(data.site || ""),
+      rules: ruleCount(),
+      byCategory: data.byCategory || {},
+      hosts: data.hosts || [],
+    };
+  },
+  shield_toggle: async (event, args) => {
+    const label = String(args?.label || "");
+    const enabled = Boolean(args?.enabled);
+    await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${enabled ? "false" : "true"})`, 1200);
+    return COMMANDS.shield_status(event, args);
+  },
+
+  /* ---- zapper ---- */
+  zapper_arm: async (event, args) => {
+    const label = String(args?.label || "");
+    const site = util.siteOf(requireTabs(event).currentUrl(label));
+    const rules = zapper.rules(site);
+    const selectors = JSON.stringify(rules.map((rule) => rule.selector));
+    await evaluate(label, `window.__cnZapper && window.__cnZapper.apply(${selectors}); window.__cnZapper && window.__cnZapper.arm()`, 1500);
+    return { armed: true, site, rules, saved: [] };
+  },
+  zapper_disarm: async (event, args) => {
+    await evaluate(String(args?.label || ""), "window.__cnZapper && window.__cnZapper.disarm()", 1000);
+    return null;
+  },
+  zapper_poll: async (event, args) => {
+    const label = String(args?.label || "");
+    const site = util.siteOf(requireTabs(event).currentUrl(label));
+    const status = await evalJson(label, "window.__cnZapper ? window.__cnZapper.status() : 'null'", 900);
+    const picks = status && Array.isArray(status.picks) ? status.picks : [];
+    const recorded = site ? zapper.record(site, picks) : { rules: [], saved: [] };
+    if (recorded.saved.length) await evaluate(label, "window.__cnZapper && window.__cnZapper.drain()", 900);
+    return {
+      armed: Boolean(status?.armed),
+      site,
+      rules: recorded.rules,
+      saved: recorded.saved,
+    };
+  },
+  zapper_rules: async (_event, args) => zapper.rules(String(args?.site || "")),
+  zapper_clear: async (_event, args) => zapper.clear(String(args?.site || "")),
+  zapper_forget: async (_event, args) => {
+    zapper.forget(String(args?.site || ""), String(args?.selector || ""));
+    return null;
+  },
+
+  /* ---- Canlı Web Stüdyosu ---- */
+  editor_open: async (event, args) => {
+    const label = String(args?.label || "");
+    const site = util.siteOf(requireTabs(event).currentUrl(label));
+    const stored = editor.entry(site);
+    const doc = stored && editor.isValidDoc(stored.doc, stored.changes) ? stored.doc : "null";
+    await evaluate(label, `window.__cnEditor && window.__cnEditor.open(${doc});`, 1500);
+    return statusFor(site);
+  },
+  editor_close: async (_event, args) => {
+    await evaluate(String(args?.label || ""), "window.__cnEditor && window.__cnEditor.close();", 1000);
+    return null;
+  },
+  editor_status: async (event, args) => {
+    const label = String(args?.label || "");
+    const site = util.siteOf(requireTabs(event).currentUrl(label));
+    const page = await evalJson(label, "window.__cnEditor ? window.__cnEditor.status() : 'null'", 900);
+    return statusFor(site, page || {});
+  },
+  editor_save: async (event, args) => {
+    const label = String(args?.label || "");
+    const site = util.siteOf(requireTabs(event).currentUrl(label));
+    const exported = await evaluate(label, "window.__cnEditor ? window.__cnEditor.export() : 'null'", 4000);
+    const text = typeof exported === "string" ? exported : "null";
+    const changes = editor.countChanges(text);
+
+    if (!editor.isValidDoc(text, changes)) {
+      if (changes === 0) {
+        editor.remove(site);
+        await evaluate(label, "window.__cnEditor && window.__cnEditor.ack('save');", 800);
+        return { ...statusFor(site), message: "Değişiklik yok; kayıt temizlendi" };
+      }
+      throw new Error("Düzenleme belgesi geçersiz");
+    }
+
+    editor.put(site, {
+      url: requireTabs(event).currentUrl(label),
+      savedAt: util.nowIso(),
+      changes,
+      doc: text,
+    });
+    await evaluate(label, "window.__cnEditor && window.__cnEditor.ack('save');", 800);
+    return { ...statusFor(site, { changes }), message: `${changes} değişiklik kaydedildi` };
+  },
+  editor_reset: async (event, args) => {
+    const label = String(args?.label || "");
+    const site = util.siteOf(requireTabs(event).currentUrl(label));
+    const removed = editor.remove(site);
+    await evaluate(label, "window.__cnEditor && window.__cnEditor.revert();", 1200);
+    return {
+      ...statusFor(site),
+      message: removed ? "Sayfa orijinaline döndürüldü" : "Zaten değişiklik yok",
+    };
+  },
+  editor_sites: async () => editor.list(),
+  editor_forget: async (_event, args) => editor.remove(String(args?.site || "")),
+
+  /* ---- temiz okuma / PDF ---- */
+  reader_extract: async (_event, args) => {
+    const label = String(args?.label || "");
+    const value = await evalJson(label, "window.__cnReader ? window.__cnReader.extract() : 'null'", 4000);
+    if (!value || typeof value !== "object") throw new Error("Sayfa içeriği okunamadı");
+    if (value.ok === false) throw new Error("Bu sayfada okunacak bir metin bulunamadı");
+    return value;
+  },
+  pdf_save: async (_event, args) => pdfSave(args),
+
+  /* ---- sayfa araçları ---- */
+  page_find: async (event, args) =>
+    requireTabs(event).find(String(args?.label || ""), String(args?.query || "")),
+  page_find_step: async (event, args) =>
+    requireTabs(event).findStep(String(args?.label || ""), Boolean(args?.backward)),
+  page_find_stop: async (event, args) => {
+    requireTabs(event).findStop(String(args?.label || ""));
+    return null;
+  },
+  page_zoom: async (event, args) =>
+    requireTabs(event).zoom(String(args?.label || ""), Number(args?.scale)),
+  app_quit: async () => {
+    quitting = true;
+    app.quit();
+    return null;
+  },
+  browser_data_clear: async (event) => {
+    const entry = requireWindow(event);
+    await entry.session.clearStorageData();
+    await entry.session.clearCache();
+    return entry.tabs.labels().length + 1;
+  },
+
+  /* ---- eklentiler ---- */
+  extensions_list: async () => extensions.list(),
+  extensions_toggle: async (_event, args) => extensions.toggle(String(args?.id || ""), Boolean(args?.enabled)),
+  extensions_add: async (_event, args) =>
+    extensions.add({
+      name: String(args?.name || ""),
+      matches: Array.isArray(args?.matches) ? args.matches : [],
+      code: String(args?.code || ""),
+      origin: String(args?.origin || ""),
+    }),
+  extensions_remove: async (_event, args) => extensions.remove(String(args?.id || "")),
+  extensions_apply: async (event, args) => {
+    const label = String(args?.label || "");
+    await requireTabs(event).applyExtensions(label, String(args?.url || ""));
+    return null;
+  },
+  extensions_fetch: async (_event, args) => extensionsFetch(args),
+  extensions_search: async (_event, args) => extensionsSearch(args),
+
+  /* ---- turbo / kurtarma ---- */
+  turbo_settings: async () => turbo.settings(),
+  turbo_save_settings: async (event, args) => {
+    const saved = turbo.saveSettings(args?.settings);
+    await requireTabs(event).broadcastTurbo(saved);
+    return saved;
+  },
+  turbo_apply: async (event) => {
+    await requireTabs(event).broadcastTurbo(turbo.settings());
+    return null;
+  },
+  turbo_stats: async (_event, args) => {
+    const stats = await evalJson(String(args?.label || ""), "window.__cnTurbo ? window.__cnTurbo.snapshot() : 'null'", 900);
+    return stats && typeof stats === "object" ? stats : {};
+  },
+  turbo_clear_cache: async (_event, args) => {
+    const value = await evalJson(String(args?.label || ""), "window.__cnTurbo ? String(window.__cnTurbo.clearCache()) : '0'", 1500);
+    return Number.parseInt(String(value ?? "0"), 10) || 0;
+  },
+  turbo_text_mode: async (_event, args) => {
+    const value = await evalJson(String(args?.label || ""), "window.__cnTurbo ? String(window.__cnTurbo.textMode()) : 'false'", 2500);
+    return String(value ?? "false").trim() === "true";
+  },
+  turbo_recover: async (_event, args) => turboRecover(args),
+  turbo_probe: async (_event, args) => probe(String(args?.url || "")),
+  turbo_recover_open: async (event, args) => {
+    const label = String(args?.label || "");
+    const url = String(args?.url || "");
+    const option = String(args?.option || "retry");
+
+    let target = url;
+    if (option === "vault") {
+      const id = vault.idForUrl(url);
+      if (!id) throw new Error("Bu site için kasa kaydı yok");
+      target = vault.pageUrl(id);
+    } else if (option === "archive") {
+      const archive = turbo.archiveUrl(url);
+      if (!archive) throw new Error("Arşiv adresi oluşturulamadı");
+      target = archive;
+    }
+
+    const tabs = requireTabs(event);
+    const webContents = tabs.webContentsOf(label);
+    if (!webContents) throw new Error("Sekme bulunamadı");
+    await webContents.loadURL(target);
+    return target;
+  },
+  turbo_retry_start: async (_event, args) => Boolean(args?.label && args?.url),
+  turbo_retry_stop: async () => null,
+
+  /* ---- ortak oturum ---- */
+  co_cursor_push: async (_event, args) => {
+    const labels = Array.isArray(args?.labels) ? args.labels.slice(0, 8) : [];
+    const payload = JSON.stringify(sanitizeCursors(args?.cursors));
+    let pushed = 0;
+    for (const label of labels) {
+      const result = await evaluate(label, `window.__cnCursors&&window.__cnCursors.bulk(${payload})`, 800);
+      if (result !== null) pushed += 1;
+    }
+    return pushed;
+  },
+  co_cursor_clear: async (_event, args) => {
+    const labels = Array.isArray(args?.labels) ? args.labels : [];
+    for (const label of labels) {
+      await evaluate(label, "window.__cnCursors&&window.__cnCursors.bulk([])", 600);
+    }
+    return null;
+  },
+  co_page_action: async (_event, args) => {
+    const kind = sanitizeAction(String(args?.action || ""));
+    if (!kind) return false;
+    const x = Math.min(1, Math.max(0, Number(args?.x) || 0));
+    const y = Math.min(1, Math.max(0, Number(args?.y) || 0));
+    const dy = Math.min(4000, Math.max(-4000, Number(args?.dy) || 0));
+    const result = await evaluate(
+      String(args?.label || ""),
+      `window.__cnCursors&&window.__cnCursors.action('${kind}',${x},${y},${dy})`,
+      800,
+    );
+    return result !== null;
+  },
+
+  /* ---- arka plan dosyası ---- */
+  background_asset_allow: async (_event, args) => {
+    const clean = String(args?.path || "").trim();
+    if (!clean) throw new Error("Dosya yolu boş");
+    const extension = clean.split(".").pop()?.toLowerCase() || "";
+    const allowed = ["mp4", "webm", "ogv", "ogg", "mov", "m4v", "mkv", "gif", "png", "jpg", "jpeg", "webp", "avif"];
+    if (!allowed.includes(extension)) {
+      throw new Error("Yalnızca video, GIF veya fotoğraf dosyaları arka plan olabilir");
+    }
+    let stat;
+    try {
+      stat = fs.statSync(clean);
+    } catch {
+      throw new Error("Dosya bulunamadı ya da erişilemiyor");
+    }
+    if (!stat.isFile()) throw new Error("Seçilen yol bir dosya değil");
+
+    allowedAssets.add(clean);
+    return clean;
+  },
+
+  /* ---- RAM modu ---- */
+  memory_mode: async () => memoryStatus(),
+  memory_set: async (_event, args) => setMemoryMode(args?.mode),
+};
+
+/* ------------------------------------------------------------------ */
+/* Komut yardımcıları                                                  */
+/* ------------------------------------------------------------------ */
+
+/** `webContents` kapanınca dinleyicileri de düşürür (bellek sızıntısı yok). */
+function forgetListeners(webContents) {
+  for (const [id, listener] of listeners.entries()) {
+    if (listener.webContents === webContents) listeners.delete(id);
+  }
+}
+
+function statusFor(site, page = {}) {
+  const stored = editor.entry(site);
+  return {
+    active: Boolean(page.active),
+    site,
+    saved: Boolean(stored),
+    savedAt: stored?.savedAt || "",
+    changes: Number(page.changes) || 0,
+    saveRequested: Boolean(page.saveRequested),
+    resetRequested: Boolean(page.resetRequested),
+    message: "",
+  };
+}
+
+async function dohProbe(args) {
+  const endpoint = String(args?.server || "").trim();
+  const host = String(args?.host || "").trim() || "example.com";
+
+  if (!endpoint) {
+    return {
+      ok: false,
+      status: 0,
+      ms: 0,
+      endpoint,
+      message: "Sistem varsayılanı seçili — uygulama düzeyinde sonda yok",
+    };
+  }
+
+  if (!endpoint.startsWith("https://")) {
+    return { ok: false, status: 0, ms: 0, endpoint, message: "Sonda adresi https:// ile başlamalı" };
+  }
+
+  const url = `${endpoint}${endpoint.includes("?") ? "&" : "?"}name=${encodeURIComponent(host)}&type=A`;
+  const started = Date.now();
+
+  try {
+    const response = await net.fetch(url, {
+      headers: { accept: "application/dns-json" },
+      bypassCustomProtocolHandlers: true,
+    });
+    const ms = Date.now() - started;
+    return {
+      ok: response.ok,
+      status: response.status,
+      ms,
+      endpoint,
+      message: response.ok ? `${host} için yanıt alındı (${ms} ms)` : `Sunucu ${response.status} döndürdü`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      ms: Date.now() - started,
+      endpoint,
+      message: `Sonda başarısız: ${error && error.message ? error.message : error}`,
+    };
+  }
+}
+
+async function pdfSave(args) {
+  const filename = util.isSafeFile(String(args?.filename || ""))
+    ? String(args.filename)
+    : `cracknostu-${Date.now()}.pdf`;
+
+  const bytes = Buffer.from(String(args?.data || ""), "base64");
+  if (!bytes.length) throw new Error("PDF verisi boş");
+
+  const target = path.join(app.getPath("downloads"), filename);
+  fs.writeFileSync(target, bytes);
+  return target;
+}
+
+async function extensionsFetch(args) {
+  const url = String(args?.url || "").trim();
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    throw new Error("Adres http(s) olmalı");
+  }
+
+  const response = await net.fetch(url, {
+    headers: { "user-agent": userAgentForStore() },
+    bypassCustomProtocolHandlers: true,
+  });
+  if (!response.ok) throw new Error(`Sunucu ${response.status} döndürdü`);
+
+  const text = await response.text();
+  if (text.length > 4 * 1024 * 1024) throw new Error("Betik fazla büyük");
+  return text;
+}
+
+async function extensionsSearch(args) {
+  const query = String(args?.query || "").trim();
+  if (!query) return [];
+
+  const limit = Math.min(20, Math.max(1, Number(args?.limit) || 8));
+  const url = `https://greasyfork.org/tr/scripts?q=${encodeURIComponent(query)}&sort=total_installs`;
+
+  const response = await net.fetch(url, {
+    headers: { accept: "text/html", "accept-language": "tr", "user-agent": userAgentForStore() },
+    bypassCustomProtocolHandlers: true,
+  });
+  if (!response.ok) throw new Error(`Mağaza ${response.status} döndürdü`);
+
+  const html = await response.text();
+  return parseSearch(html, limit);
+}
+
+/** Mağaza isteklerinde kullanılan kimlik (güncel Chrome). */
+function userAgentForStore() {
+  return (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+    "Chrome/131.0.0.0 Safari/537.36"
+  );
+}
+
+async function turboRecover(args) {
+  const url = String(args?.url || "").trim();
+  if (!url) throw new Error("Adres boş");
+
+  const id = vault.idForUrl(url);
+  const vaultEntry = id ? vault.entry(id) : null;
+  const result = await probe(url);
+
+  return {
+    url,
+    code: failureCode(result),
+    vault: vaultEntry ? { id: vaultEntry.id, title: vaultEntry.title, savedAt: vaultEntry.savedAt } : null,
+    archiveUrl: turbo.archiveUrl(url),
+    probe: result,
+  };
+}
+
+/* ---- RAM modu ---- */
+
+function memoryStatus() {
+  const mode = ram.normalizeMode(util.readJson(ramStorePath, {}).mode);
+  const settings = turbo.settings();
+  return {
+    mode,
+    label: ram.LABELS[mode],
+    options: ram.modeOptions(),
+    sleepAfterMs: settings.sleepAfterMs,
+    heapMb: ram.HEAP_MB[mode],
+    rendererLimit: ram.RENDERER_LIMIT[mode],
+    restartRequired: false,
+  };
+}
+
+function setMemoryMode(mode) {
+  const normalized = ram.normalizeMode(mode);
+  const previous = util.readJson(ramStorePath, {});
+  util.writeJson(ramStorePath, { ...previous, mode: normalized, updatedAt: util.nowIso() });
+
+  // Uyku eşiği ayarı RAM moduyla birlikte güncellenir: tek doğruluk kaynağı.
+  const current = turbo.settings();
+  const sleepAfterMs = ram.sleepAfterFor(normalized, current.sleepAfterMs);
+  const saved = turbo.saveSettings({ ...current, sleepAfterMs });
+
+  for (const entry of windows.values()) {
+    entry.tabs?.broadcastTurbo(saved).catch(() => {});
+  }
+
+  return { ...memoryStatus(), restartRequired: ram.normalizeMode(previous.mode) !== normalized };
+}
+
+/* ------------------------------------------------------------------ */
+/* IPC                                                                 */
+/* ------------------------------------------------------------------ */
+
+ipcMain.handle("cn:invoke", async (event, command, args) => {
+  try {
+    if (command === "plugin:event|listen") {
+      const key = Number(args?.handler) || 0;
+      addListener(event.sender, String(args?.event || ""), key, args?.target || null);
+      return key;
+    }
+
+    if (command === "plugin:event|unlisten") {
+      removeListener(event.sender, String(args?.event || ""), Number(args?.eventId) || 0);
+      return null;
+    }
+
+    if (command === "plugin:event|emit" || command === "plugin:event|emit_to") {
+      emit(String(args?.event || ""), args?.payload ?? null);
+      return null;
+    }
+
+    if (command === "plugin:dialog|open") {
+      const options = args?.options || {};
+      const result = await dialog.showOpenDialog(activeWindow(), {
+        title: options.title || "Dosya seç",
+        properties: ["openFile"],
+        filters: Array.isArray(options.filters) ? options.filters : undefined,
+      });
+      if (result.canceled || result.filePaths.length === 0) return null;
+      return options.multiple ? result.filePaths : result.filePaths[0];
+    }
+
+    if (command === "plugin:dialog|save") {
+      const options = args?.options || {};
+      const result = await dialog.showSaveDialog(activeWindow(), {
+        title: options.title || "Kaydet",
+        defaultPath: options.defaultPath || undefined,
+      });
+      return result.canceled ? null : result.filePath;
+    }
+
+    if (command === "plugin:app|version") return app.getVersion();
+
+    const handler = COMMANDS[command];
+    if (!handler) throw new Error(`Bilinmeyen komut: ${command}`);
+
+    return await handler(event, args || {});
+  } catch (error) {
+    const message = error && error.message ? error.message : String(error);
+    // Tauri komutları `Err(String)` döndürür; arayüz aynı metni görür.
+    throw new Error(message);
+  }
+});
+
+/** Sekme ön yüklemesi için belge başı betik paketi (senkron, hızlı). */
+ipcMain.on("cn:tab-bundle", (event, payload) => {
+  try {
+    const bundle = tabBundleFor(String(payload?.url || ""));
+    event.returnValue = { scripts: bundle.scripts, extensions: bundle.extensions };
+  } catch {
+    event.returnValue = { scripts: [], extensions: [] };
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Yaşam döngüsü                                                       */
+/* ------------------------------------------------------------------ */
+
+app.whenReady().then(() => {
+  const mainSession = session.fromPartition("persist:cracknostu");
+  registerProtocols(mainSession);
+
+  // Kamera/mikrofon (ortak oturum sesi) dışındaki izinler reddedilir.
+  const allowed = new Set(["media", "clipboard-read", "clipboard-sanitized-write", "fullscreen"]);
+  mainSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(allowed.has(permission));
+  });
+
+  createWindow({ label: MAIN_LABEL });
+
+  app.on("activate", () => {
+    if (windows.size === 0) createWindow({ label: MAIN_LABEL });
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("before-quit", () => {
+  quitting = true;
+});
+
+// Dış bağlantılar uygulama içinde açılır; işletim tarayıcısına devredilmez.
+app.on("web-contents-created", (_event, contents) => {
+  contents.once("destroyed", () => forgetListeners(contents));
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      createWindow({ label: nextLabel(), bootUrl: url });
+      return { action: "deny" };
+    }
+    if (url.startsWith("mailto:") || url.startsWith("tel:")) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: "deny" };
+  });
+});
+
+module.exports = { COMMANDS };

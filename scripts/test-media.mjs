@@ -112,65 +112,70 @@ check(
   /var_os\(RANK_ENV\)\.is_some\(\) \{\s*return;/.test(libRs),
 );
 
-/* 2 · Medya kodekleri AppImage içinde                                 */
+/* 2 · Chromium kodekler + paket içeriği                               */
 /* ------------------------------------------------------------------ */
 
-const appimage = conf?.bundle?.linux?.appimage || {};
-check("tauri.conf: bundleMediaFramework açık", appimage.bundleMediaFramework === true);
+/*
+ * Masaüstü artık **Electron (Chromium)** ile paketlenir: H.264/AAC, WebM ve
+ * HLS/DASH kutudan çıktığı gibi çalışır, GStreamer/WebKitGTK kurulumu
+ * gerekmez. Bu yüzden eski "AppImage içine GStreamer gömme" denetimlerinin
+ * yerini **Chromium paket denetimleri** alır.
+ */
 
-for (const pkg of [
-  "gstreamer1.0-plugins-base",
-  "gstreamer1.0-plugins-good",
-  "gstreamer1.0-plugins-bad",
-  "gstreamer1.0-plugins-ugly",
-  "gstreamer1.0-libav",
-]) {
-  check(`build.yml: ${pkg} kurulur`, workflow.includes(pkg));
-}
-check("build.yml: gst-inspect aracı kurulur (gstreamer1.0-tools)", workflow.includes("gstreamer1.0-tools"));
-const gstInstallLines = workflow
-  .split("\n")
-  .filter((line) => /^\s+\S/.test(line) && !line.trim().startsWith("#") && /gstreamer/.test(line));
-const gstDevPackages = gstInstallLines.filter((line) => /-dev\b/.test(line));
+const builder = read("electron-builder.yml");
+const appimage = conf?.bundle?.linux?.appimage || {};
+
+check("tauri.conf: kodek gömme ayarı duruyor (mobil/Tauri yolu)", appimage.bundleMediaFramework === true);
 check(
-  "build.yml: kurulan GStreamer paketlerinde `-dev` yok (libunwind-dev çakışması)",
-  gstDevPackages.length === 0,
-  gstDevPackages.map((line) => line.trim()).join(", "),
+  "electron-builder: Linux paketleri AppImage + deb",
+  /linux:[\s\S]*?AppImage[\s\S]*?deb/.test(builder) || /linux:[\s\S]*?- deb/.test(builder),
+);
+check("electron-builder: Windows paketleri nsis + msi", /win:[\s\S]*?nsis[\s\S]*?msi/.test(builder));
+check(
+  "electron-builder: enjeksiyon betikleri pakete girer",
+  builder.includes("app-scripts") && builder.includes("src-tauri/scripts"),
 );
 check(
-  "build.yml: apt adımı tek seferde çözülebilir (yalnızca çalışma zamanı)",
-  /gstreamer1\.0-libav \\\n\s+gstreamer1\.0-gl \\\n\s+gstreamer1\.0-tools\n/.test(workflow),
+  "electron-builder: medya/sayfa betikleri paket içinde doğrulanır",
+  workflow.includes("resources/app-scripts/turbo.js") && workflow.includes("resources/app-scripts/shield_guard.js"),
 );
-check("build.yml: kodek varlığı denetlenir (gst-inspect)", workflow.includes("gst-inspect-1.0"));
+check("build.yml: GStreamer kurulumu gerekmez (Chromium kodekleri dâhil)", !workflow.includes("gstreamer1.0-plugins-base"));
 check(
-  "build.yml: H.264/AAC/HLS/DASH denetimi",
-  ["avdec_h264", "avdec_aac", "hlsdemux", "dashdemux"].every((plugin) => workflow.includes(plugin)),
-);
-check(
-  "build.yml: HLS eklentisi doğru adla aranır (hlsdemux, hlsdl değil)",
-  !/gst-inspect-1\.0 hlsdl|for plugin in[^\n]*\bhlsdl\b/.test(workflow),
-  "Ubuntu 22.04'te HLS eklentisi `hlsdemux`; `hlsdl` üçüncü parti bir kütüphanedir",
-);
-check(
-  "build.yml: derleme öncesi gömme ayarı doğrulanır",
-  workflow.includes(`grep -q '"bundleMediaFramework": true' src-tauri/tauri.conf.json`),
+  "build.yml: Linux işi electron-builder kullanır",
+  workflow.includes("electron-builder --linux AppImage deb"),
 );
 check(
   "build.yml: AppImage içeriği açılır ve denetlenir",
   workflow.includes("--appimage-extract") && workflow.includes("squashfs-root"),
 );
 check(
-  "build.yml: paket içinde libav/isomp4/playback aranır",
-  ["libgstlibav.so", "libgstisomp4.so", "libgstplayback.so"].every((lib) => workflow.includes(lib)),
+  "build.yml: paket yapısı (app + app-scripts) aranır",
+  ["test -d squashfs-root/resources/app", "test -d squashfs-root/resources/app-scripts"].every((line) =>
+    workflow.includes(line),
+  ),
 );
-check("build.yml: kodekler yoksa iş başarısız olur", /✗ GStreamer eklentileri AppImage içinde bulunamadı"; exit 1/.test(workflow));
+check(
+  "build.yml: .deb içeriği denetlenir",
+  workflow.includes("dpkg-deb -c") && workflow.includes("resources/app-scripts/turbo.js"),
+);
 check("build.yml: YAML sekmelerle bozulmamış", !/^\t/m.test(workflow));
+
+// Medya ayarları: pipeline bozulmadan yalnız kodek/GPU/önbellek ayarları.
+check(
+  "media.rs: otomatik oynatma + GPU + önbellek",
+  mediaRs.includes("set_media_playback_requires_user_gesture(false)") &&
+    mediaRs.includes("HardwareAccelerationPolicy::Always") &&
+    mediaRs.includes("CacheModel::WebBrowser"),
+);
 
 check(
   "README: Arch Linux ek paket gerekmez",
   /Arch Linux/.test(readme) && /AppImage/.test(readme) && /kodek/i.test(readme),
 );
-check("BUILD.md: kodek gömme notu", /gstreamer1\.0-libav/.test(buildDoc) || /bundleMediaFramework/.test(buildDoc));
+check(
+  "BUILD.md: Electron masaüstü derlemesi anlatılır",
+  /electron-builder/.test(buildDoc) || /Electron/.test(buildDoc),
+);
 
 /* ------------------------------------------------------------------ */
 /* Rapor                                                               */

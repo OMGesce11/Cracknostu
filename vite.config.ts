@@ -6,6 +6,9 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Göreli taban: paketlenmiş uygulama arayüzü `file://` üzerinden yüklenir
+  // (Electron). Mutlak `/assets/...` yolları bu protokolde kırılırdı.
+  base: "./",
   clearScreen: false,
   server: {
     port: 1420,
