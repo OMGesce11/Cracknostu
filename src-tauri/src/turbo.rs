@@ -426,6 +426,7 @@ pub fn arm(app: &AppHandle, label: &str, url: &str) {
     });
 }
 
+
 /// Sayfa yüklendiğinde çağrılır: bekçiyi susturur.
 pub fn note_finished(app: &AppHandle, label: &str) {
     app.state::<TurboRuntime>().clear_watch(label);
@@ -455,54 +456,51 @@ pub fn settle(app: &AppHandle, label: &str, url: &str) {
 
 #[cfg(desktop)]
 fn settle_desktop(app: &AppHandle, label: &str, url: &str) {
-    {
-        let Some(webview) = app.get_webview(label) else {
+    let app = app.clone();
+    let label = label.to_string();
+    let url = url.to_string();
+
+    tauri::async_runtime::spawn(async move {
+        // Webview geleceğin içinde çözülür: görev yalnızca `AppHandle` taşır.
+        let Some(webview) = app.get_webview(&label) else {
             return;
         };
 
-        let app = app.clone();
-        let label = label.to_string();
-        let url = url.to_string();
+        let script = "JSON.stringify({ turbo: !!window.__cnTurbo, href: String(location.href) })";
+        let Ok(raw) = jsbridge::eval_json(&webview, script, Duration::from_millis(1_200)).await
+        else {
+            return;
+        };
 
-        tauri::async_runtime::spawn(async move {
-            let script = "JSON.stringify({ turbo: !!window.__cnTurbo, href: String(location.href) })";
-            let Ok(raw) =
-                jsbridge::eval_json(&webview, script, Duration::from_millis(1_200)).await
-            else {
-                return;
-            };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&jsbridge::plain(&raw)) else {
+            return;
+        };
 
-            let Ok(value) = serde_json::from_str::<serde_json::Value>(&jsbridge::plain(&raw))
-            else {
-                return;
-            };
+        let turbo_ran = value
+            .get("turbo")
+            .and_then(|flag| flag.as_bool())
+            .unwrap_or(true);
+        let href = value.get("href").and_then(|item| item.as_str()).unwrap_or("");
 
-            let turbo_ran = value
-                .get("turbo")
-                .and_then(|flag| flag.as_bool())
-                .unwrap_or(true);
-            let href = value.get("href").and_then(|item| item.as_str()).unwrap_or("");
+        if turbo_ran || !is_error_document(href) {
+            return;
+        }
 
-            if turbo_ran || !is_error_document(href) {
-                return;
-            }
-
-            let result = probe(&url);
-            emit(
-                &app,
-                TurboEvent {
-                    label,
-                    kind: "failed",
-                    url,
-                    code: failure_code(&result).to_string(),
-                    message: result.message.clone(),
-                    attempt: 0,
-                    latency_ms: result.latency_ms,
-                    at: now_ms(),
-                },
-            );
-        });
-    }
+        let result = probe(&url);
+        emit(
+            &app,
+            TurboEvent {
+                label,
+                kind: "failed",
+                url,
+                code: failure_code(&result).to_string(),
+                message: result.message.clone(),
+                attempt: 0,
+                latency_ms: result.latency_ms,
+                at: now_ms(),
+            },
+        );
+    });
 }
 
 /* ------------------------------------------------------------------ */
@@ -898,7 +896,8 @@ mod tests {
     fn probe_rejects_broken_addresses() {
         let result = probe("bu bir adres değil");
         assert!(!result.online);
-        assert!(!result.host.is_empty() || result.online == false);
+        assert!(result.host.is_empty());
+        assert!(result.message.contains("okunamadı"));
     }
 
     #[test]

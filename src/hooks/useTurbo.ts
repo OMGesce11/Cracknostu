@@ -131,19 +131,18 @@ export function useTurbo(options: Options): TurboEngine {
 
   const update = useCallback(
     (patch: Partial<TurboSettings>) => {
-      setSettings((current) => {
-        const next = normalizeTurbo({ ...current, ...patch });
-        settingsRef.current = next;
-        onSettings(next);
+      // Güncelleme tek noktada hesaplanır: StrictMode'da iki kez çalışsa bile
+      // aynı sonucu üretir (yan etki güncelleyicinin içinde değil).
+      const next = normalizeTurbo({ ...settingsRef.current, ...patch });
+      settingsRef.current = next;
+      setSettings(next);
+      onSettings(next);
 
-        if (saveTimer.current) window.clearTimeout(saveTimer.current);
-        saveTimer.current = window.setTimeout(() => {
-          void turboSaveSettings(next);
-          void turboApply();
-        }, 220);
-
-        return next;
-      });
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => {
+        void turboSaveSettings(next);
+        void turboApply();
+      }, 220);
     },
     [onSettings],
   );
