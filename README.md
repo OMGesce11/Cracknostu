@@ -375,11 +375,11 @@
   (`is_watching(label, token)`), `Finished` sonrası hata belgesi doğrulaması
   (`window.__cnTurbo` çalışmadıysa kurtarma açılır) ve aynı adrese birebir
   uyan kasa kaydını bulan `vault::id_for_url`.
-- [x] **Akıllı yükleme şeridi.** Yükleme **4 saniyeyi** geçerse adres
-  çubuğunun hemen altında ince bir ilerleme çubuğu (%0→96, asimptotik) ve
-  sağında **“⚡ Hızlı Okuma Moduna Geç”** düğmesi belirir; düğme
-  `window.stop()` + ağır görsellerin kaldırılmasıyla sayfayı yalnızca
-  metinle anında çizer.
+- [x] ~~**Akıllı yükleme şeridi.**~~ → **ADIM 21'de kaldırıldı:** adres
+  çubuğunun hemen altındaki “⚡ Hızlı Okuma Moduna Geç” şeridi (`LoadMeter`)
+  üstte boş alan bırakıyordu. Hızlı okuma işlevi **Ayarlar → Performans**
+  panelindeki düğmede duruyor; sayfa artık doğrudan adres çubuğunun bittiği
+  çizgiden başlıyor.
 - [x] **Ayarlar → Performans ve Ağ.** **Turbo Hızlandırma Modu** ve
   **Otomatik Kurtarma** anahtarları; ağır kaynak engeli ve yerel önbellek alt
   anahtarları; zaman aşımı (5/10/15/20 sn) ve deneme aralığı (2/3/5/10 sn)
@@ -495,19 +495,18 @@ video oynatmayı bozmaz.
   önbelleği). Rust birim testleri (`shield.rs`: 7 test) `cargo test` ile
   koşulmalı; bu ortamda Rust derleyicisi yok.
 
-### ADIM 15 — video “kutudan çıktığı gibi”: Safari kimliği + gömülü kodekler
+### ADIM 15 — video “kutudan çıktığı gibi”: gömülü kodekler (+ ADIM 21'de doğal kimlik)
 
 Hiçbir kullanıcı terminalden kodek paketi kurmaz; **Arch Linux dâhil** her
 dağıtımda YouTube videoları doğrudan oynar.
 
-- [x] **Safari WebKit kimliği (User-Agent).** Alt webview'ler artık varsayılan
-  olarak macOS Safari kimliğiyle açılır:
-  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15`.
-  YouTube bu kimliği görünce VP9/AV1 (WebM) yerine **standart H.264/MP4**
-  akışı sunar; WebKitGTK'nın sistem GStreamer eklentileri bunu her dağıtımda
-  oynatır. **Tek istisna `google.com`** (ve alt alan adları): orada Chrome
-  kimliği kullanılır, böylece “Chrome İndir” uyarısı ve Chrome Web Store
-  kısıtı çıkmaz (`ua::user_agent_for`, `ua::is_google_host`).
+- [x] ~~**Safari WebKit kimliği (User-Agent).**~~ → **ADIM 21'de kaldırıldı:**
+  sahte `Macintosh … Safari/605.1.15` kimliği YouTube'da `?themeRefresh=1`
+  döngüsüne ve Shorts donmasına yol açıyordu. Alt webview'ler artık motorun
+  **doğal sistem User-Agent**'ını kullanır; H.264/MP4 tercihi GStreamer kodek
+  sıralamasıyla yapılır. **Tek istisna `google.com`** (ve alt alan adları):
+  orada Chrome kimliği kullanılır, böylece “Chrome İndir” uyarısı ve Chrome
+  Web Store kısıtı çıkmaz (`ua::user_agent_override`, `ua::is_google_host`).
 - [x] **Kodekler `.AppImage` içinde.** `tauri.conf.json →
   bundle.linux.appimage.bundleMediaFramework: true` ile linuxdeploy'un
   GStreamer eklentisi paketlenir; `.github/workflows/build.yml` Linux işi
@@ -517,10 +516,10 @@ dağıtımda YouTube videoları doğrudan oynar.
   öncesi `bundleMediaFramework` ayarını denetler ve **derleme sonrası
   AppImage'ı açıp** içinde `usr/lib/gstreamer-1.0/*` (libav, isomp4, playback)
   dosyalarının gerçekten bulunduğunu doğrular — yoksa iş başarısız olur.
-- [x] **Doğrulama.** Yeni `npm run test:media` (27 kontrol: Safari dizesinin
-  birebir eşleşmesi, google.com istisnası, webview'in adrese göre kimlik
-  seçmesi, `bundleMediaFramework`, iş akışındaki kodek kurulumu ve paket içi
-  denetim). `cargo test` (ua.rs: 6 test) yerelde koşulmalı.
+- [x] **Doğrulama.** `npm run test:media` (38 kontrol: sahte Safari kimliğinin
+  **yokluğu**, doğal kimlik + google.com istisnası, GPU/önbellek ayarları,
+  H.264 kodek tercihi, `bundleMediaFramework`, iş akışındaki kodek kurulumu ve
+  paket içi denetim). `cargo test` (ua.rs: 5 test) yerelde koşulmalı.
 
 ### ADIM 16 — bulut derlemesini durduran iki hata
 
@@ -626,8 +625,9 @@ Yapılanlar:
   oluşturulur oluşturulmaz `media-playback-requires-user-gesture = false`,
   `enable-mediasource = true`, `enable-media-stream = true` uygulanır
   (WebKitGTK; Windows'ta eşdeğeri `--autoplay-policy=no-user-gesture-required`
-  bayrağıdır). **Yalnızca bu üç ayar** vardır; medya motoruna başka hiçbir
-  müdahale yapılmaz.
+  bayrağıdır). **ADIM 21**'de buna `enable-page-cache`,
+  `hardware-acceleration-policy = ALWAYS` ve `CacheModel::WebBrowser`
+  eklendi; sayfaya yine hiçbir medya betiği enjekte edilmez.
 - [x] ~~**Adres bildirimi tamamen asenkron** (`location.js`)~~ → **ADIM 20'de
   kaldırıldı**: sayfaya enjekte edilen geçmiş sarmalayıcısı yok. Adres Rust
   tarafındaki yerleşik olaylardan geliyor.
@@ -639,7 +639,7 @@ Yapılanlar:
   nesnesine, `preload` değerine ya da oynatma durumuna dokunmaz. Bellek
   yönetimi yalnızca iki güvenli yolla yapılır: otomatik oynatma ayarları ve
   arka plan sekmelerini uyutma. `src-tauri/scripts/media.js` dosyası silindi,
-  `media.rs` yalnızca `apply_autoplay` içerir.
+  `media.rs` yalnızca `apply_webview_settings` içerir.
 - [x] **Akıllı RAM Tasarrufu** (`tab_hibernate`): 5 dakikadan uzun süre arka
   planda kalan sekmenin webview'i kapatılır — RAM ve donanım çözücüleri
   serbest kalır. Sekmenin **başlığı, simgesi ve adresi korunur**; kaydırma
@@ -706,9 +706,10 @@ Bu adım **yeni özellik eklemez**; önceki adımlarda biriken yama kodunu siler
   alan adı değil (`AD_HOSTS`: googlesyndication, doubleclick, sodar,
   googleadservices, googletagmanager, 2mdn, …), mevcut belgeyle aynı köken.
   Böylece reklam `<iframe>`'leri adres çubuğuna yazılamaz.
-- [x] **Medya ayarları üç temel ayara indi.** `media.rs` yalnızca
+- [x] **Medya ayarları üç temel ayara indi.** `media.rs` (ADIM 21'de
+  `apply_webview_settings` olarak genişledi) üç oynatma ayarını uygular:
   `set_media_playback_requires_user_gesture(false)`,
-  `set_enable_mediasource(true)`, `set_enable_media_stream(true)` uygular.
+  `set_enable_mediasource(true)`, `set_enable_media_stream(true)`.
   `media-playback-allows-inline` kaldırıldı; sayfaya hiçbir medya betiği
   enjekte edilmez. YouTube Shorts motorun kendi oynatıcısıyla çalışır.
 - [x] **Geri/ileri korunur.** `tab_history` (`history.back()` / `forward()`)
@@ -717,6 +718,48 @@ Bu adım **yeni özellik eklemez**; önceki adımlarda biriken yama kodunu siler
 `npm run test:location` (42) + `npm run test:layout` (45) + `npm run test:memory`
 (60) bu sözleşmeyi kilitler: enjeksiyonun yokluğu, ölçümün olduğu gibi
 gönderilmesi, ofset matematiğinin silinmesi, reklam süzgeci ve üç medya ayarı.
+
+### ADIM 21 — hız ve Shorts akıcılığı: doğal kimlik, GPU, disk önbelleği
+
+Hiçbir özellik silinmedi (Canlı Web Stüdyosu, Ortak İmleçler, Gizli Dil
+Şifrelemesi, Çevrimdışı Kasa, Eklentiler, Bölünmüş Ekran aynen duruyor).
+Yalnızca açılış hızı ve video akıcılığı iyileştirildi.
+
+- [x] **Sahte Safari kimliği kaldırıldı (`ua.rs`).** Eski varsayılan
+  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) … Version/17.6
+  Safari/605.1.15` dizesi tamamen silindi; YouTube bu kimlikle uyumsuz masaüstü
+  akışı gönderiyor, sayfa kendini `?themeRefresh=1` adresine yönlendiriyor ve
+  Shorts donuyordu. Artık alt webview'ler **motorun kendi doğal sistem
+  User-Agent**'ıyla açılır (`WebviewBuilder::user_agent` çağrılmaz).
+  Tek istisna `https://google.com` ve alt alan adları: orada Chrome kimliği
+  (`ua::chrome_user_agent`) kullanılır — “Chrome İndir” uyarısı ve Chrome Web
+  Store kısıtı için.
+- [x] **H.264/MP4 tercihi (Linux).** `lib.rs → tune_codecs()` GStreamer
+  sıralamasını ayarlar: `GST_PLUGIN_FEATURE_RANK=avdec_h264:MAX,…` ve
+  `vp9dec`, `vavp9dec`, `av1dec`, `dav1ddec`, `vaav1dec`, `vp9alphadecodebin`,
+  `av1alphadecodebin` → **0** (yok sayılır). Böylece
+  `MediaSource.isTypeSupported(...)` VP9/AV1 için `false` döner, siteler
+  **hafif H.264/MP4** akışına düşer: videolar anında başlar, Shorts'ta
+  kaydırırken 2./3. video donmaz. Kullanıcı kendi
+  `GST_PLUGIN_FEATURE_RANK` değerini verdiyse **dokunulmaz**.
+- [x] **WebKitGTK ayarları (`media.rs → apply_webview_settings`).** Her alt
+  webview oluşturulduğunda (Linux):
+  `set_media_playback_requires_user_gesture(false)`,
+  `set_enable_mediasource(true)`, `set_enable_media_stream(true)`,
+  `set_enable_page_cache(true)` (geri/ileri anında),
+  `set_hardware_acceleration_policy(HardwareAccelerationPolicy::Always)`
+  (GPU birleştirme zorunlu).
+- [x] **Disk önbelleği (`WebContext`).** Aynı çağrıda
+  `context.set_cache_model(CacheModel::WebBrowser)` uygulanır: sık girilen
+  sitelerin görselleri, yazı tipleri ve betikleri yerel disk önbelleğinden
+  milisaniyeler içinde gelir.
+- [x] **“Hızlı Okuma Moduna Geç” şeridi kaldırıldı.** `LoadMeter` bileşeni ve
+  `Toolbar` bağlantısı silindi; adres çubuğu ile sayfa arasında hiçbir şerit
+  yok. Hızlı okuma işlevi **Ayarlar → Performans** panelindeki düğmede durur.
+- [x] **Doğrulama.** `npm run test:media` (38) doğal kimliği, google.com
+  istisnasını, beş WebKit ayarını, `CacheModel::WebBrowser`'ı ve kodek
+  sıralamasını kilitler; `npm test` tüm süitler yeşil, `npm run build` temiz.
+  `cargo check` bu ortamda derleyici olmadığı için CI'da koşar.
 
 ---
 
@@ -778,7 +821,7 @@ npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (
 npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, panel render (120 doğrulama)
 npm run test:sites     # dinamik siteler + tarih: korunan alan adları, DoH varsayılanı (54 doğrulama)
 npm run test:perf      # sıfır gecikme + medya güvenliği + GPU bayrakları (65 doğrulama)
-npm run test:media     # Safari kimliği + AppImage içine gömülü kodekler (27 doğrulama)
+npm run test:media     # doğal kimlik + GPU/önbellek/kodek ayarları + AppImage kodekleri (38 doğrulama)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit

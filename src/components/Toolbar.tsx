@@ -33,7 +33,6 @@ import { isMobileShell } from "../lib/platform";
 import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
 import { LayoutPopover } from "./LayoutPopover";
-import { LoadMeter } from "./LoadMeter";
 import { ToolbarDate } from "./ToolbarDate";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
@@ -135,14 +134,6 @@ type ToolbarProps = {
   onInstallExtensionFromPage?: () => Promise<void>;
   /** Popüler karttan tek tıkla kur. */
   onQuickInstallExtension?: (card: PopularCard) => Promise<void>;
-  /* Akıllı yükleme (4 sn eşiği) */
-  /** Sayfa 4 saniyeyi geçtiyse ince ilerleme şeridi görünür. */
-  slowLoad?: boolean;
-  /** 0–96 arası ilerleme. */
-  loadProgress?: number;
-  /** "⚡ Hızlı Okuma Moduna Geç" */
-  onFastRead?: () => void;
-  textMode?: boolean;
 };
 
 export function Toolbar({
@@ -221,10 +212,6 @@ export function Toolbar({
   extensionBridge = null,
   onInstallExtensionFromPage,
   onQuickInstallExtension,
-  slowLoad = false,
-  loadProgress = 0,
-  onFastRead,
-  textMode = false,
 }: ToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
@@ -825,14 +812,6 @@ export function Toolbar({
           </button>
         </div>
       </div>
-
-      {/* Akıllı yükleme: 4 sn sonra ince şerit + hızlı okuma düğmesi */}
-      <LoadMeter
-        visible={slowLoad}
-        progress={loadProgress}
-        onFastRead={() => onFastRead?.()}
-        textMode={textMode}
-      />
 
       {/* Yükleme göstergesi */}
       <div className="relative h-px w-full overflow-hidden bg-ink/8">
