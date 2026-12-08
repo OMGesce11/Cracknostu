@@ -657,6 +657,41 @@ pub fn vault_page_url(app: AppHandle, id: String) -> Result<String, String> {
     Ok(page_url(&id))
 }
 
+/// URL'i birebir eşleşen kasa kaydının kimliği.
+///
+/// Akıllı kurtarma ekranının 1. seçeneği ("Çevrimdışı Kasadan Aç").
+/// Sondaki eğik çizgi ve boşluklar yok sayılır; sıra tarama sırasına bağlı
+/// olduğu için en eski kimlik kazanır (kararlı sonuç).
+pub fn id_for_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Option<String> {
+    let wanted = url.trim().trim_end_matches('/');
+    if wanted.is_empty() {
+        return None;
+    }
+
+    let mut hits: Vec<(String, String)> = fs::read_dir(vault_root(app).ok()?)
+        .ok()?
+        .flatten()
+        .filter(|item| item.path().is_dir())
+        .filter_map(|item| {
+            let bytes = fs::read(item.path().join("meta.json")).ok()?;
+            let entry = serde_json::from_slice::<VaultEntry>(&bytes).ok()?;
+            if entry.url.trim().trim_end_matches('/') != wanted {
+                return None;
+            }
+            Some((entry.saved_at, entry.id))
+        })
+        .collect();
+
+    hits.sort();
+    hits.into_iter().next().map(|(_, id)| id)
+}
+
+/// Tek bir kasa kaydını diskten okur.
+pub fn entry<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<VaultEntry> {
+    let bytes = fs::read(entry_dir(app, id).ok()?.join("meta.json")).ok()?;
+    serde_json::from_slice::<VaultEntry>(&bytes).ok()
+}
+
 /* ------------------------------------------------------------------ */
 /* Özel protokol                                                       */
 /* ------------------------------------------------------------------ */

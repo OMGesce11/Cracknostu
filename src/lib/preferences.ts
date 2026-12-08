@@ -14,6 +14,7 @@ import {
 } from "./appearance";
 import { DEFAULT_THEME, normalizeTheme, type ThemeColors } from "./theme";
 import { DEFAULT_DOH, normalizeDoh, type DohConfig } from "./doh";
+import { DEFAULT_TURBO, normalizeTurbo, type TurboSettings } from "./turbo";
 
 export type Preferences = {
   engine: SearchEngineId;
@@ -26,6 +27,8 @@ export type Preferences = {
   appearance: AppearanceSettings;
   /** Ayarlar → Gizlilik: şifreli DNS (DoH) seçimi. */
   doh: DohConfig;
+  /** Ayarlar → Performans ve Ağ: Turbo + otomatik kurtarma. */
+  turbo: TurboSettings;
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -37,6 +40,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: DEFAULT_THEME,
   appearance: DEFAULT_APPEARANCE,
   doh: DEFAULT_DOH,
+  turbo: DEFAULT_TURBO,
 };
 
 export const STORAGE_KEY = "cracknostu.preferences.v2";
@@ -73,6 +77,7 @@ function read(): Preferences {
       theme,
       appearance,
       doh: normalizeDoh(parsed.doh),
+      turbo: normalizeTurbo(parsed.turbo),
     };
   } catch {
     return DEFAULT_PREFERENCES;

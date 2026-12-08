@@ -365,6 +365,44 @@
   davranışı denetler: sahne geçişi, çizim çağrıları, CTA daktilosu, panel
   açma/kapama, CRK kimliği üretimi ve hesaplanan gece renkleri.
 
+### ADIM 12 — Akıllı Hızlandırma ve Bağlantı Kurtarma Motoru
+
+- [x] **Turbo hızlandırma (istek aşamasında).** `src-tauri/scripts/turbo.js`
+  her sekme webview'ine başlangıç betiği olarak enjekte edilir ve sayfanın
+  kendi betiklerinden **önce** çalışır. `fetch`, `XMLHttpRequest` ve
+  `navigator.sendBeacon` sarmalanır: 56 reklam/izleyici alan adı, reklam yolu
+  desenleri ve **1,5 MB üstü** tek kaynaklar daha yola çıkmadan kesilir.
+  Statik bileşenler (CSS/JS/font/görsel) `cracknostu-turbo-v1` Cache
+  Storage'ında **7 gün** tutulur; bir sonraki açılışta ağa çıkılmaz.
+- [x] **Akıllı kurtarma ekranı.** Sayfa **10 saniye** içinde açılmazsa
+  (`ERR_CONNECTION_TIMED_OUT`), DNS çözümlenemezse ya da sunucu
+  **502/503/504** dönerse tarayıcının ham hata sayfası yerine
+  **Cracknostu Akıllı Kurtarma Ekranı** gelir. Üç seçenek sabit sırayla:
+  **1. Çevrimdışı Kasadan Aç**, **2. Web Arşivinden (Wayback Machine) Getir**,
+  **3. Akıllı Otomatik Yeniden Deneme** (her **3 saniyede** bir hafif TCP
+  kontrolü, sunucu gelince sayfa kendiliğinden yüklenir).
+  Rust tarafı `turbo.rs`: sekme başına iptal edilebilir gözcü ipliği
+  (`is_watching(label, token)`), `Finished` sonrası hata belgesi doğrulaması
+  (`window.__cnTurbo` çalışmadıysa kurtarma açılır) ve aynı adrese birebir
+  uyan kasa kaydını bulan `vault::id_for_url`.
+- [x] **Akıllı yükleme şeridi.** Yükleme **4 saniyeyi** geçerse adres
+  çubuğunun hemen altında ince bir ilerleme çubuğu (%0→96, asimptotik) ve
+  sağında **“⚡ Hızlı Okuma Moduna Geç”** düğmesi belirir; düğme
+  `window.stop()` + ağır görsellerin kaldırılmasıyla sayfayı yalnızca
+  metinle anında çizer.
+- [x] **Ayarlar → Performans ve Ağ.** **Turbo Hızlandırma Modu** ve
+  **Otomatik Kurtarma** anahtarları; ağır kaynak engeli ve yerel önbellek alt
+  anahtarları; zaman aşımı (5/10/15/20 sn) ve deneme aralığı (2/3/5/10 sn)
+  seçicileri; etkin sekmenin canlı sayaçları (engellenen istek, önbellek
+  isabeti, kazanılan veri), “Bağlantıyı sına” ve “Önbelleği temizle”.
+  Ayarlar `app_data_dir/turbo.json` dosyasına yazılır ve açık sekmelere
+  `__cnTurbo.configure()` ile anında itilir.
+- [x] **Doğrulama.** `src/lib/turbo.test.ts` (22 `node:test` vakası: eşikler,
+  hata sınıflandırma, seçenek sırası, engelleme, önbellek, ilerleme) ve
+  `npm run test:turbo` (120 kontrol: Rust komut sözleşmesi, init betiği
+  sırası, sayfa betiklerinin metinleri, panel/kurtarma ekranı/şeridin gerçek
+  render'ı). `npm run build` ve `tsc --noEmit` temiz.
+
 ---
 
 ## Hızlı başlangıç
@@ -422,6 +460,7 @@ npm run test:home      # Yeni sekme sahnesi + canlı arka plan + katman sözleş
 npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 doğrulama)
 npm run test:bridge    # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi (84 doğrulama)
 npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (38 doğrulama)
+npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, panel render (120 doğrulama)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit
@@ -622,6 +661,15 @@ rastgele bir ön ek taşıdığı için uygulama genelinde benzersizdir.
 | `editor_save` | `label` | Sayfadan alınan belgeyi alan adı bazında `app_data_dir/editor.json` dosyasına yazar. |
 | `editor_reset` | `label` | Sayfayı orijinaline döndürür ve kayıtlı belgeyi siler. |
 | `editor_sites` / `editor_forget` | `[site]` | Kayıtlı düzenlemeleri listeler / bir alan adının kaydını siler. |
+| `turbo_settings` / `turbo_save_settings` | `[settings]` | Turbo ve otomatik kurtarma ayarlarını okur/yazar (`app_data_dir/turbo.json`); kayıt açık sekmelere anında uygulanır. |
+| `turbo_apply` | — | Bellekteki ayarları tüm sekme webview'lerine `__cnTurbo.configure()` ile iter. |
+| `turbo_stats` | `label` | Sekmenin sayaçlarını okur: engellenen istek, ağır engel, önbellek isabeti, kazanılan bayt, metin modu. |
+| `turbo_clear_cache` | `label` | Sekmenin yerel önbelleğini siler, silinen kayıt sayısını döndürür. |
+| `turbo_text_mode` | `label` | Sayfayı metin moduna geçirir (ağır görseller/betikler durur). |
+| `turbo_recover` | `url` | Kurtarma teklifi: hata kodu, kasa eşleşmesi (`{id,title,savedAt}`), arşiv adresi, hafif TCP kontrolü. |
+| `turbo_probe` | `url` | Yalnızca TCP el sıkışması yapan bağlantı kontrolü (1,5 sn). |
+| `turbo_recover_open` | `label, url, option` | `vault` / `archive` seçeneğini açar, hedef adresi döndürür. |
+| `turbo_retry_start` / `turbo_retry_stop` | `label[, url]` | Arka plan akıllı yeniden denemesini başlatır/durdurur (3 sn aralık, jetonlu iptal). |
 
 `tab_sync`, `vault_save`, `shield_status` ve `shield_toggle` **async** komutlardır: webview
 yanıtını beklerken ana iş parçacığını ve async çalışma zamanını kilitlememek için
@@ -639,6 +687,15 @@ Alt webview'lerden arayüze giden `tab-event` kanalı:
 | `blocked` | `http/https/vault` dışı bir şema engellendi. |
 | `shield` | Kalkan zararlı bir üst düzey yönlendirmeyi engelledi. |
 | `new-window` | `target="_blank"` bağlantısı — arayüz yeni sekme açar. |
+
+Akıllı hızlandırma motoru kendi kanalını kullanır — `turbo-event`
+(`{ label, kind, url, code, message, attempt, latencyMs, at }`):
+
+| `kind` | Anlamı |
+| --- | --- |
+| `failed` | Yükleme 10 sn'de bitmedi, hata belgesi görüldü ya da 5xx döndü; kurtarma ekranı açılır. |
+| `recovering` | Akıllı yeniden deneme `n` sırada; sunucu hâlâ yanıt vermiyor. |
+| `recovered` | Sunucu geri geldi, sayfa yeniden yükleniyor. |
 
 Kasaya kaydetme ilerlemesi ayrı bir `vault-progress` olayıyla bildirilir
 (`{ label, running }`). Pencere birleştirmede ana pencereye `merge-tabs`
@@ -706,6 +763,7 @@ gönderir.
 │   ├── test-cobrowse-site.mjs# site istemcisi ↔ uygulama kimlik uyumu
 │   ├── test-site-theme.mjs   # gece paleti, sahneler, metinler, .mp4 pencereleri
 │   ├── test-site-dom.mjs     # jsdom: sahne geçişi, CTA, panel, kimlik üretimi
+│   ├── test-turbo.mjs        # Turbo + kurtarma motoru sözleşme ve render testi
 │   ├── render-site-scenes.mjs# sahneleri PNG'ye render eder (docs/)
 │   └── test-cobrowse-panel.mjs# Ortak Oturum paneli render + araç çubuğu denetimi
 ├── index.html
@@ -882,6 +940,23 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
 ---
 
 ## Bilinen sınırlar
+
+**Turbo ve kurtarma**
+
+- Chromium/WebView2 kendi ağ hata belgesinde başlangıç betiklerini
+  çalıştırmayabilir. Bu durumda kurtarma iki koldan gelir: `Finished` sonrası
+  `window.__cnTurbo` varlığı doğrulanır (yoksa ve belge bir hata sayfasıysa
+  kurtarma açılır) ve 10 saniyelik gözcü ipliği devreye girer. Bu iki kol da
+  kapalıysa yalnızca tarayıcının kendi hata sayfası görünür — sunucu yine
+  arka planda yoklanmaz.
+- Turbo engeli ve sayaçlar sayfa bağlamında tutulur: kullanıcı sayfayı
+  yenilerse sayaçlar sıfırdan başlar (önbellek isabetleri diske değil, Cache
+  Storage'a yazılır ve korunur).
+- Yerel önbellek yalnızca aynı kaynak (origin) içinde geçerlidir; sitelerin
+  çoğu `Cache-Control` başlığıyla zaten önbellek yönetimi yapar, Turbo bu
+  davranışı bozmaz, üstüne katman ekler.
+- “Bağlantıyı sına” yalnızca TCP el sıkışması yapar: sunucu açık ama sayfa
+  bozuk olabilir; bu durumda 502/503/504 algısı devreye girer.
 
 **Kasa**
 
