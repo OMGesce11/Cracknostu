@@ -99,6 +99,16 @@ export function PerformancePanel({
 
       <div className="h-px w-full bg-ink/8" />
 
+      {/* Akıllı RAM Tasarrufu — Turbo'dan bağımsız çalışır. */}
+      <ToggleRow
+        title="Akıllı RAM Tasarrufu (Arka Plan Sekmelerini Uyut)"
+        description="5 dakikadan uzun süre kullanılmayan arka plan sekmelerinin sayfası bellekten boşaltılır; başlık, simge ve adres korunur. Sekmeye döndüğünüz an sayfa kaldığı yerden açılır. Ses/video oynatan sekmeler uyutulmaz."
+        checked={settings.sleepTabs}
+        onChange={(value) => onSettings({ sleepTabs: value })}
+      />
+
+      <div className="h-px w-full bg-ink/8" />
+
       <div className={cn("flex flex-col gap-3", !settings.enabled && "opacity-55")}>
         <ChoiceRow
           label="Zaman aşımı"

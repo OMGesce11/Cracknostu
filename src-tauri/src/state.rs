@@ -19,6 +19,11 @@ pub struct AppState {
     counter: Mutex<u32>,
     /// Gizli (private) pencereler: geçmişe yazılmaz, kapanırken veri silinir.
     private: Mutex<HashSet<String>>,
+    /// Uyutulan sekmelerin kaydırma konumu (etiket → dikey piksel).
+    ///
+    /// Sekme uykuya alınırken sayfa kapatıldığı için kaydırma konumu burada
+    /// tutulur; webview yeniden oluşturulduğunda sayfa aynı yerden açılır.
+    sleep_offsets: Mutex<HashMap<String, f64>>,
 }
 
 impl AppState {
@@ -94,6 +99,25 @@ impl AppState {
     pub fn set_owned_webviews(&self, window: &str, labels: Vec<String>) {
         if let Ok(mut map) = self.webviews.lock() {
             map.insert(window.to_string(), labels);
+        }
+    }
+
+    /// Uykuya alınan sekmenin kaydırma konumunu saklar.
+    pub fn set_sleep_offset(&self, label: &str, offset: f64) {
+        if let Ok(mut map) = self.sleep_offsets.lock() {
+            map.insert(label.to_string(), offset);
+        }
+    }
+
+    /// Saklanan kaydırma konumunu **bir kez** döndürür (geri yükleme sonrası silinir).
+    pub fn take_sleep_offset(&self, label: &str) -> Option<f64> {
+        self.sleep_offsets.lock().ok()?.remove(label)
+    }
+
+    /// Sekme kalıcı olarak kapanırken uyku kaydı da silinir.
+    pub fn forget_sleep_offset(&self, label: &str) {
+        if let Ok(mut map) = self.sleep_offsets.lock() {
+            map.remove(label);
         }
     }
 

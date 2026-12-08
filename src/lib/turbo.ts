@@ -17,6 +17,8 @@
 /* Sabitler                                                            */
 /* ------------------------------------------------------------------ */
 
+import { normalizeSleepAfter, sleepAfterLabel } from "./memory.ts";
+
 /** Bu süreden uzun süren yüklemede ilerleme çubuğu ve hızlı okuma düğmesi. */
 export const SLOW_LOAD_MS = 4_000;
 
@@ -35,6 +37,9 @@ export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Yerel önbellek anahtarına eklenen ön ek. */
 export const CACHE_PREFIX = "__cn_turbo__:";
 
+// Akıllı RAM Tasarrufu eşikleri `memory.ts` içinde yaşar (saf mantık).
+export { SLEEP_AFTER_MS, sleepAfterLabel } from "./memory.ts";
+
 /* ------------------------------------------------------------------ */
 /* Ayarlar                                                             */
 /* ------------------------------------------------------------------ */
@@ -52,6 +57,13 @@ export type TurboSettings = {
   timeoutMs: number;
   /** Yeniden deneme aralığı (ms) — varsayılan 3 saniye. */
   retryMs: number;
+  /**
+   * **Akıllı RAM Tasarrufu**: uzun süre kullanılmayan arka plan sekmelerini
+   * uyut (sayfa webview'i boşaltılır, başlık/simge/adres korunur).
+   */
+  sleepTabs: boolean;
+  /** Uyku eşiği (ms) — varsayılan 5 dakika. */
+  sleepAfterMs: number;
 };
 
 export const DEFAULT_TURBO: TurboSettings = {
@@ -61,6 +73,8 @@ export const DEFAULT_TURBO: TurboSettings = {
   cacheAssets: true,
   timeoutMs: RECOVERY_TIMEOUT_MS,
   retryMs: RETRY_INTERVAL_MS,
+  sleepTabs: true,
+  sleepAfterMs: 5 * 60 * 1000,
 };
 
 const clamp = (value: number, min: number, max: number) =>
@@ -88,6 +102,8 @@ export function normalizeTurbo(input: unknown): TurboSettings {
     cacheAssets: bool(raw.cacheAssets, DEFAULT_TURBO.cacheAssets),
     timeoutMs: timeout,
     retryMs: retry,
+    sleepTabs: bool(raw.sleepTabs, DEFAULT_TURBO.sleepTabs),
+    sleepAfterMs: normalizeSleepAfter(raw.sleepAfterMs ?? DEFAULT_TURBO.sleepAfterMs),
   };
 }
 
@@ -98,6 +114,7 @@ export function turboSummary(settings: TurboSettings): string {
   if (settings.blockHeavy) parts.push("ağır kaynak engeli");
   if (settings.cacheAssets) parts.push("yerel önbellek");
   if (settings.autoRecover) parts.push(`otomatik kurtarma (${Math.round(settings.retryMs / 1000)} sn)`);
+  if (settings.sleepTabs) parts.push(`RAM tasarrufu (${sleepAfterLabel(settings.sleepAfterMs)})`);
   return parts.join(" · ");
 }
 

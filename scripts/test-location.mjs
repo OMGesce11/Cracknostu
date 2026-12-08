@@ -92,11 +92,15 @@ check("betik: hatalar yutulur", scriptJs.includes("} catch (error) {"));
 
 check("betik: pushState sarmalanır", scriptJs.includes("history.pushState = function"));
 check("betik: replaceState sarmalanır", scriptJs.includes("history.replaceState = function"));
-check("betik: özgün metotlar korunur", scriptJs.includes("nativePush.apply(history, arguments)"));
+check(
+  "betik: özgün metotlar korunur",
+  scriptJs.includes("nativePush.apply(this, arguments)") &&
+    scriptJs.includes("nativeReplace.apply(this, arguments)"),
+);
 check("betik: geri/ileri yakalanır", scriptJs.includes('"popstate"') && scriptJs.includes('"hashchange"'));
 check("betik: YouTube gezinmesi yakalanır", scriptJs.includes('"yt-navigate-finish"'));
-check("betik: pushState → yeni girdi", scriptJs.includes("pushEntry(current())"));
-check("betik: replaceState → yerinde", scriptJs.includes("replaceEntry(current())"));
+check("betik: pushState → yeni girdi (asenkron)", /notify\("push", true\);/.test(scriptJs) && scriptJs.includes("if (asNewEntry) pushEntry(href);"));
+check("betik: replaceState → yerinde (asenkron)", /notify\("replace", false\);/.test(scriptJs) && scriptJs.includes("else replaceEntry(href);"));
 check(
   "betik: okuma köprüsü",
   scriptJs.includes("read: function ()") &&

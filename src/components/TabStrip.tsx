@@ -1,4 +1,4 @@
-import { LoaderCircle, Plus, X } from "lucide-react";
+import { LoaderCircle, Moon, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
 import { cn } from "../lib/utils";
@@ -62,6 +62,7 @@ export function TabStrip({
               aria-selected={active}
               data-tab
               data-active={active ? "true" : "false"}
+              data-sleeping={tab.sleeping ? "true" : "false"}
               tabIndex={0}
               title={tab.title}
               onClick={() => onSelect(tab.id)}
@@ -106,6 +107,18 @@ export function TabStrip({
               >
                 {tab.title}
               </span>
+
+              {/* Hafif uyku: sayfa bellekten boşaltıldı, başlık/simge/adres durur. */}
+              {tab.sleeping && (
+                <span
+                  aria-label="Uykuda"
+                  title="Uykuda — sekmeye dönünce kaldığı yerden açılır"
+                  data-tab-sleeping
+                  className="grid h-4 w-4 shrink-0 place-items-center text-accent/70"
+                >
+                  <Moon size={11} strokeWidth={1.6} />
+                </span>
+              )}
 
               {inPane && paneIds.length > 1 && (
                 <span

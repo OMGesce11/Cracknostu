@@ -51,6 +51,14 @@ zeroize = "1"
 # Ana parola türetmesi (yinelemeli SHA-256) ve cihaz parmak izi.
 sha2 = "0.10"
 
+# --- Linux: WebKitGTK medya ayarları -------------------------------------
+# Otomatik oynatma (`media-playback-requires-user-gesture`), MediaStream ve
+# MediaSource ayarları yalnızca platform webview nesnesi üzerinden verilebilir
+# (`src/media.rs`). Sürüm, `tauri-runtime-wry`'nin kullandığı 2.0 serisiyla
+# aynıdır; özellik bayrağı o crate'in kendi bildirimiyle birebir eşleşir.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2", features = ["v2_40"] }
+
 # İşletim sistemi anahtarlığı yalnızca masaüstünde vardır; Android'de
 # kimlik 0600 izinli dosyaya mühürlenir (aşağıdaki cfg ayrımı).
 [target.'cfg(not(target_os = "android"))'.dependencies]

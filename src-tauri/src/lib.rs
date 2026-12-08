@@ -8,6 +8,7 @@ mod extensions;
 mod page;
 mod jsbridge;
 mod location;
+mod media;
 mod reader;
 mod seal;
 mod shield;
@@ -85,6 +86,8 @@ pub fn run() {
             // Adres çubuğu: yalnızca ana çerçevenin gerçek adresi + yerel geçmiş.
             location::tab_location,
             location::tab_history,
+            // Akıllı RAM Tasarrufu: arka plan sekmesini uyut / uyandır.
+            browser::tab_hibernate,
             windows::window_boot,
             windows::window_report_tabs,
             windows::window_detach,

@@ -608,6 +608,52 @@ parti kütüphanedir ve gerekmez.
 yayınlanmayan `on_navigation`, okuma köprüsü, imleç çözümü, yönlendirme
 birleştirme ve arayüz kablolaması.
 
+### ADIM 19 — Shorts kesintisiz, RAM kontrollü
+
+Üç ayrı belirti, üç ayrı kök neden:
+
+1. **YouTube Shorts'ta 3. video açılmıyordu.** Motor varsayılan olarak
+   “kullanıcı etkileşimi olmadan oynatma”yı engelliyordu; ayrıca adres
+   sarmalayıcısı `pushState` çağrısının dönüş değerini ve zamanlamasını
+   etkiliyordu.
+2. **Uzun kullanımda RAM büyüyordu.** Ekran dışında kalan onlarca eski
+   `<video>` öğesinin çözücüleri ve tamponları serbest bırakılmıyordu.
+3. **Arka plan sekmeleri bellekte kalıyordu.** Açık her sekme, sayfasıyla
+   birlikte yaşıyordu.
+
+Yapılanlar:
+
+- [x] **Otomatik oynatma açık** (`src-tauri/src/media.rs`): alt webview
+  oluşturulur oluşturulmaz `media-playback-requires-user-gesture = false`,
+  `enable-media-stream = true`, `enable-mediasource = true`,
+  `media-playback-allows-inline = true` uygulanır (WebKitGTK; Windows'ta
+  eşdeğeri `--autoplay-policy=no-user-gesture-required` bayrağıdır).
+- [x] **Adres bildirimi tamamen asenkron** (`location.js`): `pushState` /
+  `replaceState` sarmalayıcıları özgün fonksiyonu `apply(this, arguments)` ile
+  çağırır, **dönüş değerini birebir** korur ve tüm bildirimi
+  `setTimeout(…, 0)` ile bir sonraki görev döngüsüne bırakır. `popstate` ve
+  `yt-navigate-finish` de aynı şekilde ertelenir; yığın 200 girdiyle sınırlıdır.
+- [x] **Video tamponu temizliği** (`src-tauri/scripts/media.js`): yalnızca ana
+  çerçevede, yalnızca **duraklatılmış + ekran dışı** videolarda çalışır.
+  12 saniye sonra `preload = "none"`, 45 saniye sonra görünmez (DOM'dan
+  kopmuş / `display:none`) eski videoların medya kaynağı bırakılır
+  (`src` kaldırılır + `load()`). Oynatılan, görünen ve tam ekran videoya asla
+  dokunulmaz; tek oynatıcılı sayfalarda hiç çalışmaz ve aynı turda en fazla
+  2 tampon boşaltılır.
+- [x] **Akıllı RAM Tasarrufu** (`tab_hibernate`): 5 dakikadan uzun süre arka
+  planda kalan sekmenin webview'i kapatılır — RAM ve donanım çözücüleri
+  serbest kalır. Sekmenin **başlığı, simgesi ve adresi korunur**; kaydırma
+  konumu Rust tarafında saklanır, sekmeye dönüldüğü an sayfa **kaldığı
+  yerden** açılır. Ses/video oynatan sekmeler uyutulmaz. Sekme şeridinde ay
+  simgesi görünür.
+- [x] **Ayarlar → Performans**: “Akıllı RAM Tasarrufu (Arka Plan Sekmelerini
+  Uyut)” anahtarı, varsayılan **açık** (5 dakika; `sleepAfterMs` ile
+  ayarlanabilir, 1–30 dakika aralığında).
+
+`npm run test:memory` (68 kontrol) bu sözleşmeyi kilitler: medya ayarları,
+`safe` dönüş değeri, asenkron bildirim, tampon temizliği sınırları, uyku
+kararı, kaydırma geri yüklemesi ve ayar anahtarı.
+
 ---
 
 ## Hızlı başlangıç

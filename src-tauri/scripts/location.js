@@ -32,6 +32,9 @@
   try {
     var KEY = "__cnLocation";
 
+    /** Belge içi gezinme yığınında tutulan en fazla girdi sayısı. */
+    var MAX_ENTRIES = 200;
+
     /** Bu belgedeki gezinme yığını (URL'ler) ve imleci. */
     var stack = [location.href];
     var index = 0;
@@ -54,6 +57,10 @@
       if (stack[stack.length - 1] !== href) {
         stack.push(href);
       }
+      // Uzun oturumlarda bellek sızmasın: yığın en fazla 200 girdi tutar.
+      if (stack.length > MAX_ENTRIES) {
+        stack = stack.slice(stack.length - MAX_ENTRIES);
+      }
       index = stack.length - 1;
     }
 
@@ -66,6 +73,33 @@
       stack[index] = href;
     }
 
+    /**
+     * Adres bildirimini **tamamen asenkron** yapar (`setTimeout(…, 0)`).
+     *
+     * Sarmalayıcı içinde hiçbir iş yapılmaz: yığın güncellemesi ve sayaç
+     * artışı bir sonraki görev döngüsüne bırakılır. Böylece `pushState`
+     * çağıran sayfa betiği (YouTube Shorts'un video hazırlayıcısı) hiçbir
+     * ek iş yükü görmez ve ardışık videolar kesintisiz yüklenir.
+     */
+    function notify(mode, asNewEntry) {
+      var href = "";
+      try {
+        href = current();
+      } catch (error) {
+        return;
+      }
+
+      setTimeout(function () {
+        try {
+          if (asNewEntry) pushEntry(href);
+          else replaceEntry(href);
+          record(mode);
+        } catch (error) {
+          /* adres takibi sayfayı asla bozmaz */
+        }
+      }, 0);
+    }
+
     /* ---------- history sarmalayıcıları ---------- */
 
     var nativePush = history.pushState;
@@ -73,48 +107,50 @@
 
     if (typeof nativePush === "function") {
       history.pushState = function () {
-        var result = nativePush.apply(history, arguments);
-        try {
-          pushEntry(current());
-          record("push");
-        } catch (error) {
-          /* sayfa etkilenmez */
-        }
+        // Özgün fonksiyon **birebir** aynı `this` ve argümanlarla çağrılır ve
+        // dönüş değeri olduğu gibi korunur: YouTube'un bir sonraki videoyu
+        // hazırlayan JS motoru kesintiye uğramaz.
+        var result = nativePush.apply(this, arguments);
+        notify("push", true);
         return result;
       };
     }
 
     if (typeof nativeReplace === "function") {
       history.replaceState = function () {
-        var result = nativeReplace.apply(history, arguments);
-        try {
-          replaceEntry(current());
-          record("replace");
-        } catch (error) {
-          /* sayfa etkilenmez */
-        }
+        // Özgün fonksiyon **birebir** aynı `this` ve argümanlarla çağrılır ve
+        // dönüş değeri olduğu gibi korunur: YouTube'un bir sonraki videoyu
+        // hazırlayan JS motoru kesintiye uğramaz.
+        var result = nativeReplace.apply(this, arguments);
+        notify("replace", false);
         return result;
       };
     }
 
     /* ---------- geri / ileri ---------- */
 
+    /**
+     * Geri/ileri: imleç güncellemesi de bir sonraki görev döngüsünde yapılır
+     * (sayfanın `popstate` işleyicileri asla bekletilmez).
+     */
     function onPop() {
-      try {
-        var href = current();
-        if (index > 0 && stack[index - 1] === href) {
-          index -= 1;
-        } else if (index + 1 < stack.length && stack[index + 1] === href) {
-          index += 1;
-        } else {
-          var found = stack.lastIndexOf(href);
-          if (found >= 0) index = found;
-          else pushEntry(href);
+      setTimeout(function () {
+        try {
+          var href = current();
+          if (index > 0 && stack[index - 1] === href) {
+            index -= 1;
+          } else if (index + 1 < stack.length && stack[index + 1] === href) {
+            index += 1;
+          } else {
+            var found = stack.lastIndexOf(href);
+            if (found >= 0) index = found;
+            else pushEntry(href);
+          }
+          record("pop");
+        } catch (error) {
+          /* yoksay */
         }
-        record("pop");
-      } catch (error) {
-        /* yoksay */
-      }
+      }, 0);
     }
 
     window.addEventListener("popstate", onPop, true);
@@ -127,13 +163,12 @@
         name,
         function () {
           try {
-            var href = current();
-            if (href === stack[index]) return;
-            pushEntry(href);
-            record("push");
+            // Adres değişmediyse hiç iş yapılmaz (YouTube aynı olayı sık atar).
+            if (current() === stack[index]) return;
           } catch (error) {
-            /* yoksay */
+            return;
           }
+          notify("push", true);
         },
         true,
       );
