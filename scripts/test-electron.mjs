@@ -500,6 +500,10 @@ function decryptFails(seal, collection, code) {
   check("iş akışı: Releases → latest", workflow.includes("tag_name: latest") && workflow.includes("softprops/action-gh-release"));
   check("iş akışı: push ile otomatik", /push:\s*\n\s*branches: \[main\]/.test(workflow));
   check("iş akışı: YAML sekmelerle bozulmamış", !/^\t/m.test(workflow));
+  // `set -euo pipefail` altında borunun solundaki araç erken kapanan boruya
+  // yazarsa SIGPIPE alır (ör. `dpkg-deb -c | grep -q`); bu yüzden boru
+  // içinde `grep -q` kullanılmaz.
+  check("iş akışı: borularda erken çıkan grep yok", !/\|[^|\n]*\bgrep\b[^\n]*\s-q\b/.test(workflow));
   check("paketleme: asar açık (paket app.asar olur)", /^asar: true$/m.test(builder));
   check(
     "iş akışı: AppImage içinde app.asar doğrulanır",

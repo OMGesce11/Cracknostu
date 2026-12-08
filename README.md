@@ -814,7 +814,7 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
   `.msi` + `-setup.exe`; enjeksiyon betikleri pakete `resources/app-scripts`
   olarak girer ve CI paketi açıp varlığını doğrular. Android `.apk` işi
   (Tauri) korunur; `main` dalına push → otomatik derleme → **Releases/latest**.
-- [x] **Doğrulama.** `npm run test:electron` (264 kontrol: gerçek AES-GCM
+- [x] **Doğrulama.** `npm run test:electron` (265 kontrol: gerçek AES-GCM
   gidiş-dönüşü, kurcalama reddi, kilit, kasa protokolü + yol kaçışı, RAM
   bayrakları, GreasyFork ayrıştırma, kalkan listesinin **Rust ile aynı**
   olması, komut yüzeyinin tamlığı, `node --check`); ayrıca **sahte Electron
@@ -885,7 +885,7 @@ npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, p
 npm run test:sites     # dinamik siteler + tarih: korunan alan adları, DoH varsayılanı (54 doğrulama)
 npm run test:perf      # sıfır gecikme + medya güvenliği + GPU bayrakları (65 doğrulama)
 npm run test:media     # doğal kimlik + Chromium paket içeriği + kodek ayarları (33 doğrulama)
-npm run test:electron  # Electron köprüsü + ana süreç (sahte Electron): AES-GCM kasa, kasa protokolü, WebContentsView, RAM modu, komut yüzeyi (264)
+npm run test:electron  # Electron köprüsü + ana süreç (sahte Electron): AES-GCM kasa, kasa protokolü, WebContentsView, RAM modu, komut yüzeyi (265)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit

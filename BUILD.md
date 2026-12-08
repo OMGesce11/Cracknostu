@@ -91,7 +91,7 @@ release  → GitHub Releases / "latest" etiketi
 ### E1.5 Doğrulama
 
 ```bash
-npm test              # tüm süitler + Electron sözleşme + çalışma testleri (264 kontrol)
+npm test              # tüm süitler + Electron sözleşme + çalışma testleri (1109 kontrol)
 npx tsc -p tsconfig.json --noEmit
 node scripts/test-electron.mjs
 ```
