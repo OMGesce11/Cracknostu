@@ -29,6 +29,9 @@
 
   var CONFIG = __CN_TURBO_CONFIG__;
 
+  // Başlangıç betiği sayfayı **asla** bozmaz: tüm gövde korunur.
+  try {
+
   var SLOW_MS = 4000;
   var TIMEOUT_MS = Number(CONFIG.timeoutMs) > 0 ? Number(CONFIG.timeoutMs) : 10000;
   var RETRY_MS = Number(CONFIG.retryMs) > 0 ? Number(CONFIG.retryMs) : 3000;
@@ -79,10 +82,9 @@
    * Hata algılama
    * ------------------------------------------------------------------ */
 
-  function detectFromText(text) {
+  function detectFromText(text, isTitle) {
     var body = String(text || "").slice(0, 4000);
-    var match = body.match(/\b(502|503|504|520|521|522|523|524)\b/);
-    if (match) return "HTTP_" + match[1];
+
     if (/ERR_CONNECTION_TIMED_OUT|ERR_TIMED_OUT|zaman aşımına uğradı/i.test(body)) {
       return "ERR_CONNECTION_TIMED_OUT";
     }
@@ -95,19 +97,30 @@
     if (/This site can.t be reached|Bu siteye ulaşılamıyor/i.test(body)) {
       return "ERR_CONNECTION_TIMED_OUT";
     }
+
+    // 5xx yalnızca kısa hata sayfalarında (ya da başlıkta) güvenilirdir:
+    // içerik sayfalarında geçen "502" bir hata değildir.
+    if (!isTitle && body.trim().length > 900) return "";
+    var match = body.match(/\b(502|503|504|520|521|522|523|524)\b/);
+    if (!match) return "";
+    if (isTitle) return "HTTP_" + match[1];
+    if (/(error|hata|unavailable|gateway|geçidi|bakım|service)/i.test(body)) {
+      return "HTTP_" + match[1];
+    }
     return "";
   }
 
   function detectFromDocument() {
     var title = (document.title || "").slice(0, 200);
-    var fromTitle = detectFromText(title);
+    var fromTitle = detectFromText(title, true);
     if (fromTitle) return fromTitle;
 
     var body = document.body;
     if (!body) return "";
     var text = (body.innerText || "").slice(0, 3000);
-    if (text.trim().length > 1200) return ""; // uzun içerik: gerçek sayfa
-    return detectFromText(text);
+    // Uzun içerik: gerçek sayfa (ağır sitelerde yanlış alarm olmasın).
+    if (text.trim().length > 1200) return "";
+    return detectFromText(text, false);
   }
 
   /* ------------------------------------------------------------------ *
@@ -457,22 +470,53 @@
    * Tetikleyiciler
    * ------------------------------------------------------------------ */
 
+  /**
+   * Sayfada gerçek içerik var mı?
+   *
+   * Ağır siteler (YouTube, X, Discord…) `load` olayını 10 saniyeden çok sonra
+   * tetikleyebilir; iskelet hâlinde **çalışan** bir sayfaya kurtarma ekranı
+   * basmak sayfayı büsbütün kilitler. Bu yüzden içerik varsa beklenir.
+   */
+  function hasContent() {
+    try {
+      var body = document.body;
+      if (!body) return false;
+      if (body.querySelector("video, article, main, form, table, [role='main']")) return true;
+      var text = (body.innerText || "").replace(/\s+/g, " ").trim();
+      return text.length >= 160;
+    } catch (error) {
+      return false;
+    }
+  }
+
   var loadTimer = window.setTimeout(function () {
     if (state.loaded) return;
+    if (hasContent()) return;
+    if (document.readyState === "complete") return;
     show("ERR_CONNECTION_TIMED_OUT");
   }, TIMEOUT_MS);
 
   window.addEventListener("load", function () {
     state.loaded = true;
     window.clearTimeout(loadTimer);
-
-    var detected = detectFromDocument();
-    if (detected) show(detected);
+    try {
+      var detected = detectFromDocument();
+      if (detected) show(detected);
+    } catch (error) {
+      /* algılama başarısız: sayfaya dokunulmaz */
+    }
   });
 
   document.addEventListener("DOMContentLoaded", function () {
     // Sunucu hata sayfası erken görülebilir (502/503/504).
-    var detected = detectFromDocument();
-    if (detected) show(detected);
+    try {
+      var detected = detectFromDocument();
+      if (detected) show(detected);
+    } catch (error) {
+      /* algılama başarısız: sayfaya dokunulmaz */
+    }
   });
+} catch (error) {
+    /* kurtarma ekranı hatası sayfayı engellemez */
+  }
 })();

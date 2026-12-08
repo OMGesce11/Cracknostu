@@ -377,6 +377,46 @@ pub fn failure_code(result: &ProbeResult) -> &'static str {
     }
 }
 
+/// Sayfa "yavaş ama çalışıyor" mu?
+///
+/// Ağır siteler (YouTube, X, Discord…) `load` olayını 10 saniyeden çok sonra
+/// tetikler; ana sayfa iskelet kutuları çizilmiş olsa bile ağ sessiz kalır.
+/// Böyle bir sayfaya kurtarma ekranı basmak içeriği büsbütün gizlerdi; bu
+/// yüzden gözcü ateşlenmeden önce sayfanın gerçekten boş olup olmadığına
+/// bakılır. Değerlendirme yapılamazsa (JS bağlamı yok) sayfa ölü sayılır.
+///
+/// `async` sürüm: `jsbridge::eval_json` zaten `spawn_blocking` kullanıyor,
+/// gözcü ipliğinden çağırmak için `block_on` gerekmez.
+#[cfg(desktop)]
+async fn page_alive(app: &AppHandle, label: &str) -> bool {
+    let Some(webview) = app.get_webview(label) else {
+        return false;
+    };
+
+    let script = "JSON.stringify({ rs: String(document.readyState), len: ((document.body && document.body.innerText) || '').replace(/\\s+/g, ' ').trim().length })";
+    let Ok(raw) = jsbridge::eval_json(&webview, script, Duration::from_millis(1_200)).await else {
+        return false;
+    };
+
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&jsbridge::plain(&raw)) else {
+        return false;
+    };
+
+    let ready = value
+        .get("rs")
+        .and_then(|state| state.as_str())
+        .unwrap_or("");
+    let length = value.get("len").and_then(|len| len.as_u64()).unwrap_or(0);
+
+    // Tamamlanmış ya da içerik üretmiş sayfa kurtarma gerektirmez.
+    ready == "complete" || length >= 160
+}
+
+#[cfg(not(desktop))]
+async fn page_alive(_app: &AppHandle, _label: &str) -> bool {
+    false
+}
+
 /* ------------------------------------------------------------------ */
 /* Zaman aşımı bekçisi                                                 */
 /* ------------------------------------------------------------------ */
@@ -406,23 +446,37 @@ pub fn arm(app: &AppHandle, label: &str, url: &str) {
         }
         app.state::<TurboRuntime>().clear_watch(&label);
 
-        // Neden yüklenmedi? DNS mi, zaman aşımı mı, sunucu mu?
-        let result = probe(&url);
-        let code = failure_code(&result);
+        // Kurtarma kararı asenkron verilir: canlılık ölçümü betik köprüsünden
+        // geçer. Gözcü ipliği burada `block_on` **kullanmaz**.
+        tauri::async_runtime::spawn(async move {
+            // Yavaş ama çalışan sayfa: iskelet çizimi sürüyor olabilir.
+            // İçerik varsa kurtarma ekranı açılmaz (YouTube/X/Discord).
+            if page_alive(&app, &label).await {
+                return;
+            }
 
-        emit(
-            &app,
-            TurboEvent {
-                label,
-                kind: "failed",
-                url,
-                code: code.to_string(),
-                message: result.message.clone(),
-                attempt: 0,
-                latency_ms: result.latency_ms,
-                at: now_ms(),
-            },
-        );
+            // Neden yüklenmedi? DNS mi, zaman aşımı mı, sunucu mu?
+            // Sonda **ayrı bloklayıcı iş parçacığında** koşar: yürütücü
+            // (executor) hiçbir zaman DNS/TCP beklemez.
+            let probe_url = url.clone();
+            let result = match tauri::async_runtime::spawn_blocking(move || probe(&probe_url)).await {
+                Ok(value) => value,
+                Err(_) => return,
+            };
+            emit(
+                &app,
+                TurboEvent {
+                    label,
+                    kind: "failed",
+                    url,
+                    code: failure_code(&result).to_string(),
+                    message: result.message.clone(),
+                    attempt: 0,
+                    latency_ms: result.latency_ms,
+                    at: now_ms(),
+                },
+            );
+        });
     });
 }
 
@@ -486,7 +540,11 @@ fn settle_desktop(app: &AppHandle, label: &str, url: &str) {
             return;
         }
 
-        let result = probe(&url);
+        let probe_url = url.clone();
+        let result = match tauri::async_runtime::spawn_blocking(move || probe(&probe_url)).await {
+            Ok(value) => value,
+            Err(_) => return,
+        };
         emit(
             &app,
             TurboEvent {
@@ -541,6 +599,7 @@ pub fn begin_retry(app: &AppHandle, label: &str, url: &str) -> bool {
             }
             attempt += 1;
 
+            // Ayrı std ipliği: sonda UI/yürütücü iş parçacığını bloklamaz.
             let result = probe(&url);
             if !app.state::<TurboRuntime>().is_retrying(&label, token) {
                 return;

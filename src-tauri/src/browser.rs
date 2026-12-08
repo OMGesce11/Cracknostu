@@ -141,10 +141,17 @@ fn create_tab_webview(
     // hesaplanır ve sayfaya gömülür (Ayarlar → Performans ve Ağ).
     let (turbo_script, recovery_script) = turbo::scripts(app, url.as_str());
 
+    // Kimlik seçimi `url` taşınmadan **önce** yapılır.
+    let user_agent = ua::user_agent_for(url.as_str());
+
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
-        // Chrome kimliği: Web Store ve Google “Chrome İndir” uyarısı göstermez.
-        // Platforma göre seçilir (Windows/macOS/Linux/Android Chrome sürümü).
-        .user_agent(&ua::chrome_user_agent())
+        // Kimlik adrese göre seçilir:
+        //   • Google dışı her yer (YouTube dâhil) → **Safari/WebKit**; YouTube
+        //     bu kimlikle VP9/AV1 yerine standart **H.264/MP4** akışı sunar,
+        //     böylece ek GStreamer kodek paketi kurmak gerekmez.
+        //   • google.com ve alt alan adları → Chrome; “Chrome İndir” uyarısı ve
+        //     Chrome Web Store kısıtı yalnızca bu kimlikle kaybolur.
+        .user_agent(&user_agent)
         // Chrome uyumluluk katmanı: `window.chrome` sayfanın kendi
         // betiklerinden **önce** hazır olur (Chrome Web Store “Chrome'a ekle”
         // düğmesi ve Google servisleri bu nesneyi arar).

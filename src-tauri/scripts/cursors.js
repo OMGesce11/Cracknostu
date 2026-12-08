@@ -13,8 +13,42 @@
  *  • Idempotent: betik iki kez çalışsa da tek katman oluşur.
  */
 (() => {
+
+  /*
+   * Sayfa güvenliği: gövdenin tamamı tek bir `try/catch` içinde.
+   * Tek bir betik hatası bile sitenin kendi JavaScript'ini (ve video
+   * oynatıcısını) durdurmaz; konsola hata basılmaz.
+   */
+  try {
   const KEY = "__cnCursors";
   if (window[KEY] && typeof window[KEY].bulk === "function") return;
+
+  /**
+   * DOM işlerini ilk çizimden **sonra** çalıştırır (requestIdleCallback →
+   * DOMContentLoaded → setTimeout). İmleç katmanı sayfa açılışını bekletmez.
+   */
+  const later = (fn) => {
+    const run = () => {
+      try {
+        fn();
+      } catch (_) {
+        /* iş sayfayı etkilemez */
+      }
+    };
+    try {
+      if (typeof requestIdleCallback === "function") {
+        requestIdleCallback(run, { timeout: 900 });
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", run, { once: true });
+        return;
+      }
+    } catch (_) {}
+    setTimeout(run, 0);
+  };
 
   const LAYER_ID = "__cn_cursor_layer";
   const STALE_MS = 3000;
@@ -211,17 +245,22 @@
     },
   };
 
-  mount();
-  document.addEventListener("DOMContentLoaded", mount, { once: false });
-  // SPA'lar `body`'yi değiştirebilir: katmanı geri koy.
-  try {
-    new MutationObserver(() => {
-      if (layer && !layer.isConnected) mount();
-    }).observe(document.documentElement, { childList: true });
-  } catch (_) {
-    /* gözlemci kurulamazsa zararsız */
+  // Katman, gözlemci ve zamanlayıcı **boşta** kurulur: ilk çizim beklemez.
+  later(() => {
+    mount();
+    document.addEventListener("DOMContentLoaded", mount, { once: false });
+    // SPA'lar `body`'yi değiştirebilir: katmanı geri koy.
+    try {
+      new MutationObserver(() => {
+        if (layer && !layer.isConnected) mount();
+      }).observe(document.documentElement, { childList: true });
+    } catch (_) {
+      /* gözlemci kurulamazsa zararsız */
+    }
+    cleaner = window.setInterval(sweep, 1000);
+    window.addEventListener("pagehide", () => window.clearInterval(cleaner));
+  });
+  } catch (error) {
+    /* İmleç katmanı hatası sayfayı etkilemez */
   }
-  cleaner = window.setInterval(sweep, 1000);
-  window.addEventListener("pagehide", () => window.clearInterval(cleaner));
-  void cleaner;
 })();

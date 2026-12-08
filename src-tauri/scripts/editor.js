@@ -20,6 +20,13 @@
  * yoklamasıyla Rust tarafına taşınır, sonuç `ack()` ile burada gösterilir.
  */
 (() => {
+
+  /*
+   * Sayfa güvenliği: gövdenin tamamı tek bir `try/catch` içinde.
+   * Tek bir betik hatası bile sitenin kendi JavaScript'ini (ve video
+   * oynatıcısını) durdurmaz; konsola hata basılmaz.
+   */
+  try {
   if (window.__cnEditor) return;
 
   const INK = "#0F2942";
@@ -889,4 +896,7 @@
     },
     ping: () => true,
   };
+  } catch (error) {
+    /* Düzenleyici hatası sayfanın kendi betiklerini durdurmaz */
+  }
 })();

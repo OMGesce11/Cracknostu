@@ -14,6 +14,13 @@
  * Rust tarafı bu betiği `eval_with_callback` ile yoklar.
  */
 (() => {
+
+  /*
+   * Sayfa güvenliği: gövdenin tamamı tek bir `try/catch` içinde.
+   * Tek bir betik hatası bile sitenin kendi JavaScript'ini (ve video
+   * oynatıcısını) durdurmaz; konsola hata basılmaz.
+   */
+  try {
   if (window.__cnZapper) return;
 
   const STYLE_ID = "__cn_zapper_style";
@@ -329,7 +336,15 @@
   };
 
   // Yeni belge yüklendiğinde (SPA gezinmeleri dahil) kuralları yeniden uygula.
+  // Kurallar **load sonrası** uygulanır: sayfanın ilk çizimi beklemez.
   window.addEventListener("load", () => {
-    if (rules.length > 0) applyRules(rules);
+    try {
+      if (rules.length > 0) applyRules(rules);
+    } catch (error) {
+      /* kural uygulanamazsa sayfa yine açılır */
+    }
   });
+  } catch (error) {
+    /* Zapper hatası sayfanın kendi betiklerini durdurmaz */
+  }
 })();

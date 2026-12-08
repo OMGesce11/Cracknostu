@@ -34,6 +34,7 @@ import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
 import { LayoutPopover } from "./LayoutPopover";
 import { LoadMeter } from "./LoadMeter";
+import { ToolbarDate } from "./ToolbarDate";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
 import type { BridgeTarget, PopularCard } from "../lib/extensionBridge";
@@ -450,6 +451,10 @@ export function Toolbar({
           </button>
           )}
         </form>
+
+        {/* Tarih: yüzen saatin üstünden kaldırıldı; araç çubuğunda,
+            pencere başlığıyla çakışmayan sağ hizada bir etiket. */}
+        <ToolbarDate className="mr-1" />
 
         {/* Adres çubuğu menüsü */}
         <div className={cn("relative", isMobileShell && "ml-auto")} ref={menuRef}>

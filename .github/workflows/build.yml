@@ -70,13 +70,62 @@ jobs:
             build-essential \
             curl wget file
 
+      # Medya kodekleri .AppImage'ın **içine** gömülür (bundleMediaFramework).
+      # Kullanıcı — Arch Linux dâhil — hiçbir ek paket kurmaz, YouTube videoları
+      # kutudan çıktığı gibi oynar (H.264/AAC → libav, HLS/DASH → good/bad).
+      - name: GStreamer medya kodekleri (AppImage içine gömülecek)
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly \
+            gstreamer1.0-libav \
+            gstreamer1.0-gl \
+            gstreamer1.0-tools \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev
+          echo "— GStreamer sürümü —"
+          gst-inspect-1.0 --version
+          echo "— Kodek denetimi —"
+          for plugin in avdec_h264 avdec_aac hlsdl dashdemux videoconvert audioconvert; do
+            if gst-inspect-1.0 "$plugin" >/dev/null 2>&1; then
+              echo "✓ $plugin"
+            else
+              echo "✗ $plugin bulunamadı"; exit 1
+            fi
+          done
+
       - name: Bağımlılıklar
         run: npm ci --no-audit --no-fund
 
       - name: Derle (.AppImage + .deb)
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npm run tauri build -- --bundles deb,appimage
+        run: |
+          # Kodek gömme ayarı kapalıysa sessizce kodeksiz paket üretilmesin.
+          grep -q '"bundleMediaFramework": true' src-tauri/tauri.conf.json
+          npm run tauri build -- --bundles deb,appimage
+
+      - name: AppImage içinde kodek denetimi
+        run: |
+          APPIMAGE=$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -1)
+          echo "Paket: $APPIMAGE ($(du -h "$APPIMAGE" | cut -f1))"
+          chmod +x "$APPIMAGE"
+          rm -rf squashfs-root
+          "$APPIMAGE" --appimage-extract >/dev/null
+          find squashfs-root -maxdepth 5 -type d -name 'gstreamer-1.0' -print | tee /tmp/gstdirs
+          if [ ! -s /tmp/gstdirs ]; then
+            echo "✗ GStreamer eklentileri AppImage içinde bulunamadı"; exit 1
+          fi
+          GSTDIR=$(head -1 /tmp/gstdirs)
+          echo "Eklenti sayısı: $(ls "$GSTDIR" | wc -l)"
+          for lib in libgstlibav.so libgstisomp4.so libgstplayback.so libgstcoreelements.so; do
+            if ls "$GSTDIR"/"$lib" >/dev/null 2>&1; then echo "✓ $lib"; else echo "✗ $lib"; exit 1; fi
+          done
+          rm -rf squashfs-root
 
       - name: Artifacts → Cracknostu-Linux
         uses: actions/upload-artifact@v4

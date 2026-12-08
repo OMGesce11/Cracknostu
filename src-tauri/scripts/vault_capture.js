@@ -14,6 +14,13 @@
  * İlerleme: window.__cnVaultProgress.label
  */
 (function () {
+
+  /*
+   * Sayfa güvenliği: gövdenin tamamı tek bir `try/catch` içinde.
+   * Tek bir betik hatası bile sitenin kendi JavaScript'ini (ve video
+   * oynatıcısını) durdurmaz; konsola hata basılmaz.
+   */
+  try {
   "use strict";
 
   if (window.__cnVaultCapture) return;
@@ -426,4 +433,7 @@
   window.__cnVaultCapture = capture;
   window.__cnVaultEncodeBase64 = encodeBase64;
   window.__cnVaultProgress = null;
+  } catch (error) {
+    /* Yakalama hatası sayfayı etkilemez */
+  }
 })();

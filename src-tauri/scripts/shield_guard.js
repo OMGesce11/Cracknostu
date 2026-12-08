@@ -20,6 +20,11 @@
   if (location.protocol !== "http:" && location.protocol !== "https:") return;
 
   var BLOCKLIST = __CN_BLOCKLIST__;
+  // Hiçbir koşulda engellenmeyen alan adları (sitelerin içerik/medya API'leri).
+  var PROTECTED = __CN_PROTECTED__;
+
+  // Başlangıç betiği sayfayı **asla** bozmaz: tüm gövde korunur.
+  try {
   var PAUSE_KEY = "__cn_shield_paused__";
 
   function siteHost() {
@@ -37,6 +42,32 @@
     } catch (error) {
       return "";
     }
+  }
+
+  /**
+   * Akış/medya dosyası mı? — HLS (`.m3u8`), DASH (`.mpd`), parçalar (`.m4s`,
+   * `.ts`) ve doğrudan video dosyaları (`.mp4`, `.webm`) **asla** engellenmez:
+   * tek bir parçayı kesmek oynatıcıyı sonsuz "hazırlanıyor" ekranında bırakır.
+   */
+  var MEDIA_EXT_RE =
+    /\.(?:m3u8|mpd|m4s|m4v|mp4|webm|ogv|ogg|opus|mkv|mov|m4a|mp3|aac|flac|wav|vtt|ts|cmfv|cmfa)(?:[?#].*)?$/i;
+
+  function isMediaUrl(value) {
+    try {
+      return MEDIA_EXT_RE.test(String(value || ""));
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /** Korunan alan adı mı? (YouTube, Google medya API'leri…) */
+  function isProtected(host) {
+    if (!host) return false;
+    for (var i = 0; i < PROTECTED.length; i += 1) {
+      var domain = PROTECTED[i];
+      if (host === domain || host.slice(-domain.length - 1) === "." + domain) return true;
+    }
+    return false;
   }
 
   function matchHost(host) {
@@ -77,6 +108,9 @@
   function blockedBy(value) {
     if (paused) return false;
     var host = hostOf(value);
+    // İçerik/medya API'leri ve akış dosyaları hiçbir zaman engellenmez.
+    if (isProtected(host)) return false;
+    if (isMediaUrl(value)) return false;
     var category = matchHost(host);
     if (!category) return false;
     record(host, category);
@@ -127,9 +161,13 @@
   var nativeFetch = window.fetch;
   if (typeof nativeFetch === "function") {
     window.fetch = function (input) {
-      var url = typeof input === "string" ? input : input && input.url;
-      if (url && blockedBy(url)) {
-        return Promise.reject(new TypeError("Cracknostu kalkanı engelledi: " + url));
+      try {
+        var url = typeof input === "string" ? input : input && input.url;
+        if (url && blockedBy(url)) {
+          return Promise.reject(new TypeError("Cracknostu kalkanı engelledi: " + url));
+        }
+      } catch (error) {
+        /* kalkan hatası isteği engellemez */
       }
       return nativeFetch.apply(this, arguments);
     };
@@ -277,5 +315,8 @@
     else document.addEventListener("DOMContentLoaded", startWatching, { once: true });
   } catch (error) {
     /* gözlemci kurulamazsa ağ katmanı yine çalışır */
+  }
+} catch (error) {
+    /* kalkan hatası isteği engellemez */
   }
 })();

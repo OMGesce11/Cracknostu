@@ -24,7 +24,8 @@
         "decorations": true,
         "theme": "Light",
         "backgroundColor": "#9EC5EC",
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-gpu-rasterization --enable-zero-copy --ignore-gpu-blocklist --enable-accelerated-video-decode"
       }
     ],
     "security": {
@@ -75,7 +76,7 @@
         "release": "1"
       },
       "appimage": {
-        "bundleMediaFramework": false
+        "bundleMediaFramework": true
       }
     },
     "android": {

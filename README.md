@@ -403,6 +403,135 @@
   sırası, sayfa betiklerinin metinleri, panel/kurtarma ekranı/şeridin gerçek
   render'ı). `npm run build` ve `tsc --noEmit` temiz.
 
+### ADIM 13 — dinamik siteler iskelette takılmıyor, tarih çakışması bitti
+
+Bildirilen iki hata: **YouTube'un video listesi gri iskelet kutularında
+kalıyordu** (başlık ve simge geliyor, içerik gelmiyor) ve **üst ortadaki tarih
+`Cracknostu` pencere başlığının üzerine biniyordu**.
+
+- [x] **Ağ katmanı artık siteleri kıramaz (`turbo.js`).** Üç ayrı hata
+  birleşiyordu: (1) 1,5 MB üstü yanıtların **reddedilmesi**, YouTube'un
+  `youtubei.googleapis.com` JSON yanıtını ve `googlevideo` medya parçalarını
+  düşürüyordu; (2) önbelleğe **JavaScript** yazılıp sonraki açılışta
+  `Application/octet-stream` MIME'ıyla geri verilmesi Polymer tabanlı
+  çalışmayı kırıyordu; (3) `response.clone().arrayBuffer()` zincirindeki
+  yakalanmayan söz reddi isteği sessizce askıda bırakıyordu. Düzeltmeler:
+  `PROTECTED_HOSTS` (`youtube.com`, `youtube-nocookie.com`, `youtu.be`,
+  `ytimg.com`, `ggpht.com`, `googlevideo.com`, `googleapis.com`,
+  `gstatic.com`, `googleusercontent.com`) engel kararından **önce** denetlenir;
+  yanıt boyutu nedeniyle istek **reddedilmez**, yalnızca önbelleğe yazılmaz;
+  `CACHEABLE_RE` JavaScript'i dışlar; `mimeOf()` gerçek `Response` üretir;
+  önbellek okuma/yazma `arrayBuffer` ile ikili güvenli ve asla reddetmez;
+  yol desenleri yalnızca **üçüncü taraf** isteklerde uygulanır (sitenin kendi
+  `/ads/` benzeri yolları kesilmez); `fetch`/`XHR` çağrıları `safeFetch`
+  üzerinden geçer ve tüm gövde `try/catch` ile korunur.
+- [x] **Kurtarma ekranı yanlış alarm vermez.** `recovery.js` artık
+  `hasContent()` ile içerik denetimi yapar: video/`main`/`article`/`form`/
+  tablo ya da 160+ karakter metin varsa **iskelet hâlinde çalışan** sayfaya
+  10 saniye sonra kurtarma ekranı basılmaz; 5xx algılaması yalnızca kısa
+  (<900 karakter) hata sayfalarında geçerlidir. Rust gözcüsü de kurtarma
+  açmadan önce `page_alive()` ile `document.readyState` ve metin uzunluğunu
+  ölçer; yavaş ama canlı sayfa kesilmez.
+- [x] **Şifreli DNS varsayılanı kapalı.** `DEFAULT_DOH = { id: "system" }`,
+  arayüzde **“Sistem Varsayılanı (Kapalı)”** olarak görünür; hiçbir seçim
+  WebKit/WebView komut satırı bayrağı veya ortam değişkeni üretmez (sözleşme
+  testiyle kilitli), bu yüzden DoH seçimi ağ yığınını kilitleyemez.
+- [x] **Tarih artık araç çubuğunda.** Yüzen saat yalnızca saati/dakikayı/
+  saniyeyi gösterir; tarih `ToolbarDate` bileşeniyle araç çubuğunun sağında,
+  diğer düğmelerle aynı hizada tek satırlık sessiz bir etikettir
+  (`data-toolbar-date`), dar pencerede gizlenir ve dakikada bir tazelenir.
+  Böylece sistem pencere başlığıyla çakışma geometrik olarak imkânsızdır.
+- [x] **Doğrulama.** Yeni `npm run test:sites` (53 kontrol: korunan alan
+  adları, boyut reddinin **yokluğu**, JS önbelleğe alınmama, MIME, kurtarma
+  içerik denetimi, Rust `page_alive`, kalkan korunan listesi, WebKit bayrağı
+  yokluğu, DoH varsayılanı ve tarih bileşeninin gerçek render'ı).
+  `npm test` (toplam 15 betik), `tsc --noEmit` ve `npm run build` temiz;
+  Rust tarafı bu ortamda derlenemediği için yalnızca kaynak sözleşmesiyle
+  doğrulandı.
+
+### ADIM 14 — sıfır gecikmeli arka plan motorları
+
+Tüm özellikler açık kalır, ama hiçbiri sayfa açılışını bekletmez ve hiçbiri
+video oynatmayı bozmaz.
+
+- [x] **Bellek içi kural tablosu.** Kalkan artık her istek/yönlendirmede dizi
+  taraması yapmıyor: `PROTECTED_HOSTS` bir `HashSet`, engel listesi bir
+  `HashMap` olarak `OnceLock` ile **bir kez** kurulur ve alan adının
+  etiket sonekleri (`a.b.example.com` → `b.example.com` → `example.com`)
+  üzerinden karma aramasıyla yanıtlanır — mikrosaniyeler. Kilit, dosya
+  okuma veya ağ beklemesi yok.
+- [x] **Sondalar yürütücüyü bekletmez.** DNS/TCP sondası (`probe`) artık
+  `spawn_blocking` ile ayrı iş parçacığında koşar; ağ gözcüsü ve `Finished`
+  doğrulaması bir DNS cevabını beklemez.
+- [x] **Eklenti listesi ve betik gövdeleri bellekte.** `extensions::inject`
+  her gezinmede `extensions.json` ve `.js` dosyalarını diskten okumuyor;
+  `STORE_CACHE` / `SCRIPT_CACHE` ile bellekten servis ediliyor, her
+  yazma/silme `invalidate()` çağırıyor.
+- [x] **Medya asla engellenmez.** Korunan listeye medya CDN'leri eklendi
+  (`cloudfront.net`, `akamaihd.net`, `akamaized.net`, `akamai.net`,
+  `fastly.net`, `b-cdn.net`, `mux.com`, `vimeocdn.com`, `jwplatform.com`,
+  `brightcove.net`, `ttvnw.net`, `scdn.co`, …). Ayrıca **uzantı** kuralı:
+  `.m3u8` (HLS), `.mpd` (DASH), `.m4s`/`.ts` (parça), `.mp4`, `.webm`, `.ogv`,
+  ses dosyaları ve altyazılar sorgu dizesi yok sayılarak korunur — hem Rust
+  (`is_media_url`) hem sayfa betiklerinde (`MEDIA_EXT_RE`).
+- [x] **Şifreli DNS.** Varsayılan **“Sistem Varsayılanı (Kapalı)”**; uygulama
+  hiçbir proxy döngüsü, WebKit/WebView2 komut satırı bayrağı veya ortam
+  değişkeniyle DNS yığınına müdahale etmez. DoH yalnızca **sonda** olarak
+  çalışır (kullanıcı “Bağlantıyı sına” dediğinde tek HTTPS sorgusu).
+- [x] **Hatasız başlangıç betikleri.** Dokuz sayfa betiğinin (`turbo`,
+  `recovery`, `shield_guard`, `zapper`, `editor`, `find`, `reader`, `cursors`,
+  `vault_capture`) tamamı tek IIFE + `try/catch` içinde: tek bir betik hatası
+  sitenin kendi JavaScript'ini durdurmaz, konsola hata basmaz. Eklentiler
+  zaten `onCleanup` sarmalayıcısıyla yakalanıyor.
+- [x] **Ertelenmiş çalışma.** DOM'a dokunan işler (`cleanDom`,
+  `observeResources`, imleç katmanı, zapper kuralları) `requestIdleCallback`
+  ile, desteklenmezse `DOMContentLoaded`/`setTimeout(0)` ile **ilk çizimden
+  sonra** çalışır. Ağ sarmalayıcıları yalnızca `document-start`'ta kurulur
+  (birkaç yüz bayt); ağır iş yoktur.
+- [x] **Oynatıcıya dokunulmaz.** Hiçbir betik `HTMLVideoElement`,
+  `HTMLMediaElement` veya `MediaSource` prototipini yamalamaz (testle
+  kilitli); video yalnızca standart element API'leriyle (kullanıcı açıkça
+  istediğinde hız/atlama) kullanılır.
+- [x] **Donanım hızlandırma açık.** `tune_graphics()` webview oluşmadan önce
+  compositing/DMA-BUF yolunu kapatan ortam değişkenlerini
+  (`WEBKIT_DISABLE_COMPOSITING_MODE`, `WEBKIT_DISABLE_DMABUF_RENDERER`,
+  `LIBGL_ALWAYS_SOFTWARE`, yazılım `GALLIUM_DRIVER`, `GST_VIDEO_SINK=fake`)
+  kaldırır. Windows'ta `additionalBrowserArgs` ile GPU rasterizasyonu, sıfır
+  kopya ve donanımsal video kod çözme açıktır; `--disable-gpu` hiçbir yerde
+  yoktur.
+- [x] **Doğrulama.** Yeni `npm run test:perf` (65 kontrol: bellek içi kural
+  tablosu, medya allowlist'i + uzantı kuralı, betik sarmalayıcıları,
+  `requestIdleCallback`, prototip yamalanmaması, GPU bayrakları, eklenti
+  önbelleği). Rust birim testleri (`shield.rs`: 7 test) `cargo test` ile
+  koşulmalı; bu ortamda Rust derleyicisi yok.
+
+### ADIM 15 — video “kutudan çıktığı gibi”: Safari kimliği + gömülü kodekler
+
+Hiçbir kullanıcı terminalden kodek paketi kurmaz; **Arch Linux dâhil** her
+dağıtımda YouTube videoları doğrudan oynar.
+
+- [x] **Safari WebKit kimliği (User-Agent).** Alt webview'ler artık varsayılan
+  olarak macOS Safari kimliğiyle açılır:
+  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15`.
+  YouTube bu kimliği görünce VP9/AV1 (WebM) yerine **standart H.264/MP4**
+  akışı sunar; WebKitGTK'nın sistem GStreamer eklentileri bunu her dağıtımda
+  oynatır. **Tek istisna `google.com`** (ve alt alan adları): orada Chrome
+  kimliği kullanılır, böylece “Chrome İndir” uyarısı ve Chrome Web Store
+  kısıtı çıkmaz (`ua::user_agent_for`, `ua::is_google_host`).
+- [x] **Kodekler `.AppImage` içinde.** `tauri.conf.json →
+  bundle.linux.appimage.bundleMediaFramework: true` ile linuxdeploy'un
+  GStreamer eklentisi paketlenir; `.github/workflows/build.yml` Linux işi
+  `gstreamer1.0-plugins-base/good/bad/ugly`, `gstreamer1.0-libav`,
+  `gstreamer1.0-gl` ve `gstreamer1.0-tools` paketlerini kurar,
+  `gst-inspect-1.0` ile H.264/AAC/HLS/DASH eklentilerini doğrular, derleme
+  öncesi `bundleMediaFramework` ayarını denetler ve **derleme sonrası
+  AppImage'ı açıp** içinde `usr/lib/gstreamer-1.0/*` (libav, isomp4, playback)
+  dosyalarının gerçekten bulunduğunu doğrular — yoksa iş başarısız olur.
+- [x] **Doğrulama.** Yeni `npm run test:media` (27 kontrol: Safari dizesinin
+  birebir eşleşmesi, google.com istisnası, webview'in adrese göre kimlik
+  seçmesi, `bundleMediaFramework`, iş akışındaki kodek kurulumu ve paket içi
+  denetim). `cargo test` (ua.rs: 6 test) yerelde koşulmalı.
+
 ---
 
 ## Hızlı başlangıç
@@ -461,6 +590,9 @@ npm run test:editor    # Sayfa düzenleyici stüdyosu gerçek DOM'da (jsdom, 53 
 npm run test:bridge    # CWS ↔ GreasyFork köprüsü + Eklenti Köprüsü şeridi (84 doğrulama)
 npm run test:layout    # araç çubuğu garantisi: kırpma + Rust init betiği (38 doğrulama)
 npm run test:turbo     # Turbo + kurtarma motoru: Rust sözleşmesi, betikler, panel render (120 doğrulama)
+npm run test:sites     # dinamik siteler + tarih: korunan alan adları, DoH varsayılanı (54 doğrulama)
+npm run test:perf      # sıfır gecikme + medya güvenliği + GPU bayrakları (65 doğrulama)
+npm run test:media     # Safari kimliği + AppImage içine gömülü kodekler (27 doğrulama)
 npm run test:session   # WebRTC istemcisi (sahte ağ) + site kimlik uyumu + panel render (45 doğrulama)
 npm test               # hepsi birlikte
 npx tsc -p tsconfig.json --noEmit

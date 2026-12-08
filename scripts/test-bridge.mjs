@@ -80,7 +80,10 @@ check("ua: Chrome ana sürümü tek sabitte", /CHROME_MAJOR: &str = "131"/.test(
 check("ua: uygulama izi taşımaz", /looks_like_chrome/.test(uaRs) && uaRs.includes('"Tauri"'));
 check("ua: `chrome_user_agent()` dışa açık", /pub fn chrome_user_agent\(\) -> String/.test(uaRs));
 check("ua: modül kayıtlı", /\nmod ua;/.test(libRs));
-check("ua: alt webview kimlikle oluşturulur", /\.user_agent\(&ua::chrome_user_agent\(\)\)/.test(browserRs));
+check(
+  "ua: alt webview kimliği adrese göre seçilir",
+  /\.user_agent\(&user_agent\)/.test(browserRs) && /ua::user_agent_for\(url\.as_str\(\)\)/.test(browserRs),
+);
 check("ua: mağaza istekleri de tarayıcı kimliğiyle", extensionsRs.includes("&crate::ua::chrome_user_agent()"));
 check("ua: eski `Cracknostu` kimliği kalmadı", !extensionsRs.includes("compatible; Cracknostu/1.0"));
 

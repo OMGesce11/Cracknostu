@@ -13,7 +13,8 @@
 //! "Bu site için kalkanı kapat" tercihi sitenin kendi `localStorage`'ında
 //! saklanır; böylece site bazlı ve gezinmeler arasında kalıcıdır.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -165,6 +166,86 @@ const BLOCKLIST: &[(&str, &str)] = &[
     ("clickaine.com", "zararli"),
 ];
 
+/// **Hiçbir koşulda engellenmeyen** alan adları.
+///
+/// Sitelerin kendi içerik ve medya API'leri: YouTube'un oynatıcısı
+/// `youtubei.googleapis.com` (JSON API), `googlevideo.com` (medya akışı),
+/// `ytimg.com` / `ggpht.com` (küçük resim), `gstatic.com` (statik varlık)
+/// kullanır. Video akışları ayrıca büyük CDN'lerden (CloudFront, Akamai,
+/// Fastly, Mux…) gelir; bu alan adları engel listesine **asla** girmez.
+/// Liste, engel kararından önce O(1) karma aramasıyla denetlenir.
+pub const PROTECTED_HOSTS: &[&str] = &[
+    "youtube.com",
+    "youtube-nocookie.com",
+    "youtu.be",
+    "ytimg.com",
+    "ggpht.com",
+    "googlevideo.com",
+    "googleapis.com",
+    "gstatic.com",
+    "googleusercontent.com",
+    "gvt1.com",
+    "gvt2.com",
+    // ---- Medya / akış CDN'leri ----
+    "cloudfront.net",
+    "akamaihd.net",
+    "akamaized.net",
+    "akamai.net",
+    "fastly.net",
+    "fastlylb.net",
+    "b-cdn.net",
+    "cdn77.org",
+    "cloudflarestream.com",
+    "videodelivery.net",
+    "mux.com",
+    "vimeocdn.com",
+    "vimeo.com",
+    "jwplatform.com",
+    "jwplayer.com",
+    "brightcove.net",
+    "ttvnw.net",
+    "twitch.tv",
+    "scdn.co",
+    "sndcdn.com",
+    "spotifycdn.com",
+    "soundcloud.com",
+    "dailymotion.com",
+    "dmcdn.net",
+];
+
+/// Akış/medya dosya uzantıları. Böyle bir adres **hiçbir zaman** engellenmez:
+/// tek bir HLS/DASH parçasını kesmek oynatıcıyı sonsuz "hazırlanıyor"
+/// ekranında bırakır.
+pub const MEDIA_EXTENSIONS: &[&str] = &[
+    "m3u8", "mpd", "m4s", "m4v", "mp4", "webm", "ogv", "ogg", "opus", "mkv", "mov", "m4a", "mp3",
+    "aac", "flac", "wav", "vtt", "ts", "cmfv", "cmfa",
+];
+
+/// Alan adı → kategori tablosu. Uygulama ömründe **bir kez** kurulur; her
+/// istekte dizi taraması yapılmaz (bkz. `category_for_host`).
+fn rule_map() -> &'static HashMap<&'static str, &'static str> {
+    static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    MAP.get_or_init(|| BLOCKLIST.iter().copied().collect())
+}
+
+/// Korunan alan adları kümesi (bellek içi, bir kez kurulur).
+fn protected_set() -> &'static HashSet<&'static str> {
+    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    SET.get_or_init(|| PROTECTED_HOSTS.iter().copied().collect())
+}
+
+/// Alan adını ve üst etiketlerini üretir: `a.b.example.com` →
+/// `a.b.example.com`, `b.example.com`, `example.com`, `com`.
+fn suffixes(host: &str) -> impl Iterator<Item = &str> + '_ {
+    std::iter::successors(Some(host), |rest| rest.split_once('.').map(|(_, tail)| tail))
+}
+
+/// Korunan bir alan adı mı? (alt alan adları dâhil, karma aramasıyla)
+fn is_protected(host: &str) -> bool {
+    let set = protected_set();
+    suffixes(host).any(|candidate| set.contains(candidate))
+}
+
 /// Engellenen kural sayısı (arayüzde "N kural" olarak gösterilir).
 pub fn rule_count() -> u32 {
     BLOCKLIST.len() as u32
@@ -175,25 +256,26 @@ fn normalize(host: &str) -> String {
     lower.strip_prefix("www.").unwrap_or(&lower).to_string()
 }
 
-fn matches(host: &str, domain: &str) -> bool {
-    if host == domain {
-        return true;
-    }
-    host.len() > domain.len() + 1
-        && host.ends_with(domain)
-        && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
-}
-
 /// Alan adının kategorisini döndürür (engelli değilse `None`).
+///
+/// Sıcak yol: `normalize` + en fazla birkaç `HashSet`/`HashMap` araması
+/// (mikrosaniyeler). Ağ beklemesi, kilit, dosya okuma yok — istek yolunu
+/// hiçbir zaman bloklamaz.
 pub fn category_for_host(host: &str) -> Option<&'static str> {
     let host = normalize(host);
-    if host.is_empty() {
+    if host.is_empty() || is_protected(&host) {
         return None;
     }
-    BLOCKLIST
-        .iter()
-        .find(|(domain, _)| matches(&host, domain))
-        .map(|(_, category)| *category)
+    let map = rule_map();
+    suffixes(&host).find_map(|candidate| map.get(candidate).copied())
+}
+
+/// Akış/medya dosyası mı? (`…/index.m3u8`, `…/seg-1.m4s?sig=…`)
+pub fn is_media_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    let path = lower.split(['?', '#']).next().unwrap_or("");
+    let extension = path.rsplit('.').next().unwrap_or("");
+    MEDIA_EXTENSIONS.contains(&extension)
 }
 
 /// Yalnızca zararlı olarak işaretlenen alan adları için `true`.
@@ -217,7 +299,21 @@ pub fn guard_script() -> String {
     }
     list.push(']');
 
-    GUARD_JS.replace("__CN_BLOCKLIST__", &list)
+    let mut protected = String::with_capacity(PROTECTED_HOSTS.len() * 24);
+    protected.push('[');
+    for (index, domain) in PROTECTED_HOSTS.iter().enumerate() {
+        if index > 0 {
+            protected.push(',');
+        }
+        protected.push('"');
+        protected.push_str(domain);
+        protected.push('"');
+    }
+    protected.push(']');
+
+    GUARD_JS
+        .replace("__CN_BLOCKLIST__", &list)
+        .replace("__CN_PROTECTED__", &protected)
 }
 
 /// Sayfadaki kalkan durumu ve sayaçları.
@@ -290,4 +386,91 @@ pub async fn shield_toggle(
     }
 
     shield_status(app, label).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{category_for_host, guard_script, is_media_url, PROTECTED_HOSTS, BLOCKLIST};
+
+    #[test]
+    fn youtube_media_hosts_are_never_blocked() {
+        for host in [
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "i.ytimg.com",
+            "rr3---sn-abc.googlevideo.com",
+            "youtubei.googleapis.com",
+            "yt3.ggpht.com",
+            "www.gstatic.com",
+        ] {
+            assert_eq!(category_for_host(host), None, "engellenmemeli: {host}");
+        }
+    }
+
+    #[test]
+    fn ads_are_still_blocked() {
+        assert_eq!(category_for_host("ad.doubleclick.net"), Some("reklam"));
+        assert_eq!(category_for_host("www.google-analytics.com"), Some("izleyici"));
+    }
+
+    #[test]
+    fn protect_list_has_no_overlap() {
+        for (domain, _) in BLOCKLIST {
+            assert!(
+                !PROTECTED_HOSTS.contains(domain),
+                "korunan alan adı engel listesinde: {domain}"
+            );
+        }
+    }
+
+    #[test]
+    fn media_cdns_are_protected() {
+        for host in [
+            "d111111abcdef8.cloudfront.net",
+            "cdn.akamaihd.net",
+            "stream.mux.com",
+            "player.vimeo.com",
+            "vod.akamaized.net",
+            "static.fastly.net",
+        ] {
+            assert_eq!(category_for_host(host), None, "medya CDN'i engellenmemeli: {host}");
+        }
+    }
+
+    #[test]
+    fn media_urls_are_detected() {
+        for url in [
+            "https://cdn.example.com/hls/index.m3u8?token=1",
+            "https://cdn.example.com/dash/manifest.mpd",
+            "https://cdn.example.com/seg-0001.m4s",
+            "https://cdn.example.com/clip.mp4#t=10",
+            "https://cdn.example.com/clip.webm",
+            "https://cdn.example.com/INDEX.M3U8",
+        ] {
+            assert!(is_media_url(url), "medya sayılmalı: {url}");
+        }
+        for url in [
+            "https://example.com/article.html",
+            "https://example.com/",
+            "https://example.com/api.json?format=mp4x",
+        ] {
+            assert!(!is_media_url(url), "medya sayılmamalı: {url}");
+        }
+    }
+
+    #[test]
+    fn suffix_lookup_matches_subdomains_only() {
+        // `notdoubleclick.net` engellenmez; `a.doubleclick.net` engellenir.
+        assert_eq!(category_for_host("a.b.doubleclick.net"), Some("reklam"));
+        assert_eq!(category_for_host("notdoubleclick.net"), None);
+    }
+
+    #[test]
+    fn guard_script_carries_protected_list() {
+        let script = guard_script();
+        assert!(!script.contains("__CN_PROTECTED__"));
+        assert!(script.contains("googlevideo.com"));
+        assert!(script.contains("ytimg.com"));
+    }
 }

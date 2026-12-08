@@ -20,8 +20,52 @@ mod zapper;
 use state::AppState;
 use tauri::Manager;
 
+/// Donanım hızlandırmayı **açık** tutan ortam temizliği.
+///
+/// WebKitGTK (Linux) video karelerini GPU üzerinden sunmak için birleştirme
+/// (compositing) ve DMA-BUF yolunu kullanır. Bu yolları kapatan değişkenler
+/// (dağıtım paketlerinde, Flatpak/Snap sarmalayıcılarında sık görülür) video
+/// oynatmayı yazılım çözümlemeye düşürür: kare atlaması, ses/video kayması.
+/// Burada yalnızca **kapatan** değişkenler kaldırılır; başka hiçbir ortam
+/// değişkenine dokunulmaz ve ağ/DNS yığınına müdahale edilmez.
+///
+/// Windows'ta GPU rasterizasyonu, sıfır kopya ve donanımsal video kod çözme
+/// `tauri.conf.json` içindeki `additionalBrowserArgs` ile açılır.
+fn tune_graphics() {
+    // WebKitGTK: birleştirmeyi / DMA-BUF yolunu kapatmaya çalışan değişkenler.
+    for key in [
+        "WEBKIT_DISABLE_COMPOSITING_MODE",
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
+    ] {
+        if std::env::var_os(key).is_some() {
+            std::env::remove_var(key);
+        }
+    }
+
+    // Yazılım OpenGL'e zorlayan değişken (ör. uzak masaüstü araçları).
+    for key in ["LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVER"] {
+        if let Some(value) = std::env::var_os(key) {
+            let text = value.to_string_lossy().to_ascii_lowercase();
+            if key == "LIBGL_ALWAYS_SOFTWARE" || text == "softpipe" || text == "llvmpipe" {
+                std::env::remove_var(key);
+            }
+        }
+    }
+
+    // GStreamer: yazılım video havuzuna sabitleyen kısıt kaldırılır.
+    if std::env::var_os("GST_VIDEO_SINK").is_some() {
+        let value = std::env::var("GST_VIDEO_SINK").unwrap_or_default();
+        if value.to_ascii_lowercase().contains("fake") {
+            std::env::remove_var("GST_VIDEO_SINK");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Webview oluşturulmadan **önce** çalışmalı: GPU/medya yolu hazır olsun.
+    tune_graphics();
+
     tauri::Builder::default()
         .manage(AppState::default())
         // Akıllı hızlandırma ve kurtarma motorunun çalışma zamanı durumu.

@@ -25,6 +25,43 @@
 
   var CONFIG = __CN_TURBO_CONFIG__;
 
+  // Başlangıç betiği sayfayı **asla** bozmaz: tüm gövde korunur.
+  try {
+
+  /**
+   * Ağır/DOM işlerini ilk çizimden **sonra** çalıştırır.
+   *
+   * `requestIdleCallback` varsa tarayıcının boşta olduğu ana bırakır, yoksa
+   * `DOMContentLoaded`, o da olmazsa `setTimeout(0)`. Amaç: hiçbir özellik
+   * sayfanın ilk boyamasını (YouTube'un oynatıcı kabuğu dâhil) bekletmesin.
+   */
+  function later(fn) {
+    function run() {
+      try {
+        fn();
+      } catch (error) {
+        /* iş sayfayı etkilemez */
+      }
+    }
+    try {
+      if (typeof requestIdleCallback === "function") {
+        requestIdleCallback(run, { timeout: 900 });
+        return;
+      }
+    } catch (error) {
+      /* yoksay */
+    }
+    try {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", run, { once: true });
+        return;
+      }
+    } catch (error) {
+      /* yoksay */
+    }
+    setTimeout(run, 0);
+  }
+
   var MAX_BYTES = 1500000;
   var CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
   var CACHE_NAME = "cracknostu-turbo-v1";
@@ -97,13 +134,106 @@
     "bluekai.com", "exelator.com", "tapad.com"
   ];
 
+  /*
+   * **Asla engellenmeyen** alan adları: sitelerin kendi içerik ve medya
+   * API'leri. YouTube'un oynatıcısı `youtubei.googleapis.com` (JSON API),
+   * `googlevideo.com` (medya), `ytimg.com` / `ggpht.com` (küçük resim) ve
+   * `gstatic.com` (statik varlık) kullanır. Bu liste engel kurallarından
+   * **önce** bakılır; böylece hiçbir yol deseni bu trafiği kesemez.
+   */
+  var PROTECTED_HOSTS = [
+    "youtube.com",
+    "youtube-nocookie.com",
+    "youtu.be",
+    "ytimg.com",
+    "ggpht.com",
+    "googlevideo.com",
+    "googleapis.com",
+    "gstatic.com",
+    "googleusercontent.com",
+    "gvt1.com",
+    "gvt2.com"
+  ];
+
+  /*
+   * Medya/CDN alan adları: HLS/DASH parçaları ve video akışları buralardan
+   * gelir. Reklam CDN'i gibi görünseler bile **asla** engellenmezler; bir
+   * parçayı kesmek oynatıcıyı sonsuz "hazırlanıyor" durumunda bırakır.
+   */
+  var MEDIA_HOSTS = [
+    "cloudfront.net",
+    "akamaihd.net",
+    "akamaized.net",
+    "akamai.net",
+    "fastly.net",
+    "fastlylb.net",
+    "b-cdn.net",
+    "cdn77.org",
+    "cloudflarestream.com",
+    "videodelivery.net",
+    "mux.com",
+    "vimeocdn.com",
+    "vimeo.com",
+    "jwplatform.com",
+    "jwplayer.com",
+    "brightcove.net",
+    "ttvnw.net",
+    "twitch.tv",
+    "scdn.co",
+    "sndcdn.com",
+    "spotifycdn.com",
+    "soundcloud.com",
+    "dailymotion.com",
+    "dmcdn.net"
+  ];
+
+  /**
+   * Akış/medya dosya uzantıları: URL'nin sonuna bakılır (sorgu dizesi
+   * yok sayılır). `.m3u8` (HLS manifesti), `.mpd` (DASH), `.m4s`/`.ts`
+   * (parça), `.mp4`/`.webm` (dosya) hiçbir zaman engellenmez.
+   */
+  var MEDIA_EXT_RE = /\.(?:m3u8|mpd|m4s|m4v|mp4|webm|ogv|ogg|opus|mkv|mov|m4a|mp3|aac|flac|wav|vtt|ts|cmfv|cmfa)(?:[?#].*)?$/i;
+
   var HEAVY_PATHS = [
     /\/ads?\//i, /\/adserver\//i, /\/advert/i, /\/banners?\//i,
     /\/prebid/i, /\/gpt\.js/i, /\/analytics\.js/i, /\/gtag\/js/i,
     /\/collect\?/i, /\/beacon\?/i, /\/pixel\?/i, /\/track(ing)?\?/i
   ];
 
-  var ASSET_RE = /\.(?:css|js|mjs|woff2?|ttf|otf|eot|png|jpe?g|gif|webp|avif|svg|ico)(?:[?#].*)?$/i;
+  /*
+   * Önbelleğe alınabilir statikler: yalnızca **içerik değişimi yavaş** olan
+   * türler. JavaScript (`.js`, `.mjs`) bilinçli olarak dışarıda: eski bir
+   * betik kopyası, dinamik sitelerin (YouTube, X, Discord…) uygulama
+   * paketini sürüm uyumsuz hâle getirip sayfayı iskelette bırakabiliyor.
+   */
+  var CACHEABLE_RE = /\.(?:css|woff2?|ttf|otf|eot|png|jpe?g|gif|webp|avif|svg|ico)(?:[?#].*)?$/i;
+
+  /** Uzantı → MIME: yanıt başlığı eksikse doğru türle sunulur. */
+  var MIME_BY_EXT = {
+    css: "text/css; charset=utf-8",
+    woff: "font/woff",
+    woff2: "font/woff2",
+    ttf: "font/ttf",
+    otf: "font/otf",
+    eot: "application/vnd.ms-fontobject",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    avif: "image/avif",
+    svg: "image/svg+xml",
+    ico: "image/x-icon"
+  };
+
+  /** Adresten MIME tahmini (başlık `text/plain` ya da boşsa). */
+  function mimeOf(url, declared) {
+    var type = String(declared || "").toLowerCase();
+    if (type && type.indexOf("text/plain") !== 0 && type !== "application/octet-stream") return type;
+    var match = String(url || "").match(/\.([a-z0-9]+)(?:[?#].*)?$/i);
+    var ext = match ? match[1].toLowerCase() : "";
+    return MIME_BY_EXT[ext] || (type || "application/octet-stream");
+  }
 
   var stats = {
     blocked: 0,
@@ -135,6 +265,21 @@
     return "";
   }
 
+  /** Kaba kayıt alanı (son iki etiket): `www.youtube.com` → `youtube.com`. */
+  function siteOf(host) {
+    if (!host) return "";
+    var parts = host.split(".");
+    return parts.slice(-2).join(".");
+  }
+
+  /** İstek sayfanın kendi alanına mı gidiyor? */
+  function sameSite(value) {
+    var host = hostOf(value);
+    var site = hostOf(location.href);
+    if (!host || !site) return false;
+    return siteOf(host) === siteOf(site);
+  }
+
   function heavyPath(value) {
     try {
       var parsed = new URL(String(value), location.href);
@@ -148,14 +293,41 @@
     return false;
   }
 
+  /** Korunan (asla engellenmeyen) bir alan adı mı? */
+  function protectedHost(value) {
+    var raw = String(value || "");
+    var host = hostOf(raw);
+    if (!host) return false;
+    // 1) Akış/medya dosyası: uzantı tek başına yeterli.
+    if (MEDIA_EXT_RE.test(raw)) return true;
+    // 2) Medya/CDN alan adı.
+    for (var m = 0; m < MEDIA_HOSTS.length; m += 1) {
+      var media = MEDIA_HOSTS[m];
+      if (host === media || host.slice(-(media.length + 1)) === "." + media) return true;
+    }
+    // 3) Site API'leri (YouTube, Google).
+    for (var i = 0; i < PROTECTED_HOSTS.length; i += 1) {
+      var domain = PROTECTED_HOSTS[i];
+      if (host === domain || host.slice(-(domain.length + 1)) === "." + domain) return true;
+    }
+    return false;
+  }
+
   /** İstek engellenmeli mi? Engellenirse sayaç artar. */
   function shouldBlock(value) {
     if (!settings.enabled || !settings.blockHeavy) return false;
     var raw = String(value || "");
     if (!/^https?:/i.test(raw)) return false;
+    // İçerik/medya API'leri hiçbir koşulda engellenmez.
+    if (protectedHost(raw)) return false;
 
     var domain = heavyHost(raw);
-    if (!domain && !heavyPath(raw)) return false;
+    if (!domain) {
+      // Yol desenleri yalnızca **üçüncü taraf** isteklerde uygulanır: sitenin
+      // kendi içerik yolları (`/ads/` benzeri) yanlışlıkla kesilmez.
+      if (!heavyPath(raw)) return false;
+      if (sameSite(raw)) return false;
+    }
 
     stats.blocked += 1;
     var key = domain || hostOf(raw) || "yerel";
@@ -163,11 +335,12 @@
     return true;
   }
 
-  function isAsset(value) {
+  function isCacheable(value) {
     if (!settings.enabled || !settings.cacheAssets) return false;
     var raw = String(value || "");
     if (!/^https?:/i.test(raw)) return false;
-    return ASSET_RE.test(raw);
+    if (shouldBlock(raw)) return false;
+    return CACHEABLE_RE.test(raw);
   }
 
   function blockedError(url) {
@@ -207,43 +380,94 @@
       return Promise.resolve(memory);
     }
 
-    return openCache().then(function (store) {
-      if (!store) return null;
-      return store.match(url).then(function (response) {
-        if (!response) return null;
-        var at = Number(response.headers.get("x-cn-at") || 0);
-        if (!at || Date.now() - at > CACHE_TTL) return null;
-        return response
-          .clone()
-          .text()
-          .then(function (body) {
-            var saved = { body: body, at: at, size: body.length, type: response.headers.get("content-type") || "" };
+    // Önbellek okuması **asla** isteği engellemez: hata hâlinde `null` döner
+    // ve çağıran ağa çıkar.
+    return openCache()
+      .then(function (store) {
+        if (!store) return null;
+        return store.match(url).then(function (response) {
+          if (!response) return null;
+          var at = Number(response.headers.get("x-cn-at") || 0);
+          if (!at || Date.now() - at > CACHE_TTL) return null;
+          var type = response.headers.get("content-type") || "";
+          return response.arrayBuffer().then(function (buffer) {
+            var saved = {
+              body: buffer,
+              at: at,
+              size: buffer.byteLength,
+              type: mimeOf(url, type)
+            };
             memoryCache[url] = saved;
             stats.cacheHits += 1;
             stats.savedBytes += saved.size;
             return saved;
           });
+        });
+      })
+      .catch(function () {
+        return null;
       });
-    });
   }
 
-  function cachePut(url, body, type) {
-    if (!settings.cacheAssets || !body || body.length > MAX_BYTES) return Promise.resolve(false);
-    var record = { body: body, at: Date.now(), size: body.length, type: type || "" };
+  /** Önbellek kaydından taze bir yanıt üretir (yanlış MIME üretmez). */
+  function cachedResponse(url, hit) {
+    try {
+      return new Response(hit.body, {
+        status: 200,
+        headers: { "content-type": mimeOf(url, hit.type), "x-cn-cache": "hit" }
+      });
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function cachePut(url, buffer, type) {
+    if (!settings.cacheAssets || !buffer) return Promise.resolve(false);
+    var size = buffer.byteLength || 0;
+    if (!size || size > MAX_BYTES) return Promise.resolve(false);
+
+    var record = { body: buffer, at: Date.now(), size: size, type: mimeOf(url, type) };
     memoryCache[url] = record;
 
-    return openCache().then(function (store) {
-      if (!store) return true;
-      var headers = { "content-type": record.type || "text/plain", "x-cn-at": String(record.at) };
-      return store
-        .put(url, new Response(body, { status: 200, headers: headers }))
-        .then(function () {
-          return true;
+    return openCache()
+      .then(function (store) {
+        if (!store) return true;
+        var headers = { "content-type": record.type, "x-cn-at": String(record.at) };
+        return store
+          .put(url, new Response(buffer, { status: 200, headers: headers }))
+          .then(function () {
+            return true;
+          })
+          .catch(function () {
+            return true; // bellek kopyası yeterli
+          });
+      })
+      .catch(function () {
+        return false;
+      });
+  }
+
+  /** Yanıtı arka planda önbelleğe alır; hiçbir hata çağırana sızmaz. */
+  function remember(url, response) {
+    try {
+      if (!response || !response.ok || response.type === "opaque") return;
+      var control = (response.headers.get("cache-control") || "").toLowerCase();
+      if (control.indexOf("no-store") !== -1 || control.indexOf("private") !== -1) return;
+      var length = Number(response.headers.get("content-length") || 0);
+      if (length > MAX_BYTES) return;
+
+      response
+        .clone()
+        .arrayBuffer()
+        .then(function (buffer) {
+          return cachePut(url, buffer, response.headers.get("content-type") || "");
         })
         .catch(function () {
-          return true; // bellek kopyası yeterli
+          /* ikili okuma başarısız: önbelleğe alınmaz */
         });
-    });
+    } catch (error) {
+      /* yoksay */
+    }
   }
 
   function clearCache() {
@@ -265,50 +489,59 @@
 
   var nativeFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
 
+  /** Ağ çağrısı: sarmalayıcı hiçbir koşulda isteği kaybettirmez. */
+  function safeFetch(input, init) {
+    if (!nativeFetch) return Promise.reject(new TypeError("fetch kullanılamıyor"));
+    try {
+      return nativeFetch(input, init);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
   if (nativeFetch) {
     window.fetch = function (input, init) {
-      var url = typeof input === "string" ? input : input && input.url ? input.url : "";
-      var method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
-      var cacheable = method === "GET" && isAsset(url);
+      var url = "";
+      try {
+        url = typeof input === "string" ? input : input && input.url ? String(input.url) : "";
+      } catch (error) {
+        url = "";
+      }
 
-      if (shouldBlock(url)) return Promise.reject(blockedError(url));
+      var method = "GET";
+      try {
+        method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+      } catch (error) {
+        method = "GET";
+      }
 
-      if (cacheable) {
-        return cacheGet(url).then(function (hit) {
+      // 1) Yalnızca reklam/izleyici istekleri ağa çıkmadan reddedilir.
+      if (url && shouldBlock(url)) return Promise.reject(blockedError(url));
+
+      // 2) Önbellek yalnızca güvenli statiklerde ve **her zaman** ağa düşecek
+      //    biçimde çalışır: bir aksaklık isteği asla bozmaz.
+      if (method !== "GET" || !isCacheable(url)) return safeFetch(input, init);
+
+      return Promise.resolve()
+        .then(function () {
+          return cacheGet(url);
+        })
+        .catch(function () {
+          return null;
+        })
+        .then(function (hit) {
           if (hit) {
-            return new Response(hit.body, {
-              status: 200,
-              headers: { "content-type": hit.type || "text/plain", "x-cn-cache": "hit" }
-            });
+            var cached = cachedResponse(url, hit);
+            if (cached) return cached;
           }
-          return nativeFetch(input, init).then(function (response) {
-            var length = Number(response.headers.get("content-length") || 0);
-            if (length > MAX_BYTES) {
-              stats.blocked += 1;
-              stats.heavyBlocked += 1;
-              return Promise.reject(blockedError(url));
-            }
-            response
-              .clone()
-              .text()
-              .then(function (body) {
-                return cachePut(url, body, response.headers.get("content-type") || "");
-              })
-              .catch(function () {});
+          return safeFetch(input, init).then(function (response) {
+            // Yanıt indikten sonra **boyut nedeniyle reddetme yok**: büyük bir
+            // yanıtı geri çevirmek indirmeyi geri almaz, yalnızca sayfayı
+            // kilitler (dinamik sitelerin iskelette kalma nedeni buydu).
+            remember(url, response);
             return response;
           });
         });
-      }
-
-      return nativeFetch(input, init).then(function (response) {
-        var length = Number(response.headers.get("content-length") || 0);
-        if (length > MAX_BYTES) {
-          stats.blocked += 1;
-          stats.heavyBlocked += 1;
-          return Promise.reject(blockedError(url));
-        }
-        return response;
-      });
     };
   }
 
@@ -316,37 +549,27 @@
     var openNative = window.XMLHttpRequest.prototype.open;
     var sendNative = window.XMLHttpRequest.prototype.send;
 
-    window.XMLHttpRequest.prototype.open = function (method, url) {
-      this.__cnTurboUrl = String(url || "");
-      this.__cnTurboBlocked = shouldBlock(this.__cnTurboUrl);
-      return openNative.apply(this, arguments);
-    };
+    try {
+      window.XMLHttpRequest.prototype.open = function (method, url) {
+        this.__cnTurboUrl = String(url || "");
+        this.__cnTurboBlocked = shouldBlock(this.__cnTurboUrl);
+        return openNative.apply(this, arguments);
+      };
 
-    window.XMLHttpRequest.prototype.send = function () {
-      if (this.__cnTurboBlocked) {
-        try {
-          this.abort();
-        } catch (error) {
-          /* yoksay */
-        }
-        return undefined;
-      }
-      var xhr = this;
-      xhr.addEventListener("readystatechange", function () {
-        if (xhr.readyState !== 2) return;
-        var length = Number(xhr.getResponseHeader("content-length") || 0);
-        if (length > MAX_BYTES) {
-          stats.blocked += 1;
-          stats.heavyBlocked += 1;
+      window.XMLHttpRequest.prototype.send = function () {
+        if (this.__cnTurboBlocked) {
           try {
-            xhr.abort();
+            this.abort();
           } catch (error) {
             /* yoksay */
           }
+          return undefined;
         }
-      });
-      return sendNative.apply(this, arguments);
-    };
+        return sendNative.apply(this, arguments);
+      };
+    } catch (error) {
+      /* XHR sarmalanamazsa sayfa yine çalışır */
+    }
   }
 
   if (navigator.sendBeacon) {
@@ -364,31 +587,40 @@
   function cleanDom() {
     if (!settings.enabled || !settings.blockHeavy) return;
 
-    var frames = document.querySelectorAll("iframe[src], frame[src]");
-    for (var i = 0; i < frames.length; i += 1) {
-      var frame = frames[i];
-      if (!shouldBlock(frame.src)) continue;
-      frame.setAttribute("data-cn-blocked", "1");
-      frame.remove();
-    }
+    // DOM müdahalesi hiçbir zaman sayfayı durdurmaz: hata yutulur.
+    try {
+      var frames = document.querySelectorAll("iframe[src], frame[src]");
+      for (var i = 0; i < frames.length; i += 1) {
+        var frame = frames[i];
+        if (!shouldBlock(frame.src)) continue;
+        frame.setAttribute("data-cn-blocked", "1");
+        frame.remove();
+      }
 
-    var scripts = document.querySelectorAll("script[src]");
-    for (var s = 0; s < scripts.length; s += 1) {
-      var script = scripts[s];
-      if (!shouldBlock(script.src)) continue;
-      script.setAttribute("data-cn-blocked", "1");
-      script.remove();
-    }
+      var scripts = document.querySelectorAll("script[src]");
+      for (var s = 0; s < scripts.length; s += 1) {
+        var script = scripts[s];
+        if (!shouldBlock(script.src)) continue;
+        script.setAttribute("data-cn-blocked", "1");
+        script.remove();
+      }
 
-    // Görseller: görünmeyen alttaki görseller tembel yüklenir.
-    var images = document.querySelectorAll("img:not([loading])");
-    for (var k = 0; k < images.length; k += 1) {
-      images[k].setAttribute("loading", "lazy");
-      images[k].setAttribute("decoding", "async");
+      // Görseller: görünmeyen alttaki görseller tembel yüklenir.
+      var images = document.querySelectorAll("img:not([loading])");
+      for (var k = 0; k < images.length; k += 1) {
+        images[k].setAttribute("loading", "lazy");
+        images[k].setAttribute("decoding", "async");
+      }
+    } catch (error) {
+      /* yoksay */
     }
   }
 
-  /** 1,5 MB üstü kaynakları hatırla: bir sonraki istekte engellenir. */
+  /**
+   * 1,5 MB üstü kaynaklar yalnızca **sayılır**: getirildikten sonra geri
+   * çevrilemezler, geri çevirmek ise medya API'lerini (YouTube) kilitler.
+   * Sayaç, panelde "kazanılan veri" olarak gösterilir.
+   */
   var oversized = Object.create(null);
 
   function observeResources() {
@@ -497,19 +729,13 @@
     isTextMode: function () {
       return !!settings.textMode;
     },
-    shouldBlock: function (url) {
-      return heavyHost(url) !== "" || heavyPath(url);
-    },
+    shouldBlock: shouldBlock,
     config: CONFIG
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", cleanDom, { once: true });
-  } else {
-    cleanDom();
-  }
-
-  observeResources();
+  // DOM temizliği ve kaynak gözlemcisi **boşta** kurulur: ilk çizim beklemez.
+  later(cleanDom);
+  later(observeResources);
 
   // Sekme kapanırken sayaçlar kaybolmasın diye küçük bir özet bırakılır.
   window.addEventListener("pagehide", function () {
@@ -519,4 +745,7 @@
       /* yoksay */
     }
   });
+} catch (error) {
+    /* Turbo bir aksaklıkta kendini kapatır, sayfa çalışmaya devam eder */
+  }
 })();

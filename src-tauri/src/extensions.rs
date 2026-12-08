@@ -26,6 +26,7 @@
 // Mobilde alt webview olmadığı için enjeksiyon yolu kullanılmaz.
 #![cfg_attr(mobile, allow(dead_code, unused_imports))]
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -121,6 +122,24 @@ const BUILTINS: &[Builtin] = &[
 /// Eklenti dizininin eşzamanlı erişimini serileştirir.
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
+/// **Bellek içi kopya**: sayfa yüklenirken (her gezinmede) disk okunmaz.
+///
+/// `extensions::inject` `on_page_load` içinden çağrılır; orada dosya okumak
+/// sayfa açılışını bekletir. Liste ve betik gövdeleri bir kez okunup önbelleğe
+/// alınır, her yazma/silme işleminde geçersiz kılınır.
+static STORE_CACHE: Mutex<Option<Store>> = Mutex::new(None);
+static SCRIPT_CACHE: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Önbellekleri geçersiz kılar (yazma/silme sonrası çağrılır).
+fn invalidate() {
+    if let Ok(mut guard) = STORE_CACHE.lock() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = SCRIPT_CACHE.lock() {
+        *guard = None;
+    }
+}
+
 /// Kullanıcının eklediği özel betik.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -179,13 +198,25 @@ fn index_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn load(app: &AppHandle) -> Store {
+    // 1) Bellekte varsa disk hiç okunmaz (mikrosaniyeler).
+    if let Ok(guard) = STORE_CACHE.lock() {
+        if let Some(cached) = guard.as_ref() {
+            return cached.clone();
+        }
+    }
+
     let _guard = STORE_LOCK.lock();
 
-    index_path(app)
+    let store = index_path(app)
         .filter(|path| path.exists())
         .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|raw| serde_json::from_str::<Store>(&raw).ok())
-        .unwrap_or_default()
+    .and_then(|raw| serde_json::from_str::<Store>(&raw).ok())
+    .unwrap_or_default();
+
+    if let Ok(mut guard) = STORE_CACHE.lock() {
+        *guard = Some(store.clone());
+    }
+    store
 }
 
 fn save(app: &AppHandle, store: &Store) -> Result<(), String> {
@@ -198,7 +229,11 @@ fn save(app: &AppHandle, store: &Store) -> Result<(), String> {
 
     let raw = serde_json::to_string_pretty(store)
         .map_err(|error| format!("Eklenti listesi serileştirilemedi: {error}"))?;
-    fs::write(&path, raw).map_err(|error| format!("Eklenti listesi yazılamadı: {error}"))
+    let written = fs::write(&path, raw).map_err(|error| format!("Eklenti listesi yazılamadı: {error}"));
+    if written.is_ok() {
+        invalidate();
+    }
+    written
 }
 
 fn write_script(app: &AppHandle, file: &str, code: &str) -> Result<(), String> {
@@ -206,10 +241,28 @@ fn write_script(app: &AppHandle, file: &str, code: &str) -> Result<(), String> {
         .ok_or_else(|| "Uygulama veri klasörü bulunamadı".to_string())?
         .join(SCRIPT_DIR);
     fs::create_dir_all(&dir).map_err(|error| format!("Betik klasörü oluşturulamadı: {error}"))?;
-    fs::write(dir.join(file), code).map_err(|error| format!("Betik yazılamadı: {error}"))
+    let written = fs::write(dir.join(file), code).map_err(|error| format!("Betik yazılamadı: {error}"));
+    if written.is_ok() {
+        invalidate();
+    }
+    written
 }
 
 fn read_script(app: &AppHandle, file: &str) -> Option<String> {
+    // Betik gövdeleri de bellekte tutulur: gezinme başına disk okuması yok.
+    if let Ok(mut guard) = SCRIPT_CACHE.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        if let Some(code) = map.get(file).cloned() {
+            return Some(code);
+        }
+        let code = read_script_disk(app, file)?;
+        map.insert(file.to_string(), code.clone());
+        return Some(code);
+    }
+    read_script_disk(app, file)
+}
+
+fn read_script_disk(app: &AppHandle, file: &str) -> Option<String> {
     let dir = ext_dir(app)?.join(SCRIPT_DIR);
     fs::read_to_string(dir.join(file)).ok()
 }
@@ -297,7 +350,12 @@ fn wrap(id: &str, code: &str) -> String {
 __CN_CODE__
     })(function (fn) { if (typeof fn === "function") { __cleanups.push(fn); } });
   } catch (error) {
-    console.warn("[cracknostu] eklenti çalıştırılamadı:", __CN_ID__, error);
+    /* Konsola hata basılmaz: site konsolu temiz kalır. Hata sessizce
+       kaydedilir (Ayarlar → Eklentiler teşhisi için okunabilir). */
+    try {
+      var store = (window.__cnExtErrors = window.__cnExtErrors || {});
+      store[__CN_ID__] = String((error && error.message) || error);
+    } catch (ignored) {}
   }
 })();"#;
 
@@ -461,6 +519,7 @@ pub fn extensions_remove(app: AppHandle, id: String) -> Result<Vec<ExtensionStat
 
     if let Some(dir) = ext_dir(&app) {
         let _ = fs::remove_file(dir.join(SCRIPT_DIR).join(format!("{id}.js")));
+        invalidate();
     }
 
     save(&app, &store)?;

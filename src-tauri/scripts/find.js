@@ -9,6 +9,13 @@
  * değiştirilmez: her düğüm `Range` ile sarılır ve `highlight` kaydı tutulur.
  */
 (() => {
+
+  /*
+   * Sayfa güvenliği: gövdenin tamamı tek bir `try/catch` içinde.
+   * Tek bir betik hatası bile sitenin kendi JavaScript'ini (ve video
+   * oynatıcısını) durdurmaz; konsola hata basılmaz.
+   */
+  try {
   if (window.__cnFind) return;
 
   const STYLE_ID = "__cn_find_style";
@@ -162,4 +169,7 @@
     /** Testler için: vurgu API'si yoksa da eşleşme sayısı doğru mu? */
     count: (query) => collect(String(query || "")).length,
   };
+  } catch (error) {
+    /* Bul hatası sayfanın kendi betiklerini durdurmaz */
+  }
 })();

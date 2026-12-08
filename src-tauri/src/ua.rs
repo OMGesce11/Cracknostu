@@ -1,17 +1,23 @@
-//! Tarayıcı kimliği (User-Agent) — Chrome Web Store uyumluluğu.
+//! Tarayıcı kimliği (User-Agent) — medya uyumluluğu + mağaza uyumluluğu.
 //!
-//! Alt webview'ler (sekme sayfaları) varsayılan WebKitGTK kimliğiyle açılınca
-//! Google'ın özellik denetimi “tarayıcınız güncel değil / Chrome İndir”
-//! uyarısı gösteriyor, Chrome Web Store ise eklenti sayfasını kısıtlıyordu.
-//! Bu modül platforma uygun **güncel masaüstü Chrome** kimliğini üretir;
-//! `browser.rs` her alt webview'i bu kimlikle oluşturur.
+//! **Varsayılan kimlik artık macOS Safari/WebKit'tir.** WebKitGTK, Chromium'un
+//! aksine H.264/MP4 akışını sistem GStreamer eklentileriyle oynatır. YouTube,
+//! kendisini Chrome sanan bir tarayıcıya VP9/AV1 (WebM) akışı gönderir; bu
+//! kodekler her dağıtımda hazır olmadığı için video “sonsuz yükleniyor”
+//! durumunda kalabiliyordu. Safari kimliğiyle YouTube **standart H.264/MP4**
+//! akışı sunar ve video kutudan çıktığı gibi oynar (Arch Linux dâhil, ek
+//! `gstreamer` paketi kurmadan).
 //!
-//! Kimlik tek yerden yönetilir: `CHROME_MAJOR` güncellenince tüm platformlar
-//! aynı sürümü bildirir. Kimlikte “Tauri”, “Cracknostu” veya “WebKitGTK” gibi
-//! uygulamaya özgü iz kalmaz; siteler tarayıcıyı tam uyumlu Chrome görür.
+//! Tek istisna **google.com**'dur: Google'ın “Chrome İndir” uyarısı ve Chrome
+//! Web Store kısıtı yalnızca Chrome kimliğiyle kaybolur; bu yüzden google.com
+//! ve alt alan adlarında Chrome kimliği kullanılır (`user_agent_for`).
 //!
-//! Örnek (Linux):
-//! `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36`
+//! Her iki kimlik de tek yerden yönetilir (`CHROME_MAJOR`, `SAFARI_IDENTITY`);
+//! “Tauri”, “Cracknostu”, “WebKitGTK” gibi uygulama izleri taşımaz.
+//!
+//! Örnekler:
+//! - varsayılan: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15`
+//! - google.com: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36`
 
 /// Taklit edilen Chrome ana sürümü.
 pub const CHROME_MAJOR: &str = "131";
@@ -55,6 +61,49 @@ fn platform() -> &'static str {
 /// Mobil kimliklerde `Mobile` işareti bulunur (Google bu ayrımı denetler).
 fn is_mobile() -> bool {
     cfg!(any(target_os = "android", target_os = "ios"))
+}
+
+/// Standart **macOS Safari / WebKit** kimliği.
+///
+/// YouTube bu kimliği görünce H.264/MP4 (`video/mp4; codecs="avc1…"`) sunar;
+/// VP9/AV1 (WebM) yolu hiç denenmez, dolayısıyla eksik kodek sorunu çıkmaz.
+pub const SAFARI_IDENTITY: &str =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15";
+
+/// Safari kimliği (sahiplik gerekmesin diye `String`).
+pub fn safari_user_agent() -> String {
+    SAFARI_IDENTITY.to_string()
+}
+
+/// Adresteki alan adını (küçük harf, port ve kullanıcı bilgisi olmadan) çıkarır.
+fn host_of(url: &str) -> String {
+    let after_scheme = url.split("://").nth(1).unwrap_or(url);
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    let without_user = authority.rsplit('@').next().unwrap_or(authority);
+    let host = without_user.split(':').next().unwrap_or(without_user);
+    host.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// `google.com` ya da alt alan adı mı? (yalnızca burada Chrome kimliği kullanılır)
+pub fn is_google_host(url: &str) -> bool {
+    let host = host_of(url);
+    host == "google.com" || host.ends_with(".google.com")
+}
+
+/// Adrese göre kimlik: **google.com → Chrome**, diğer her yer → Safari.
+///
+/// Alt webview oluşturulurken `browser.rs` bu fonksiyonu çağırır; böylece
+/// YouTube/HLS siteleri Safari kimliğiyle H.264 alır, Google servisleri ise
+/// “tarayıcınız güncel değil” uyarısı göstermez.
+pub fn user_agent_for(url: &str) -> String {
+    if is_google_host(url) {
+        chrome_user_agent()
+    } else {
+        safari_user_agent()
+    }
 }
 
 /// Alt webview'lere verilecek kullanıcı kimliği.
@@ -103,6 +152,47 @@ mod tests {
         let ua = chrome_user_agent();
         for leak in ["Tauri", "Cracknostu", "WebKitGTK", "wry"] {
             assert!(!ua.contains(leak), "{leak} sızmamalı");
+        }
+    }
+
+    #[test]
+    fn safari_kimligi_birebir_istenen_dize() {
+        assert_eq!(
+            safari_user_agent(),
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+        );
+        let ua = safari_user_agent();
+        assert!(ua.starts_with("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"));
+        assert!(ua.contains("Version/17.6"));
+        assert!(!ua.contains("Chrome/"), "Safari kimliğinde Chrome izi olmamalı");
+    }
+
+    #[test]
+    fn varsayilan_kimlik_safari() {
+        for url in [
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://m.twitch.tv/",
+            "https://example.com/",
+            "https://notgoogle.com/",
+            "https://google.com.evil.test/",
+        ] {
+            assert_eq!(user_agent_for(url), safari_user_agent(), "Safari beklenirdi: {url}");
+        }
+    }
+
+    #[test]
+    fn google_alinan_adinda_chrome_kimligi() {
+        for url in [
+            "https://google.com/",
+            "https://www.google.com/search?q=cracknostu",
+            "https://accounts.google.com/",
+            "http://google.com:443/",
+            "https://user@google.com/",
+        ] {
+            let ua = user_agent_for(url);
+            assert!(ua.contains(&format!("Chrome/{CHROME_MAJOR}.")), "Chrome beklenirdi: {url}");
+            assert!(!ua.contains("Version/17.6"));
         }
     }
 

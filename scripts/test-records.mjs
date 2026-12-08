@@ -125,7 +125,7 @@ check(
   "dohLabel: özel adres alan adını gösterir",
   dohLabel({ id: "custom", custom: "https://dns.ornek.com/dns-query" }) === "dns.ornek.com",
 );
-check("dohLabel: sistem", dohLabel(DEFAULT_DOH) === "Sistem Varsayılanı");
+check("dohLabel: sistem (DoH kapalı)", dohLabel(DEFAULT_DOH) === "Sistem Varsayılanı (Kapalı)");
 
 /* -------------------------------- find.js ------------------------------ */
 
