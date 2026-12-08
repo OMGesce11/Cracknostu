@@ -228,6 +228,23 @@ export async function tabHistory(label: string, direction: "back" | "forward"): 
   }
 }
 
+/**
+ * Arka plan sekmesini **hafif uykuya** alır (Akıllı RAM Tasarrufu).
+ *
+ * Sayfanın alt webview'i kapatılır (RAM ve donanım çözücüleri serbest kalır),
+ * kaydırma konumu Rust tarafında saklanır. `true` dönerse sekme uyudu;
+ * `false` ise uyutulmadı (ses/video oynuyor ya da webview yok).
+ */
+export async function hibernateTab(label: string): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    return await invoke<boolean>("tab_hibernate", { label });
+  } catch (error) {
+    warn("tab_hibernate", error);
+    return false;
+  }
+}
+
 /** Tüm sekme webview'lerini kapatır (ör. pencere kapanırken). */
 export async function closeAllTabWebviews(): Promise<void> {
   if (!isTauriRuntime) return;

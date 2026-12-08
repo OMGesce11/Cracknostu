@@ -29,8 +29,8 @@ use tauri::{
 
 use crate::state::AppState;
 use crate::{
-    chrome, cursors, editor, extensions, finder, location, reader, seal, shield, turbo, ua, vault,
-    zapper,
+    chrome, cursors, editor, extensions, finder, jsbridge, location, media, reader, seal, shield,
+    turbo, ua, vault, zapper,
 };
 
 /// Ana pencerenin etiketi.
@@ -161,6 +161,10 @@ fn create_tab_webview(
         // pushState/replaceState/popstate burada yakalanır; Rust `tab_location`
         // ile okur. Sayfaya IPC verilmez.
         .initialization_script(location::SCRIPT)
+        // Video tamponu temizliği: ekran dışındaki eski <video> öğelerinin
+        // çözücü/tamponları bırakılır (RAM sızıntısı koruması). Yalnızca ana
+        // çerçevede çalışır, oynatılan videoya dokunmaz.
+        .initialization_script(media::CLEANUP_SCRIPT)
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
@@ -263,6 +267,23 @@ fn create_tab_webview(
                 }
             }
 
+            // Uykuya alınmış sekme geri yüklendi: kaldığı yerden devam eder.
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                let offset = webview
+                    .app_handle()
+                    .state::<AppState>()
+                    .take_sleep_offset(webview.label());
+                if let Some(offset) = offset.filter(|value| *value > 0.0) {
+                    // Sayfa yüksekliği gecikmeli oluşabildiği için üç kez denenir.
+                    let script = format!(
+                        "try {{ window.scrollTo(0, {offset}); \
+                        setTimeout(function () {{ window.scrollTo(0, {offset}); }}, 150); \
+                        setTimeout(function () {{ window.scrollTo(0, {offset}); }}, 600); }} catch (e) {{}}"
+                    );
+                    let _ = webview.eval(script);
+                }
+            }
+
             // Kayıtlı zapper kuralları her yüklemede yeniden uygulanır.
             if matches!(payload.event(), PageLoadEvent::Finished) {
                 zapper::apply_for(&webview, payload.url().as_str());
@@ -329,13 +350,18 @@ fn create_tab_webview(
         })
         .devtools(cfg!(debug_assertions));
 
-    window
+    let child = window
         .add_child(
             builder,
             LogicalPosition::new(x, y),
             LogicalSize::new(width.max(1.0), height.max(1.0)),
         )
         .map_err(to_string_err)?;
+
+    // Otomatik oynatma: kullanıcı etkileşimi beklenmez (YouTube Shorts'ta
+    // ikinci/üçüncü videonun açılmamasının nedeni buydu). MediaStream ve
+    // MediaSource ayarları da burada açılır.
+    media::apply_autoplay(&child);
 
     Ok(())
 }
@@ -553,8 +579,86 @@ pub async fn tab_close(
     label: String,
 ) -> Result<(), String> {
     close_child_webview(&app, &label)?;
+    state.forget_sleep_offset(&label);
     state.remove_owned_webview(webview.label(), &label);
     Ok(())
+}
+
+/// Uykuya alınan sekmede oynatma sürüyor mu ve kaydırma konumu ne?
+const SLEEP_PROBE: &str = "JSON.stringify({ \
+    playing: (function () { \
+        var media = document.querySelectorAll('video, audio'); \
+        for (var i = 0; i < media.length; i += 1) { \
+            var item = media[i]; \
+            if (!item.paused && !item.ended && item.readyState > 0) return true; \
+        } \
+        return false; \
+    })(), \
+    y: (window.scrollY || window.pageYOffset || 0) \
+})";
+
+/// Arka plan sekmesini **hafif uykuya** alır (Akıllı RAM Tasarrufu).
+///
+/// Sayfa webview'i kapatılır (belleği boşaltılır); sekmenin başlığı, simgesi
+/// ve adresi arayüzde kalır. Kaydırma konumu `AppState` içinde saklanır ve
+/// sekme yeniden açıldığında sayfa **kaldığı yerden** devam eder.
+///
+/// Ses/video oynatan sekme uyutulmaz (müzik arka planda çalmaya devam eder);
+/// bu durumda `false` döner ve arayüz bir sonraki turda yeniden dener.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn tab_hibernate(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+    label: String,
+) -> Result<bool, String> {
+    // Yalnızca bu pencerenin sekmeleri uyutulabilir.
+    if !state
+        .owned_webviews(webview.label())
+        .iter()
+        .any(|item| item == &label)
+    {
+        return Ok(false);
+    }
+
+    let Some(child) = app.get_webview(&label) else {
+        // Webview zaten yok: sekme uykuda sayılır.
+        return Ok(true);
+    };
+
+    let probe = jsbridge::eval_json(
+        &child,
+        SLEEP_PROBE,
+        std::time::Duration::from_millis(600),
+    )
+    .await;
+
+    let mut offset = 0.0_f64;
+    if let Ok(raw) = probe {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&jsbridge::plain(&raw)) {
+            if value
+                .get("playing")
+                .and_then(|item| item.as_bool())
+                .unwrap_or(false)
+            {
+                return Ok(false);
+            }
+            offset = value.get("y").and_then(|item| item.as_f64()).unwrap_or(0.0);
+        }
+    }
+
+    state.set_sleep_offset(&label, if offset.is_finite() { offset.max(0.0) } else { 0.0 });
+    close_child_webview(&app, &label)?;
+    state.remove_owned_webview(webview.label(), &label);
+    Ok(true)
+}
+
+/// Mobilde ayrı webview yoktur; uyutma isteği sessizce yok sayılır.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn tab_hibernate() -> Result<bool, String> {
+    Ok(false)
 }
 
 /// Sekmeyi yeniden yükler.

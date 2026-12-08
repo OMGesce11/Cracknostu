@@ -52,6 +52,7 @@ import {
   isTauriRuntime,
   mergeAllWindows,
   onMergeTabs,
+  hibernateTab,
   onTabEvent,
   readLocation,
   reloadTabWebview,
@@ -94,6 +95,7 @@ import {
   normalizeLocation,
   type HistoryRequest,
 } from "./lib/location";
+import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate } from "./lib/memory";
 import { isVerticalTabBar } from "./lib/layout";
 import { overlayInset, setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
@@ -277,6 +279,13 @@ export default function App() {
    */
   const lastLocation = useRef<Record<string, { doc: string; seq: number }>>({});
   /**
+   * Etiket → sekmenin **arka plana geçtiği** an.
+   *
+   * Akıllı RAM Tasarrufu bu süreyi kullanır: 5 dakikadan uzun süre görünmeyen
+   * sekmenin webview'i kapatılır (hafif uyku).
+   */
+  const backgroundSince = useRef<Record<string, number>>({});
+  /**
    * En son gönderilen yerleşimin imzası ve zamanı.
    *
    * Yerleşim artık **anında** (gecikmesiz) gönderiliyor; aynı geometrinin her
@@ -302,6 +311,8 @@ export default function App() {
     pageUrl,
     replaceUrl,
     syncUrl,
+    sleepTab,
+    wakeTab,
     setLoading,
     setTitle,
   } = browser;
@@ -1020,6 +1031,99 @@ export default function App() {
     };
   }, [activeLabel, activeUrl, pageUrl, replaceUrl, syncUrl]);
 
+  /* ---------- Akıllı RAM Tasarrufu (arka plan sekmelerini uyut) ---------- */
+
+  /** Görünür sekmeler: etkin sekme + bölünmüş görünümdeki paneller. */
+  const visibleTabs = useMemo(
+    () => (browser.panes.length > 0 ? browser.panes : [activeTab]),
+    [browser.panes, activeTab],
+  );
+
+  // Arka plan süresi yalnızca görünmeyen sekmelerde işler.
+  useEffect(() => {
+    const stamp = Date.now();
+    const visible = new Set(visibleTabs.map((tab) => tab.id));
+
+    for (const tab of browser.tabs) {
+      if (visible.has(tab.id)) {
+        delete backgroundSince.current[tab.label];
+      } else if (!backgroundSince.current[tab.label]) {
+        backgroundSince.current[tab.label] = stamp;
+      }
+    }
+
+    // Kapanan sekmelerin kaydı temizlenir.
+    for (const label of Object.keys(backgroundSince.current)) {
+      if (!browser.tabs.some((tab) => tab.label === label)) {
+        delete backgroundSince.current[label];
+      }
+    }
+  }, [browser.tabs, visibleTabs]);
+
+  /**
+   * Uygunluk taraması: 30 saniyede bir çalışır, **yalnızca** eşiği aşmış
+   * arka plan sekmelerini uyutur. Ses/video oynatan sekme Rust tarafında
+   * reddedilir (`tab_hibernate` → `false`) ve bir sonraki turda yeniden denenir.
+   */
+  useEffect(() => {
+    if (!isTauriRuntime || !preferences.turbo.sleepTabs) return;
+    const sleepAfter = preferences.turbo.sleepAfterMs;
+
+    const sweep = () => {
+      const stamp = Date.now();
+      const visible = new Set(visibleTabs.map((tab) => tab.id));
+
+      for (const tab of tabsRef.current) {
+        const idle = backgroundFor(backgroundSince.current[tab.label], stamp);
+        const sleepable = shouldHibernate(
+          {
+            url: tab.url,
+            loading: tab.loading,
+            sleeping: tab.sleeping,
+            active: tab.id === activeTab.id,
+            visible: visible.has(tab.id),
+            backgroundFor: idle,
+          },
+          sleepAfter,
+        );
+        if (!sleepable) continue;
+
+        // Durum yalnızca webview gerçekten kapandıysa "uyuyor" olur.
+        void hibernateTab(tab.label).then((slept) => {
+          if (!slept) return;
+          delete renderedUrl.current[tab.label];
+          delete lastLocation.current[tab.label];
+          delete historyRequest.current[tab.label];
+          delete pendingNav.current[tab.label];
+          sleepTab(tab.id);
+        });
+      }
+    };
+
+    const timer = window.setInterval(sweep, SLEEP_SWEEP_MS);
+    return () => window.clearInterval(timer);
+  }, [
+    activeTab.id,
+    preferences.turbo.sleepAfterMs,
+    preferences.turbo.sleepTabs,
+    sleepTab,
+    visibleTabs,
+  ]);
+
+  /**
+   * Uyuyan sekme etkinleşti: webview yeniden oluşturulur ve sayfa **kaldığı
+   * yerden** açılır (kaydırma konumu Rust tarafında saklanır). `renderedUrl`
+   * silinir, böylece panel eşitlemesi adrese yeniden gider.
+   */
+  useEffect(() => {
+    if (!activeTab.sleeping) return;
+    delete renderedUrl.current[activeTab.label];
+    delete lastLocation.current[activeTab.label];
+    delete historyRequest.current[activeTab.label];
+    delete backgroundSince.current[activeTab.label];
+    wakeTab(activeTab.id);
+  }, [activeTab.id, activeTab.label, activeTab.sleeping, wakeTab]);
+
   /* ---------- Akıllı Hızlandırma ve Bağlantı Kurtarma Motoru ---------- */
   // Ayarlar → Performans ve Ağ buradan yönetilir; kurtarma ekranı Rust'ın
   // `turbo-event` olaylarıyla beslenir (10 sn zaman aşımı / 5xx / DNS).
@@ -1283,10 +1387,25 @@ export default function App() {
     [closeTab],
   );
 
+  /** Uyuyan sekmeyi elle uyandırır (yenile / geri / ileri basıldığında). */
+  const wakeActiveTab = useCallback(() => {
+    delete renderedUrl.current[activeLabel];
+    delete lastLocation.current[activeLabel];
+    delete historyRequest.current[activeLabel];
+    delete backgroundSince.current[activeLabel];
+    wakeTab(activeTab.id);
+  }, [activeLabel, activeTab.id, wakeTab]);
+
   const handleReload = useCallback(() => {
-    if (activeUrl) void reloadTabWebview(activeLabel);
+    if (!activeUrl) return;
+    // Uyuyan sekmede "yenile" = uyandır: sayfa zaten sıfırdan açılır.
+    if (activeTab.sleeping) {
+      wakeActiveTab();
+      return;
+    }
+    void reloadTabWebview(activeLabel);
     reload();
-  }, [activeLabel, activeUrl, reload]);
+  }, [activeLabel, activeTab.sleeping, activeUrl, reload, wakeActiveTab]);
 
   /**
    * Geri (←): **webview'in kendi geçmişinde** gezinir.
@@ -1301,6 +1420,11 @@ export default function App() {
       goBack();
       return;
     }
+    // Webview kapalıysa (uykuda) önce sayfa geri getirilir.
+    if (activeTab.sleeping) {
+      wakeActiveTab();
+      return;
+    }
     historyRequest.current[activeLabel] = addHistoryRequest(
       historyRequest.current[activeLabel],
       Date.now(),
@@ -1310,12 +1434,16 @@ export default function App() {
       delete historyRequest.current[activeLabel];
       goBack();
     });
-  }, [activeLabel, activeUrl, goBack]);
+  }, [activeLabel, activeTab.sleeping, activeUrl, goBack, wakeActiveTab]);
 
   /** İleri (→): geri ile aynı mantık (`history.forward()`). */
   const handleForward = useCallback(() => {
     if (!activeUrl || !isTauriRuntime) {
       goForward();
+      return;
+    }
+    if (activeTab.sleeping) {
+      wakeActiveTab();
       return;
     }
     historyRequest.current[activeLabel] = addHistoryRequest(
@@ -1327,7 +1455,7 @@ export default function App() {
       delete historyRequest.current[activeLabel];
       goForward();
     });
-  }, [activeLabel, activeUrl, goForward]);
+  }, [activeLabel, activeTab.sleeping, activeUrl, goForward, wakeActiveTab]);
 
   const handleSubmitAddress = useCallback(
     (value: string) => {

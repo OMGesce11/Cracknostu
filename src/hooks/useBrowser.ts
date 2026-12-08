@@ -16,6 +16,12 @@ export type Tab = {
   history: string[];
   index: number;
   loading: boolean;
+  /**
+   * **Hafif uyku** (Akıllı RAM Tasarrufu): sayfa webview'i kapatıldı, bellek
+   * boşaltıldı. Başlık, simge ve adres korunur; sekmeye dönüldüğü an sayfa
+   * yeniden oluşturulur (`wake`).
+   */
+  sleeping: boolean;
 };
 
 export type Orientation = "vertical" | "horizontal";
@@ -46,6 +52,8 @@ type Action =
   | { type: "forward"; id: string }
   | { type: "reload"; id: string }
   | { type: "loading"; id: string; loading: boolean }
+  | { type: "sleep"; id: string }
+  | { type: "wake"; id: string }
   | { type: "title"; id: string; title: string }
   | { type: "split"; id: string; orientation: Orientation }
   | { type: "split-grid"; primaryId?: string }
@@ -79,6 +87,7 @@ function createTab(): Tab {
     history: [],
     index: -1,
     loading: false,
+    sleeping: false,
   };
 }
 
@@ -117,6 +126,8 @@ function pushUrl(tab: Tab, url: string, title?: string, options: PushOptions = {
     history,
     index: history.length - 1,
     loading,
+    // Yeni gezinme sekmeyi uyandırır: sayfa yeniden oluşturulur.
+    sleeping: false,
     title: title ?? titleFor(url),
   };
 }
@@ -158,6 +169,7 @@ function reducer(state: BrowserState, action: Action): BrowserState {
         history: [],
         index: -1,
         loading: false,
+        sleeping: false,
         title: "Yeni Sekme",
       }));
 
@@ -244,6 +256,18 @@ function reducer(state: BrowserState, action: Action): BrowserState {
     case "loading":
       return updateTab(state, action.id, (tab) =>
         tab.loading === action.loading ? tab : { ...tab, loading: action.loading },
+      );
+
+    case "sleep":
+      // Webview kapatıldı: yükleme göstergesi de durur, adres korunur.
+      return updateTab(state, action.id, (tab) =>
+        tab.sleeping ? tab : { ...tab, sleeping: true, loading: false },
+      );
+
+    case "wake":
+      // Sekmeye dönüldü: sayfa yeniden oluşturulacak, gösterge açılır.
+      return updateTab(state, action.id, (tab) =>
+        tab.sleeping ? { ...tab, sleeping: false, loading: Boolean(tab.url) } : tab,
       );
 
     case "title":
@@ -356,6 +380,12 @@ export function useBrowser(engine: SearchEngineId) {
   );
   const reload = useCallback(() => dispatch({ type: "reload", id: activeTab.id }), [activeTab.id]);
 
+  /** Sekmeyi hafif uykuya alır (webview zaten kapatılmış olmalı). */
+  const sleepTab = useCallback((id: string) => dispatch({ type: "sleep", id }), []);
+
+  /** Uyuyan sekmeyi uyandırır: sayfa yeniden oluşturulur. */
+  const wakeTab = useCallback((id: string) => dispatch({ type: "wake", id }), []);
+
   const pageUrl = useCallback(
     (id: string, url: string) => dispatch({ type: "page-url", id, url }),
     [],
@@ -429,6 +459,8 @@ export function useBrowser(engine: SearchEngineId) {
     goBack,
     goForward,
     reload,
+    sleepTab,
+    wakeTab,
     pageUrl,
     replaceUrl,
     syncUrl,
