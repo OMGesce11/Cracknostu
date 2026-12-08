@@ -150,9 +150,11 @@ check(
 );
 check(
   "build.yml: paket yapısı (app + app-scripts) aranır",
-  ["test -d squashfs-root/resources/app", "test -d squashfs-root/resources/app-scripts"].every((line) =>
-    workflow.includes(line),
-  ),
+  [
+    "test -f squashfs-root/resources/app.asar",
+    'for entry in \'"main.cjs"\' \'"preload.cjs"\' \'"tab-preload.cjs"\' \'"assets"\'; do',
+    "test -d squashfs-root/resources/app-scripts",
+  ].every((line) => workflow.includes(line)),
 );
 check(
   "build.yml: .deb içeriği denetlenir",

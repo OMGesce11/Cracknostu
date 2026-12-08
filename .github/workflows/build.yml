@@ -81,11 +81,20 @@ jobs:
           chmod +x "$APPIMAGE"
           rm -rf squashfs-root
           "$APPIMAGE" --appimage-extract 'resources/*' >/dev/null
-          test -d squashfs-root/resources/app
+          # electron-builder arayüzü + ana süreci tek arşivde paketler:
+          # `resources/app.asar` (asar: true). Klasör (`resources/app`) yok.
+          test -f squashfs-root/resources/app.asar
+          test "$(stat -c %s squashfs-root/resources/app.asar)" -gt 1000000
+          # Arşivin içinde gerçekten masaüstü kabuğu var mı? (asar başlığı
+          # JSON'dur: dosya adları düz metin durur, boş/yanlış paket geçmesin.)
+          for entry in '"main.cjs"' '"preload.cjs"' '"tab-preload.cjs"' '"assets"'; do
+            grep -aq "$entry" squashfs-root/resources/app.asar
+            echo "asar içinde: $entry"
+          done
           test -d squashfs-root/resources/app-scripts
           test -f squashfs-root/resources/app-scripts/turbo.js
           test -f squashfs-root/resources/app-scripts/shield_guard.js
-          ls squashfs-root/resources
+          ls -l squashfs-root/resources
 
           DEB=$(ls release/*.deb | head -1)
           echo "Debian: $DEB"
