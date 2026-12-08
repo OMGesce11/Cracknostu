@@ -22,242 +22,72 @@
      ve `image-rendering: pixelated` ile büyütülür: keskin pikseller elde
      edilir, ufuk çizgisi her ekranda tam ortada kalır.
      ================================================================== */
-  const sunset = (() => {
+  const SCENE_W = 480;
+  const SCENE_H = 270;
+
+  const scenes = (() => {
     const canvas = $("#sunset");
-    if (!canvas) return { drawn: false };
+    const buttons = $$("[data-scene]");
+    const library = window.CracknostuScenes;
+    if (!canvas || !library) return { available: false, mount: () => false, current: () => null };
+
     const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) return { drawn: false };
+    if (!ctx) return { available: false, mount: () => false, current: () => null };
 
-    const PIXEL = 3; // bir sanat pikseli kaç CSS pikseli
-    const sky = [
-      "#1A1429", "#1F1530", "#261737", "#30193B", "#3D1D3F", "#4E2243", "#612948", "#76314C",
-      "#8C3A4D", "#A4434E", "#BC4C4E", "#D9534F", "#E5694C", "#EF7C4A", "#F08A4B", "#F4A458",
-      "#F7C566", "#FFD98C",
-    ];
-    const RNG_SEED = 20260107;
+    /* Statik katman bir kez çizilir; her karede offscreen tuvalden kopyalanır
+       (aksi halde yağmur/kar katmanları üst üste birikir). */
+    const base = document.createElement("canvas");
+    base.width = SCENE_W;
+    base.height = SCENE_H;
+    const baseCtx = base.getContext("2d", { alpha: false });
 
-    let base = document.createElement("canvas");
-    let baseCtx = base.getContext("2d");
-    let W = 0;
-    let H = 0;
-    let horizon = 0;
-    let sun = { x: 0, y: 0, r: 0 };
-    let shimmer = [];
-    let stars = [];
-    let frame = 0;
+    canvas.width = SCENE_W;
+    canvas.height = SCENE_H;
+
+    let scene = null;
+    let currentId = null;
     let raf = 0;
+    let startedAt = 0;
 
-    const rgb = (hex) => [
-      parseInt(hex.slice(1, 3), 16),
-      parseInt(hex.slice(3, 5), 16),
-      parseInt(hex.slice(5, 7), 16),
-    ];
-    const mix = (a, b, t) => {
-      const A = rgb(a);
-      const B = rgb(b);
-      const c = A.map((v, i) => Math.round(v + (B[i] - v) * t));
-      return `rgb(${c[0]},${c[1]},${c[2]})`;
-    };
-    const rngFactory = (seed) => () => {
-      seed = (seed * 1664525 + 1013904223) % 4294967296;
-      return seed / 4294967296;
-    };
-
-    /* --- statik sahne: gökyüzü bantları, güneş, bulutlar, yıldızlar --- */
-    function paintStatic() {
-      const rnd = rngFactory(RNG_SEED);
-      base.width = W;
-      base.height = H;
-      baseCtx = base.getContext("2d");
-      baseCtx.clearRect(0, 0, W, H);
-
-      horizon = Math.round(H * 0.5);
-      const radius = Math.max(16, Math.round(Math.min(W, H) * 0.26));
-      // Merkez ufkun hemen altında: güneşin yarısından biraz fazlası batmış olur.
-      sun = { x: Math.round(W * 0.5), y: horizon + Math.round(radius * 0.08), r: radius };
-
-      /* Gün batımı gökyüzü: basamaklı bantlar (piksel geçiş) */
-      const bands = 26;
-      for (let i = 0; i < bands; i++) {
-        const t0 = i / bands;
-        const t1 = (i + 1) / bands;
-        const idx = Math.min(sky.length - 1, Math.round(t0 * (sky.length - 1)));
-        const y0 = Math.round(t0 * horizon);
-        const y1 = Math.round(t1 * horizon);
-        baseCtx.fillStyle = sky[idx];
-        baseCtx.fillRect(0, y0, W, y1 - y0);
-
-        // bandın alt kenarında 1 piksellik dither çentikleri
-        const next = sky[Math.min(sky.length - 1, idx + 1)];
-        if (i % 2 === 0 && i < bands - 2) {
-          baseCtx.fillStyle = next;
-          for (let x = 0; x < W; x += 2) {
-            if (rnd() > 0.55) baseCtx.fillRect(x, y1 - 1, 1, 1);
-          }
-        }
-      }
-
-      /* Güneş halesi (ufkun hemen üstünde sıcak parıltı) */
-      const glow = baseCtx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sun.r * 2.4);
-      glow.addColorStop(0, "rgba(255, 226, 158, 0.72)");
-      glow.addColorStop(0.35, "rgba(247, 197, 102, 0.38)");
-      glow.addColorStop(0.7, "rgba(240, 138, 75, 0.16)");
-      glow.addColorStop(1, "rgba(240, 138, 75, 0)");
-      baseCtx.fillStyle = glow;
-      baseCtx.fillRect(0, 0, W, horizon);
-
-      /* Bulutlar: yatay piksel şeritleri */
-      const clouds = [
-        { y: 0.2, x: 0.16, w: 64, h: 3 },
-        { y: 0.29, x: 0.62, w: 52, h: 2 },
-        { y: 0.15, x: 0.78, w: 40, h: 2 },
-        { y: 0.38, x: 0.3, w: 74, h: 3 },
-        { y: 0.44, x: 0.74, w: 46, h: 2 },
-      ];
-      clouds.forEach((cloud, i) => {
-        const cx = Math.round(cloud.x * W);
-        const cy = Math.round(cloud.y * horizon);
-        const cw = Math.round((cloud.w / 384) * W);
-        const ch = Math.max(1, Math.round((cloud.h / 216) * H));
-        const tint = mix(sky[2], sky[5], 0.45 + i * 0.08);
-        baseCtx.fillStyle = tint;
-        baseCtx.fillRect(cx, cy, cw, ch);
-        baseCtx.fillRect(cx + Math.round(cw * 0.2), cy - ch, Math.round(cw * 0.55), ch);
-        baseCtx.fillStyle = mix(sky[8], "#FFE3A8", 0.4);
-        baseCtx.fillRect(cx + Math.round(cw * 0.2), cy - ch, Math.round(cw * 0.5), 1);
-      });
-
-      /* Yıldızlar: tek piksellik noktalar (üst bölge) */
-      stars = [];
-      for (let i = 0; i < 22; i++) {
-        const x = Math.round(rnd() * W);
-        const y = Math.round(rnd() * horizon * 0.42);
-        const tone = rnd();
-        stars.push({
-          x,
-          y,
-          color: tone > 0.7 ? "#FFFFFF" : tone > 0.4 ? "#FFE9C9" : "#D9CCFF",
-          phase: rnd() * Math.PI * 2,
-        });
-      }
-
-      /* Güneş: pikselli daire, yarısı ufkun altında */
-      const { x: cx, y: cy, r } = sun;
-      for (let y = cy - r; y <= horizon; y++) {
-        for (let x = cx - r; x <= cx + r; x++) {
-          const dx = x - cx + 0.5;
-          const dy = y - cy + 0.5;
-          const d = Math.sqrt(dx * dx + dy * dy);
-          if (d > r) continue;
-          // kenarda dither → pikselli yuvarlak
-          if (d > r - 1.8 && (x + y) % 2 === 0) continue;
-          const t = Math.max(0, Math.min(1, (y - (cy - r)) / (2 * r))); // 0 üst · 1 ufuk
-          baseCtx.fillStyle =
-            t < 0.28
-              ? mix("#FFFBEA", "#FFF0B8", t / 0.28)
-              : t < 0.62
-                ? mix("#FFF0B8", "#F7C566", (t - 0.28) / 0.34)
-                : mix("#F7C566", "#F08A4B", (t - 0.62) / 0.38);
-          baseCtx.fillRect(x, y, 1, 1);
-        }
-      }
-
-      /* Gece ufku: derin siyah deniz */
-      const sea = baseCtx.createLinearGradient(0, horizon, 0, H);
-      sea.addColorStop(0, "#101827");
-      sea.addColorStop(0.35, "#0B111C");
-      sea.addColorStop(1, "#090C12");
-      baseCtx.fillStyle = sea;
-      baseCtx.fillRect(0, horizon, W, H - horizon);
-
-      /* Yakamoz: güneşin altında yatay altın çizgiler */
-      shimmer = [];
-      const rows = Math.max(10, Math.round((H - horizon) / 2.6));
-      for (let i = 0; i < rows; i++) {
-        const t = i / rows;
-        const width = Math.max(1, Math.round(r * 1.15 * (1 - t * 0.8) * (0.3 + rnd() * 0.85)));
-        shimmer.push({
-          y: horizon + 2 + Math.round(i * ((H - horizon) / rows)),
-          width,
-          x: cx - Math.round(width / 2) + Math.round((rnd() - 0.5) * r * 0.9),
-          phase: rnd() * Math.PI * 2,
-          factor: 0.55 + rnd() * 0.45,
-        });
-      }
-
-      /* Denizin geri kalanına çok hafif piksel dokusu */
-      for (let i = 0; i < Math.round(W * 0.35); i++) {
-        const x = Math.round(rnd() * W);
-        const y = horizon + Math.round(rnd() * (H - horizon));
-        baseCtx.fillStyle = `rgba(120, 150, 190, ${0.05 + rnd() * 0.06})`;
-        baseCtx.fillRect(x, y, 1, 1);
-      }
-    }
-
-    /* --- animasyonlu katman: yakamoz + yıldız parıltısı --- */
-    function paintFrame() {
+    const tick = (now) => {
+      const t = reduceMotion ? 0 : (now - startedAt) / 1000;
       ctx.drawImage(base, 0, 0);
-      const t = frame / 12;
+      scene.frame(ctx, SCENE_W, SCENE_H, t);
+      raf = window.requestAnimationFrame(tick);
+    };
 
-      // yakamoz: genişlik ve parlaklık nefes alır
-      shimmer.forEach((row, i) => {
-        const wave = 0.55 + 0.45 * Math.sin(t * 1.4 + row.phase);
-        const w = Math.max(1, Math.round(row.width * (0.75 + wave * 0.5)));
-        const alpha = 0.18 + wave * 0.5 * row.factor * (1 - i / shimmer.length / 1.3);
-        ctx.fillStyle = `rgba(247, 197, 102, ${Math.min(0.95, alpha)})`;
-        ctx.fillRect(row.x, row.y, w, 1);
-      });
+    const mount = (id) => {
+      const next = typeof library.create === "function" ? library.create(id) : null;
+      if (!next || !ctx) return false;
+      window.cancelAnimationFrame(raf);
+      raf = 0;
+      scene = next;
+      currentId = id;
 
-      // yıldızlar: yavaş parıltı
-      stars.forEach((star) => {
-        const a = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.9 + star.phase));
-        ctx.globalAlpha = a;
-        ctx.fillStyle = star.color;
-        ctx.fillRect(star.x, star.y, 1, 1);
-        ctx.globalAlpha = 1;
-      });
+      scene.build(baseCtx, SCENE_W, SCENE_H);
+      ctx.drawImage(base, 0, 0);
+      scene.frame(ctx, SCENE_W, SCENE_H, 0);
 
-      frame += 1;
-    }
+      if (!reduceMotion) {
+        startedAt = window.performance.now();
+        raf = window.requestAnimationFrame(tick);
+      }
 
-    function loop() {
-      paintFrame();
-      raf = window.setTimeout(() => {
-        raf = window.requestAnimationFrame(loop);
-      }, 1000 / 12); // ~12 fps: pikselli, hafif
-    }
+      canvas.dataset.scene = id;
+      buttons.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.scene === id)));
+      return true;
+    };
 
-    function resize() {
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(160, Math.round(rect.width / PIXEL));
-      const h = Math.max(120, Math.round(rect.height / PIXEL));
-      if (w === W && h === H) return;
-      W = w;
-      H = h;
-      canvas.width = W;
-      canvas.height = H;
-      paintStatic();
-      paintFrame();
-    }
-
-    resize();
-
-    if (!reduceMotion) {
-      window.addEventListener("resize", () => {
-        window.clearTimeout(resize._timer);
-        resize._timer = window.setTimeout(resize, 160);
-      });
-      loop();
-    } else {
-      window.addEventListener("resize", resize);
-    }
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => mount(btn.dataset.scene));
+    });
 
     return {
-      get drawn() {
-        return W > 0;
-      },
+      available: true,
+      mount,
+      current: () => currentId,
       stop() {
-        window.clearTimeout(raf);
+        window.cancelAnimationFrame(raf);
       },
     };
   })();
@@ -267,7 +97,7 @@
      ================================================================== */
   const SLOGANS = [
     { a: "[özgür] olmalısın neden mi", b: "çünkü [özgürlük] senin hakkın" },
-    { a: "[hesapsız] olmalısın neden mi", b: "çünkü [gizlilik] senin hakkın" },
+    { a: "[gizli] olmalısın neden mi", b: "çünkü [gizlilik] senin hakkın" },
     { a: "[sınır tanımaz] olmalısın neden mi", b: "çünkü [hız] senin hakkın" },
     { a: "[kontrol sahibi] olmalısın neden mi", b: "çünkü [internet] senin hakkın" },
   ];
@@ -583,9 +413,10 @@
 
     const observer = new IntersectionObserver(
       (entries) => {
+        // Aynı anda görünen öğeler 100 ms'lik adımlarla, yukarıdan aşağıya süzülür.
         entries.forEach((entry, i) => {
           if (!entry.isIntersecting) return;
-          if (!reduceMotion) entry.target.style.transitionDelay = `${Math.min(i * 70, 210)}ms`;
+          if (!reduceMotion) entry.target.style.transitionDelay = `${Math.min(i * 100, 400)}ms`;
           entry.target.classList.add("is-visible");
           observer.unobserve(entry.target);
         });
@@ -781,9 +612,155 @@
   };
 
   /* ==================================================================
+     6. ARKA PLAN YILDIZLARI
+     Tam ekran, düşük çözünürlüklü sabit tuval: piksel yıldızlar yavaşça
+     süzülür ve parıldar. `image-rendering: pixelated` ile keskin kalır.
+     ================================================================== */
+  const stars = (() => {
+    const canvas = $("#site-stars");
+    if (!canvas) return { available: false };
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return { available: false };
+
+    const SCALE = 3; // bir yıldız pikseli = 3 CSS piksel
+    const palette = ["#60a5fa", "#93c5fd", "#f59e0b", "#e2e8f0"];
+    let particles = [];
+    let raf = 0;
+    let startedAt = 0;
+    let W = 0;
+    let H = 0;
+
+    const seed = (count) => {
+      particles = Array.from({ length: count }, (_, index) => ({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        speed: 1.5 + Math.random() * 5,
+        phase: Math.random() * Math.PI * 2,
+        drift: (Math.random() - 0.5) * 0.5,
+        color: palette[index % palette.length],
+        size: Math.random() > 0.86 ? 2 : 1,
+      }));
+    };
+
+    const resize = () => {
+      W = Math.max(80, Math.round(window.innerWidth / SCALE));
+      H = Math.max(80, Math.round(window.innerHeight / SCALE));
+      canvas.width = W;
+      canvas.height = H;
+      const density = Math.min(190, Math.max(70, Math.round((W * H) / 2600)));
+      seed(density);
+    };
+
+    const paint = (now) => {
+      const t = (now - startedAt) / 1000;
+      ctx.clearRect(0, 0, W, H);
+      particles.forEach((star) => {
+        const y = ((star.y - t * star.speed) % H + H) % H;
+        const x = ((star.x + Math.sin(t * 0.25 + star.phase) * 6 + t * star.drift) % W + W) % W;
+        const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.8 + star.phase));
+        ctx.globalAlpha = twinkle * 0.75;
+        ctx.fillStyle = star.color;
+        ctx.fillRect(Math.round(x), Math.round(y), star.size, star.size);
+      });
+      ctx.globalAlpha = 1;
+      raf = window.requestAnimationFrame(paint);
+    };
+
+    resize();
+    window.addEventListener("resize", () => {
+      window.clearTimeout(resize._timer);
+      resize._timer = window.setTimeout(resize, 180);
+    });
+
+    if (!reduceMotion) {
+      startedAt = window.performance.now();
+      raf = window.requestAnimationFrame(paint);
+    } else {
+      ctx.clearRect(0, 0, W, H);
+      particles.forEach((star) => {
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = star.color;
+        ctx.fillRect(Math.round(star.x), Math.round(star.y), star.size, star.size);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    return {
+      available: true,
+      get count() {
+        return particles.length;
+      },
+      stop() {
+        window.cancelAnimationFrame(raf);
+      },
+    };
+  })();
+
+  /* ==================================================================
+     7. CTA DAKTİLO DÖNGÜSÜ (yaz / bekle / sil, yanıp sönen kalın imleç)
+     ================================================================== */
+  const CTA_LINES = [
+    "Senin özgürlüğün çok önemli.",
+    "Senin mutlu olman çok değerli.",
+    "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
+  ];
+
+  const ctaType = (() => {
+    const target = $("#cta-type-text");
+    if (!target) return { available: false, lines: CTA_LINES, text: "" };
+
+    const TYPE_MS = 46;
+    const HOLD_MS = 2100;
+    const DELETE_MS = 24;
+    const GAP_MS = 420;
+
+    let line = 0;
+    let caret = 0;
+    let deleting = false;
+
+    const step = () => {
+      const text = CTA_LINES[line];
+      if (!deleting) {
+        caret += 1;
+        target.textContent = text.slice(0, caret);
+        if (caret >= text.length) {
+          deleting = true;
+          window.setTimeout(step, HOLD_MS);
+          return;
+        }
+        window.setTimeout(step, TYPE_MS);
+        return;
+      }
+      caret -= 1;
+      target.textContent = text.slice(0, Math.max(0, caret));
+      if (caret <= 0) {
+        deleting = false;
+        line = (line + 1) % CTA_LINES.length;
+        window.setTimeout(step, GAP_MS);
+        return;
+      }
+      window.setTimeout(step, DELETE_MS);
+    };
+
+    target.textContent = CTA_LINES[0].slice(0, 1);
+    caret = 1;
+    if (!reduceMotion) window.setTimeout(step, TYPE_MS);
+    else target.textContent = CTA_LINES.join(" ");
+
+    return {
+      available: true,
+      lines: CTA_LINES,
+      get text() {
+        return target.textContent || "";
+      },
+    };
+  })();
+
+  /* ==================================================================
      BAŞLAT
      ================================================================== */
   const boot = () => {
+    scenes.mount("sunset");
     initDownloads();
     initVideos();
     initDemos();
@@ -799,7 +776,10 @@
   /* Otomatik testler ve hata ayıklama için küçük, salt okunur köprü. */
   window.cracknostuSite = {
     os: detectedOS,
-    sunset,
+    sunset: scenes,
+    scenes,
+    stars,
+    ctaType,
     typewriter,
     reveal,
     counter,

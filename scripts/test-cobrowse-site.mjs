@@ -1,6 +1,7 @@
 /**
- * `site/cobrowse.js` (tarayıcı istemcisi) ile uygulamanın kimlik/oda modelinin
- * **birebir uyumlu** olduğunu doğrular.
+ * `site/cobrowse.js` (tarayıcı istemcisi) ile uygulamanın **kimlik** modelinin
+ * birebir uyumlu olduğunu doğrular. Oda/ses özellikleri artık yalnızca
+ * uygulamada olduğu için site tarafında oda istemcisi test edilmez.
  *
  * Tarayıcı (Chromium) bu ortamda çalışmadığı için site betiği DOM taklidiyle
  * yüklenir: `document.querySelector` boş döndüğü için panel kurulumu erken
@@ -58,15 +59,6 @@ async function loadSite() {
 const app = await import("../src/lib/identity.ts");
 const rooms = await import("../src/lib/coBrowse.ts");
 const site = await loadSite();
-
-test("site: oda kodu normalize/peer kimliği uygulamayla aynı", () => {
-  for (const raw of ["crk 8q2m 7t", "CRK-8Q2M-7T", "8q2m7t", "CRK8Q2M7T"]) {
-    assert.equal(site.normalizeRoomCode(raw), rooms.normalizeRoomCode(raw));
-    assert.equal(site.roomPeerId(raw), rooms.roomPeerId(raw));
-  }
-  assert.equal(site.normalizeRoomCode("CRK-0000-00"), "");
-  assert.equal(site.roomPeerId("bozuk"), "");
-});
 
 test("site: aynı açık anahtar aynı CRK kodunu üretir", async () => {
   const created = await app.createIdentity({ label: "Site Testi", now: 1 });
@@ -130,18 +122,33 @@ test("site: bozuk sağlama iki tarafta da reddedilir", async () => {
 test("site: betiğin aradığı her öğe index.html'de var", async () => {
   const source = await readFile(sitePath, "utf8");
   const html = await readFile(join(here, "..", "site", "index.html"), "utf8");
-  const ids = new Set([...source.matchAll(/\$\("#([a-z0-9-]+)"\)/g)].map((match) => match[1]));
-  assert.ok(ids.size >= 20, `beklenen öğe sayısı (${ids.size})`);
+  const ids = new Set(
+    [...source.matchAll(/(?:\$|grab)\("#([a-z0-9-]+)"/g)].map((match) => match[1]),
+  );
+  assert.ok(ids.size >= 12, `beklenen öğe sayısı (${ids.size})`);
   const missing = [...ids].filter((id) => !html.includes(`id="${id}"`));
   assert.deepEqual(missing, [], `eksik öğeler: ${missing.join(", ")}`);
 });
 
-test("site: panel ve imleç katmanı işaretlemesi doğru", async () => {
+test("site: hesap paneli yalnızca kimlik — oda/ses arayüzü yok", async () => {
   const html = await readFile(join(here, "..", "site", "index.html"), "utf8");
   assert.match(html, /id="cb-panel" role="dialog" aria-modal="true"/);
   assert.match(html, /data-cb-open/);
   assert.match(html, /src="cobrowse\.js" defer/);
-  assert.match(html, /id="cb-cursors" aria-hidden="true"/);
-  assert.match(html, /Hesap &amp; Ortak Oturum/);
-  assert.match(html, /id="cb-screen"/);
+  assert.match(html, /<h2 id="cb-title">Hesap<\/h2>/);
+  assert.match(html, /Ortak Tarayıcı Odası \(Çoklu İmleç\)/);
+  for (const gone of [
+    'id="cb-setup"',
+    'id="cb-live"',
+    'id="cb-cursors"',
+    'id="cb-screen"',
+    'id="cb-voice"',
+    'id="cb-leave"',
+    'id="cb-join"',
+    'Odaya katıl',
+    "Sesli sohbete katıl",
+    "Katılımcılar",
+  ]) {
+    assert.equal(html.includes(gone), false, `panelde kalmamalı: ${gone}`);
+  }
 });
