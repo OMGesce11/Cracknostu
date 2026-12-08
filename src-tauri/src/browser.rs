@@ -21,6 +21,8 @@
 
 #![cfg_attr(mobile, allow(dead_code, unused_imports))]
 
+use std::sync::{Arc, Mutex};
+
 use serde::{Deserialize, Serialize};
 use tauri::{
     webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
@@ -29,8 +31,8 @@ use tauri::{
 
 use crate::state::AppState;
 use crate::{
-    chrome, cursors, editor, extensions, finder, jsbridge, location, media, reader, seal, shield,
-    turbo, ua, vault, zapper,
+    cursors, editor, extensions, finder, jsbridge, media, reader, seal, shield, turbo, ua, vault,
+    zapper,
 };
 
 /// Ana pencerenin etiketi.
@@ -78,9 +80,64 @@ pub struct TabSyncRequest {
     /// şeritlerinin **alt** kenarı. Alt webview bu çizginin üstüne yerleşemez.
     #[serde(default)]
     pub top_inset: f64,
-    /// Alt araç çubuğu için alttan bırakılan güvenli pay.
-    #[serde(default)]
-    pub bottom_inset: f64,
+}
+
+/// Adres çubuğuna **asla** yazılmayan reklam/izleme alan adları.
+///
+/// `on_navigation` bazı platformlarda alt çerçeveler için de tetiklenir; bu
+/// liste olmadan bir reklam `<iframe>`'i adres çubuğuna yazılabiliyordu.
+const AD_HOSTS: [&str; 10] = [
+    "googlesyndication.com",
+    "doubleclick.net",
+    "googleadservices.com",
+    "googletagmanager.com",
+    "googletagservices.com",
+    "adservice.google.",
+    "2mdn.net",
+    "scorecardresearch.com",
+    "sodar",
+    "adsafeprotected.com",
+];
+
+/// Alan adı reklam/izleme kaynağı mı?
+fn is_ad_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    AD_HOSTS.iter().any(|ad| host.contains(ad))
+}
+
+/// Gezinmenin adres çubuğuna yazılıp yazılmayacağını belirler.
+///
+/// Kurallar (madde madde, saf ve yan etkisiz):
+/// 1. yalnızca `http`/`https`,
+/// 2. reklam/izleme alan adı değil,
+/// 3. mevcut belgeyle **aynı köken** (alt çerçevelerin başka sitelere
+///    gitmesi adres çubuğunu değiştirmez; asıl belge geçişleri zaten
+///    `on_page_load` ile gelir).
+fn address_for(target: &Url, current: Option<&str>) -> Option<String> {
+    if !matches!(target.scheme(), "http" | "https") {
+        return None;
+    }
+
+    if let Some(host) = target.host_str() {
+        if is_ad_host(host) {
+            return None;
+        }
+    }
+
+    let same_origin = match current.and_then(|value| value.parse::<Url>().ok()) {
+        Some(previous) => {
+            previous.scheme() == target.scheme()
+                && previous.host_str() == target.host_str()
+                && previous.port_or_known_default() == target.port_or_known_default()
+        }
+        None => true,
+    };
+
+    if !same_origin {
+        return None;
+    }
+
+    Some(target.to_string())
 }
 
 fn emit(app: &AppHandle, ui_label: &str, payload: TabEvent) {
@@ -138,6 +195,13 @@ fn create_tab_webview(
     let title_ui = ui_label.to_string();
     let history_ui = ui_label.to_string();
 
+    // Adres çubuğu durumu: son bilinen adres. `on_navigation` yalnızca aynı
+    // kökene giden gezinmeleri yayınlar; belge geçişlerinde `on_page_load`
+    // bu değeri günceller.
+    let address = Arc::new(Mutex::new(Some(url.to_string())));
+    let nav_address = Arc::clone(&address);
+    let load_address = Arc::clone(&address);
+
     // Turbo + kurtarma betikleri: bu adres için kasa/arşiv eşleşmesi burada
     // hesaplanır ve sayfaya gömülür (Ayarlar → Performans ve Ağ).
     let (turbo_script, recovery_script) = turbo::scripts(app, url.as_str());
@@ -153,14 +217,9 @@ fn create_tab_webview(
         //   • google.com ve alt alan adları → Chrome; “Chrome İndir” uyarısı ve
         //     Chrome Web Store kısıtı yalnızca bu kimlikle kaybolur.
         .user_agent(&user_agent)
-        // Chrome uyumluluk katmanı: `window.chrome` sayfanın kendi
-        // betiklerinden **önce** hazır olur (Chrome Web Store “Chrome'a ekle”
-        // düğmesi ve Google servisleri bu nesneyi arar).
-        .initialization_script(chrome::script())
-        // Adres çubuğu: **yalnızca ana çerçeve** (iframe'ler kendini kapatır).
-        // pushState/replaceState/popstate burada yakalanır; Rust `tab_location`
-        // ile okur. Sayfaya IPC verilmez.
-        .initialization_script(location::SCRIPT)
+        // Adres çubuğu sayfaya **betik enjekte etmez**: adres yalnızca
+        // aşağıdaki yerleşik `on_navigation` / `on_page_load` olaylarından
+        // gelir. Sayfalar (YouTube dâhil) motorun saf hâlinde çalışır.
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
@@ -180,12 +239,8 @@ fn create_tab_webview(
         // Akıllı Kurtarma: 10 sn zaman aşımı / 5xx durumunda üç seçenekli ekran.
         .initialization_script(recovery_script)
         // Gezinme kararı: bilinmeyen şemalar ve zararlı alan adları engellenir.
-        //
-        // **Adres çubuğu burada güncellenmez.** Bu geri çağrım çerçeve bilgisi
-        // taşımaz; reklam/izleme `<iframe>` çerçeveleri de buraya uğradığı için
-        // eskiden adres çubuğu iframe linkini gösteriyordu. Adres yalnızca ana
-        // belge yüklemesinden (`on_page_load`) ve ana çerçeve betiğinden
-        // (`location.js` → `tab_location`) beslenir.
+        // Adres çubuğu da bu yerleşik olaydan beslenir: geçerli bir http(s)
+        // adresi ve reklam/izleme alan adı değilse yazılır (`address_for`).
         .on_navigation(move |target| {
             let scheme = target.scheme();
             // `about:blank`, `data:` ve `blob:` alt çerçevelerde yaygındır;
@@ -227,6 +282,24 @@ fn create_tab_webview(
                 }
             }
 
+            // Adres çubuğu: yalnızca süzgeçten geçen gezinmeler yayınlanır.
+            let current = nav_address.lock().ok().and_then(|value| value.clone());
+            if let Some(addr) = address_for(target, current.as_deref()) {
+                if let Ok(mut slot) = nav_address.lock() {
+                    *slot = Some(addr.clone());
+                }
+                emit(
+                    &nav_app,
+                    &nav_ui,
+                    TabEvent {
+                        label: nav_label.clone(),
+                        kind: "navigate",
+                        url: addr,
+                        title: String::new(),
+                    },
+                );
+            }
+
             true
         })
         // Yükleme durumu arayüzde ilerleme çubuğunu besler.
@@ -245,6 +318,9 @@ fn create_tab_webview(
                     // **Ana belge** yüklemesi: adres çubuğu burada güncellenir.
                     // `on_page_load` üst düzey belge için tetiklenir; iframe
                     // yüklemeleri bu olayı üretmez.
+                    if let Ok(mut slot) = load_address.lock() {
+                        *slot = Some(payload.url().to_string());
+                    }
                     emit(
                         webview.app_handle(),
                         &load_ui,
@@ -367,7 +443,6 @@ fn create_tab_webview(
 /// * `top_inset` — içerik alanının üst kenarı (araç çubuğu + sekme şeridi +
 ///   durum şeritlerinin altı). Panel bu çizginin üstüne **çıkamaz**; arayüzün
 ///   üst çubuğu böylece hiçbir koşulda örtülmez.
-/// * `bottom_inset` — alt araç çubuğu için alttan bırakılan pay.
 /// * `window` — pencerenin mantıksal iç boyutu; biliniyorsa sağdan/alttan da
 ///   kırpılır.
 ///
@@ -378,7 +453,6 @@ fn create_tab_webview(
 pub(crate) fn clamp_pane_area(
     area: (f64, f64, f64, f64),
     top_inset: f64,
-    bottom_inset: f64,
     window: Option<(f64, f64)>,
 ) -> Option<(f64, f64, f64, f64)> {
     let (x, y, width, height) = area;
@@ -388,7 +462,6 @@ pub(crate) fn clamp_pane_area(
 
     // Ölçüm gelmezse (eski arayüz / kare gecikmesi) güvenli varsayılan: 0.
     let top = if top_inset.is_finite() { top_inset.max(0.0) } else { 0.0 };
-    let bottom = if bottom_inset.is_finite() { bottom_inset.max(0.0) } else { 0.0 };
 
     let x = x.max(0.0);
     // Asla içerik alanının üstüne çıkmaz.
@@ -399,7 +472,7 @@ pub(crate) fn clamp_pane_area(
         _ => x + width.max(0.0),
     };
     let max_bottom = match window {
-        Some((_, h)) if h.is_finite() => (h - bottom).max(y),
+        Some((_, h)) if h.is_finite() => h.max(y),
         _ => y + height.max(0.0),
     };
 
@@ -483,7 +556,6 @@ pub async fn tab_sync(
         let Some((x, y, width, height)) = clamp_pane_area(
             (pane.x, pane.y, pane.width, pane.height),
             request.top_inset,
-            request.bottom_inset,
             bounds,
         ) else {
             continue;
@@ -755,33 +827,34 @@ mod tests {
     #[test]
     fn panel_never_starts_above_the_toolbar() {
         // Arayüz yanlış/eski bir y değeri gönderse bile panel çubuğun altında başlar.
-        let area = clamp_pane_area((16.0, 0.0, 900.0, 600.0), 96.0, 0.0, Some((1200.0, 800.0)));
+        let area = clamp_pane_area((16.0, 0.0, 900.0, 600.0), 96.0, Some((1200.0, 800.0)));
         assert_eq!(area, Some((16.0, 96.0, 900.0, 600.0)));
     }
 
     #[test]
     fn fractional_inset_rounds_up() {
         let (_, y, _, _) =
-            clamp_pane_area((0.0, 0.0, 100.0, 100.0), 44.4, 0.0, None).expect("panel");
+            clamp_pane_area((0.0, 0.0, 100.0, 100.0), 44.4, None).expect("panel");
         assert!(y >= 44.4, "y = {y}");
     }
 
     #[test]
     fn panel_is_clipped_to_the_window() {
-        let area = clamp_pane_area((0.0, 100.0, 2000.0, 2000.0), 100.0, 48.0, Some((1200.0, 800.0)));
-        assert_eq!(area, Some((0.0, 100.0, 1200.0, 652.0)));
+        // Pencere yüksekliği 800, panel 100'den başlıyor: alt kenara kadar 700.
+        let area = clamp_pane_area((0.0, 100.0, 2000.0, 2000.0), 100.0, Some((1200.0, 800.0)));
+        assert_eq!(area, Some((0.0, 100.0, 1200.0, 700.0)));
     }
 
     #[test]
     fn invalid_numbers_are_rejected() {
-        assert_eq!(clamp_pane_area((0.0, f64::NAN, 10.0, 10.0), 0.0, 0.0, None), None);
+        assert_eq!(clamp_pane_area((0.0, f64::NAN, 10.0, 10.0), 0.0, None), None);
     }
 
     #[test]
     fn tiny_panels_are_skipped() {
         // Güvenli alan paneli tamamen yutuyorsa gizlenir (0 boyutlu çizim olmaz).
         assert_eq!(
-            clamp_pane_area((0.0, 0.0, 500.0, 500.0), 799.0, 0.0, Some((1200.0, 800.0))),
+            clamp_pane_area((0.0, 0.0, 500.0, 500.0), 799.5, Some((1200.0, 800.0))),
             None
         );
     }

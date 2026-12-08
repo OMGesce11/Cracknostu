@@ -5,9 +5,8 @@
  *    - Rust alt webview oluştururken `media-playback-requires-user-gesture`
  *      kapatılır, MediaStream + MediaSource açılır (`media.rs`).
  *    - Windows eşdeğeri `--autoplay-policy=no-user-gesture-required`.
- *    - `location.js` sarmalayıcıları özgün fonksiyonu `apply(this, arguments)`
- *      ile çağırır, **dönüş değerini birebir** korur ve adres bildirimini
- *      `setTimeout(…, 0)` ile asenkron yapar.
+ *    - Sayfaya **hiçbir betik enjekte edilmez**: adres çubuğu Rust'ın
+ *      yerleşik `on_navigation` / `on_page_load` olaylarından gelir.
  * 2. **Video tamponu temizliği YOK (bilinçli geri alma)**
  *    - Ekran dışı videoların tamponlarını boşaltan `media.js` betiği Shorts
  *      oynatıcısını bozduğu için **tamamen kaldırıldı**. Burada hiçbir betiğin
@@ -33,7 +32,6 @@ const scriptsDir = path.join(root, "src-tauri", "scripts");
 const scriptNames = fs.readdirSync(scriptsDir).filter((name) => name.endsWith(".js"));
 const scriptText = (name) => fs.readFileSync(path.join(scriptsDir, name), "utf8");
 const hasMediaJs = fs.existsSync(path.join(scriptsDir, "media.js"));
-const locationJs = read("src-tauri", "scripts", "location.js");
 const browserRs = read("src-tauri", "src", "browser.rs");
 const stateRs = read("src-tauri", "src", "state.rs");
 const libRs = read("src-tauri", "src", "lib.rs");
@@ -82,7 +80,10 @@ check(
 );
 check("media.rs: enable-media-stream AÇIK", mediaRs.includes("set_enable_media_stream(true)"));
 check("media.rs: enable-mediasource AÇIK", mediaRs.includes("set_enable_mediasource(true)"));
-check("media.rs: satır içi oynatma", mediaRs.includes("set_media_playback_allows_inline(true)"));
+check(
+  "media.rs: yalnızca üç temel ayar (satır içi ayarı yok)",
+  !mediaRs.includes("set_media_playback_allows_inline"),
+);
 check(
   "media.rs: ayarlar platform webview'inden uygulanır",
   mediaRs.includes("webview.with_webview(") && mediaRs.includes("handle.inner()"),
@@ -97,36 +98,16 @@ check(
   conf.includes("--autoplay-policy=no-user-gesture-required"),
 );
 
-/* ------------------- 1b) location.js: asenkron + dönüş değeri ------------------- */
+/* ------------- 1b) sayfaya hiçbir betik enjekte edilmez ------------- */
 
-let locationValid = true;
-try {
-  new vm.Script(locationJs, { filename: "location.js" });
-} catch (error) {
-  locationValid = false;
-}
-check("location.js: geçerli JavaScript", locationValid);
 check(
-  "location.js: özgün fonksiyon apply(this, arguments) ile çağrılır",
-  locationJs.includes("nativePush.apply(this, arguments)") &&
-    locationJs.includes("nativeReplace.apply(this, arguments)"),
+  "enjeksiyon: location.js silindi",
+  !fs.existsSync(path.join(root, "src-tauri", "scripts", "location.js")),
 );
 check(
-  "location.js: dönüş değeri birebir korunur",
-  /var result = nativePush\.apply\(this, arguments\);[\s\S]{0,200}return result;/.test(locationJs) &&
-    /var result = nativeReplace\.apply\(this, arguments\);[\s\S]{0,200}return result;/.test(locationJs),
+  "enjeksiyon: pushState/replaceState sarmalayıcısı yok",
+  !browserRs.includes("location::SCRIPT") && !browserRs.includes("chrome::script()"),
 );
-check(
-  "location.js: bildirim setTimeout(…, 0) ile asenkron",
-  /setTimeout\(function \(\) \{[\s\S]{0,300}record\(mode\);[\s\S]{0,300}\}, 0\);/.test(locationJs),
-);
-check(
-  "location.js: sarmalayıcı içinde senkron iş yok",
-  !/history\.pushState = function \(\) \{[\s\S]{0,240}(pushEntry|record)\(/.test(locationJs),
-);
-check("location.js: popstate işleyicisi de ertelenir", /function onPop\(\) \{\s*setTimeout\(/.test(locationJs));
-check("location.js: yığın 200 girdiyle sınırlı", locationJs.includes("MAX_ENTRIES = 200"));
-check("location.js: iframe kilidi korunur", locationJs.includes("if (window.top !== window) return;"));
 
 /* ------------- 2) video tamponu temizliği kaldırıldı ------------- */
 // Kullanıcı geri bildirimi: bu betik YouTube Shorts'ta kaydırılan videoların
@@ -142,8 +123,8 @@ check(
   !browserRs.includes("CLEANUP_SCRIPT") && !/initialization_script\(\s*media/.test(browserRs),
 );
 check(
-  "video temizliği: adres betiği enjeksiyonu korunur",
-  browserRs.includes(".initialization_script(location::SCRIPT)"),
+  "video temizliği: adres betiği enjeksiyonu kaldırıldı",
+  !browserRs.includes(".initialization_script(location::SCRIPT)"),
 );
 check(
   "video temizliği: hiçbir sayfa betiği <video>/MediaSource'a dokunmaz",
@@ -224,11 +205,10 @@ check(
 );
 check(
   "App: masaüstünde etkin sekmede yer tutucu kart yok",
-  // Sayfa yüklüyken masaüstünde yalnızca boş zemin çizilir; URL kartı
-  // (WebStage) yalnızca tarayıcı önizlemesinde kalır.
-  /isTauriRuntime \? \(\s*<div className="h-full w-full bg-content"/.test(appTsx) &&
-    (appTsx.match(/data-stage-surface/g) ?? []).length === 1 &&
-    (appTsx.match(/data-pane-surface/g) ?? []).length === 1,
+  // Sayfa yüklüyken masaüstünde yer tutucu bileşen hiç render edilmez.
+  /isTauriRuntime \? null : <WebStage tab=\{activeTab\}/.test(appTsx) &&
+    !appTsx.includes("data-stage-surface") &&
+    !appTsx.includes("data-pane-surface"),
 );
 check(
   "hook: etkin sekme uyku isteğini reddeder",
@@ -258,30 +238,12 @@ check(
   !/if\s+[^\n]*(host|youtube|google)[^\n]*\{[\s\S]{0,120}media::apply_autoplay/.test(browserRs),
 );
 check(
-  "evrensel: adres betiği her webview'e enjekte edilir (site koşulu yok)",
-  /let builder = WebviewBuilder::new[\s\S]{0,1200}initialization_script\(location::SCRIPT\)/.test(
-    browserRs,
-  ),
+  "evrensel: adres çubuğu yerleşik olaylardan beslenir (site koşulu yok)",
+  browserRs.includes("fn address_for(") && browserRs.includes('kind: "navigate"'),
 );
 check(
-  "evrensel: adres betiğinde alan adı listesi yok",
-  !/youtube\.com|googlevideo|instagram\.com|tiktok\.com|facebook\.com/i.test(locationJs),
-);
-check(
-  "evrensel: adres betiği adresi süzmez (hostname kontrolü yok)",
-  !/location\.hostname|location\.host\b/.test(locationJs),
-);
-check(
-  "evrensel: adres takibi standart olaylarla çalışır (site bağımsız)",
-  locationJs.includes("history.pushState = function") &&
-    locationJs.includes("history.replaceState = function") &&
-    locationJs.includes('"popstate"') &&
-    locationJs.includes('"hashchange"'),
-);
-check(
-  "evrensel: YouTube olayları yalnızca EK dinleyici",
-  /\["yt-navigate-finish", "yt-page-data-updated", "spfdone"\]\.forEach/.test(locationJs) &&
-    locationJs.indexOf('"popstate"') < locationJs.indexOf('"yt-navigate-finish"'),
+  "evrensel: adres süzgecinde site listesi yok (yalnızca reklam alan adları)",
+  !/youtube\.com|instagram\.com|tiktok\.com|facebook\.com/i.test(browserRs),
 );
 check(
   "evrensel: hiçbir betik <video> oynatmayı ele geçirmez",

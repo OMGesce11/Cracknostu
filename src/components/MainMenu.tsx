@@ -20,7 +20,6 @@ import {
   Plus as PlusIcon,
   PanelLeft,
 } from "lucide-react";
-import type { Ref } from "react";
 import { cn } from "../lib/utils";
 import { zoomLabel } from "../lib/records";
 
@@ -29,7 +28,6 @@ export type SidebarMode = "on" | "auto" | "off";
 type MainMenuProps = {
   onClose: () => void;
   /** Menü panelinin ölçümü (webview kaydırması için). */
-  panelRef: Ref<HTMLDivElement>;
   privateWindow: boolean;
   onNewTab: () => void;
   onNewWindow: () => void;
@@ -64,12 +62,11 @@ type MainMenuProps = {
  * Sağ üstteki `⋯` menüsü — eksiksiz ana menü.
  *
  * Açık mavi cam teması: `bg-panel` yüzey, `#0F2942` metin, 1,5 px çizgi
- * ikonlar ve sağda klavye kısayolu ipuçları. Menü açıkken webview gizlenmez;
- * `useOverlayPanel` panelin alt kenarını ölçüp sayfayı aşağı kaydırır.
+ * ikonlar ve sağda klavye kısayolu ipuçları. Menü açıkken sayfa **aşağı
+ * kaydırılmaz**: alt webview yalnızca gizlenir, menü kapanınca geri gelir.
  */
 export function MainMenu({
   onClose,
-  panelRef,
   privateWindow,
   onNewTab,
   onNewWindow,
@@ -104,7 +101,6 @@ export function MainMenu({
 
   return (
     <div
-      ref={panelRef}
       role="menu"
       aria-label="Ana menü"
       data-main-menu

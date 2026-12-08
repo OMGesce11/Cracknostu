@@ -15,18 +15,6 @@ export const MAIN_WINDOW_LABEL = "main";
 export const TAB_EVENT = "tab-event";
 export const MERGE_EVENT = "merge-tabs";
 
-/** Ana çerçevenin adres anlık görüntüsü (Rust `tab_location`). */
-export type PageLocationSnapshot = {
-  href: string;
-  /** "load" | "push" | "replace" | "pop" */
-  mode: string;
-  seq: number;
-  index: number;
-  length: number;
-  /** Belge kimliği (yeni belge yüklenince değişir). */
-  doc: string;
-};
-
 export type TabBridgeEvent = {
   label: string;
   /**
@@ -67,8 +55,6 @@ export type TabSyncRequest = {
    * böylece araç çubuğu hiçbir durumda örtülmez.
    */
   topInset?: number;
-  /** Alt araç çubuğu için alttan bırakılan güvenli pay. */
-  bottomInset?: number;
 };
 
 export type WindowBoot = {
@@ -191,23 +177,6 @@ export async function reloadTabWebview(label: string): Promise<void> {
     await invoke("tab_reload", { label });
   } catch (error) {
     warn("tab_reload", error);
-  }
-}
-
-/**
- * Etkin sekmenin **ana çerçeve** adresini okur.
- *
- * `pushState` / `replaceState` / `popstate` / `yt-navigate-finish` sonrası
- * adres çubuğu sayfa yenilenmeden güncellenir. Betik iframe'lerde çalışmadığı
- * için reklam/izleme çerçeveleri bu değeri asla değiştiremez.
- */
-export async function readLocation(label: string): Promise<PageLocationSnapshot | null> {
-  if (!isTauriRuntime) return null;
-  try {
-    return await invoke<PageLocationSnapshot | null>("tab_location", { label });
-  } catch (error) {
-    warn("tab_location", error);
-    return null;
   }
 }
 

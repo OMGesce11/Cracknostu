@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { overlayInset, overlayState, setOverlay } from "./overlay.ts";
 import {
   AI_DEFAULT,
   AI_GAP,
@@ -10,7 +9,6 @@ import {
   clampAiWidth,
   clampPaneRect,
   computePaneRects,
-  insetPaneRects,
   layoutWithAi,
   splitKind,
   SPLIT_GAP,
@@ -104,95 +102,6 @@ test("dar pencerede panel tamamen kaybolmaz, ana içerik sıfıra inmez", () => 
   const layout = layoutWithAi({ width: 520, height: 400 }, AI_DEFAULT);
   assert.ok(layout.panel!.width >= AI_MIN);
   assert.ok(layout.main.width >= 0);
-});
-
-test("menü kaydırması panelin üstünü kırpar, alt kenarı korur", () => {
-  const rects = computePaneRects(1, "vertical", 0.5, 0.5, { width: 1000, height: 600 });
-  const [pane] = insetPaneRects(rects, 200);
-
-  assert.equal(pane.y, 200);
-  assert.equal(pane.height, 400);
-  assert.equal(pane.y + pane.height, 600, "alt kenar değişmez");
-  assert.equal(pane.width, 1000);
-});
-
-test("kaydırma sıfır veya geçersizse dikdörtgenler aynen döner", () => {
-  const rects = computePaneRects(2, "vertical", 0.5, 0.5, size);
-  assert.deepEqual(insetPaneRects(rects, 0), rects);
-  assert.deepEqual(insetPaneRects(rects, -40), rects);
-  assert.deepEqual(insetPaneRects(rects, Number.NaN), rects);
-});
-
-test("yatay bölmede yalnızca üst panel kırpılır", () => {
-  const [top, bottom] = insetPaneRects(computePaneRects(2, "horizontal", 0.5, 0.5, size), 120);
-  assert.equal(top.y, 120);
-  assert.equal(top.height, 296 - 120);
-  assert.equal(top.y + top.height, 296, "üst panelin alt kenarı değişmez");
-  assert.equal(bottom.y, 304, "alt panelin yeri değişmez");
-  assert.equal(bottom.height, 296);
-});
-
-test("ızgara: üst satır iki paneli de kırpılır, alt satır dokunulmaz", () => {
-  const rects = insetPaneRects(computePaneRects(4, "vertical", 0.5, 0.5, size), 80);
-  assert.equal(rects[0].y, 80);
-  assert.equal(rects[1].y, 80);
-  assert.equal(rects[0].height, 296 - 80);
-  assert.equal(rects[2].y, 304);
-  assert.equal(rects[2].height, 296);
-});
-
-test("şerit panelin tamamını yutarsa en küçük görünür yükseklik bırakılır", () => {
-  const [pane] = insetPaneRects(computePaneRects(1, "vertical", 0.5, 0.5, { width: 400, height: 200 }), 260, 40);
-  assert.equal(pane.y, 260);
-  assert.equal(pane.height, 40);
-});
-
-test("menü açıkken sayfa gizlenmez, paneller menünün altına kayar", () => {
-  const rect = { y: 60, height: 640 };
-  const stage = { width: 1000, height: rect.height };
-
-  // Menü kapalı: tam yükseklik.
-  const closedInset = overlayInset(overlayState(), rect.y, rect.height);
-  const [closed] = insetPaneRects(
-    computePaneRects(1, "vertical", 0.5, 0.5, stage),
-    closedInset,
-  );
-  assert.equal(closedInset, 0);
-  assert.deepEqual(closed, { x: 0, y: 0, width: 1000, height: 640 });
-
-  // Menü açık (alt kenar 420): panel 368'den başlar, alt kenar sabit kalır.
-  setOverlay("extensions-store", true, { bottom: 420 });
-  const openInset = overlayInset(overlayState(), rect.y, rect.height);
-  const [open] = insetPaneRects(computePaneRects(1, "vertical", 0.5, 0.5, stage), openInset);
-  assert.equal(openInset, 368);
-  assert.equal(open.y, 368);
-  assert.equal(open.y + open.height, 640, "alt kenar değişmez");
-  assert.equal(open.width, 1000, "genişlik korunur");
-
-  // Menü kapanınca eski tam yüksekliğe döner.
-  setOverlay("extensions-store", false);
-  const backInset = overlayInset(overlayState(), rect.y, rect.height);
-  const [back] = insetPaneRects(computePaneRects(1, "vertical", 0.5, 0.5, stage), backInset);
-  assert.equal(backInset, 0);
-  assert.deepEqual(back, closed);
-});
-
-test("ayarlar modalı açıkken kaydırma yok (webview gizlenir)", () => {
-  setOverlay("preferences", true, { hide: true });
-  assert.equal(overlayInset(overlayState(), 60, 640), 0);
-  setOverlay("preferences", false);
-});
-
-test("yan panel (Duck.ai) de menü kadar kırpılır", () => {
-  const panel = { x: 600, y: 36, width: 394, height: 604 };
-  const [clipped] = insetPaneRects([panel], 200);
-  assert.equal(clipped.y, 200);
-  assert.equal(clipped.y + clipped.height, 640);
-  assert.equal(clipped.x, 600);
-
-  // Menü yan panel başlığının altında kalıyorsa panel dokunulmaz.
-  const [untouched] = insetPaneRects([panel], 20);
-  assert.deepEqual(untouched, panel);
 });
 
 /* ------------------------------------------------------------------ *

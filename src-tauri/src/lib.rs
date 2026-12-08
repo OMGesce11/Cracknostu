@@ -1,13 +1,12 @@
 mod background;
 mod browser;
-mod chrome;
 mod cursors;
 mod editor;
 mod finder;
 mod extensions;
 mod page;
 mod jsbridge;
-mod location;
+mod history;
 mod media;
 mod reader;
 mod seal;
@@ -83,9 +82,8 @@ pub fn run() {
             browser::tab_close,
             browser::tab_reload,
             browser::tabs_close_all,
-            // Adres çubuğu: yalnızca ana çerçevenin gerçek adresi + yerel geçmiş.
-            location::tab_location,
-            location::tab_history,
+            // Geri/ileri: webview'in kendi yerleşik geçmişi.
+            history::tab_history,
             // Akıllı RAM Tasarrufu: arka plan sekmesini uyut / uyandır.
             browser::tab_hibernate,
             windows::window_boot,

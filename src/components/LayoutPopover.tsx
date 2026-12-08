@@ -10,7 +10,7 @@ import {
   type TabBarPosition,
   type ToolbarPosition,
 } from "../lib/layout";
-import { useOverlayPanel } from "../lib/overlay";
+import { useOverlayLayer } from "../lib/overlay";
 import { cn } from "../lib/utils";
 
 type LayoutPopoverProps = {
@@ -31,7 +31,7 @@ export function LayoutPopover({
 }: LayoutPopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Panelin alt kenarı: sayfa buradan başlar, gizlenmez.
-  const panelRef = useOverlayPanel("layout-popover", true);
+  useOverlayLayer("layout-popover", true);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -50,10 +50,7 @@ export function LayoutPopover({
 
   return (
     <div
-      ref={(node) => {
-        ref.current = node;
-        panelRef(node);
-      }}
+      ref={ref}
       role="dialog"
       aria-label="Düzen"
       className="absolute right-0 top-[calc(100%+8px)] z-40 w-[268px] rounded-2xl bg-panel p-3.5 shadow-lift ring-1 ring-ink/10 animate-pop"

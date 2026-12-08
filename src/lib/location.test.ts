@@ -6,70 +6,11 @@ import {
   consumeHistoryRequest,
   hasHistoryRequest,
   HISTORY_REQUEST_TTL,
-  isFreshSnapshot,
   isSameDocument,
   isTrackableUrl,
-  locationAction,
-  normalizeLocation,
   resolvePopIndex,
   shouldReplaceDraft,
 } from "./location.ts";
-
-test("normalizeLocation: tam yük ayrıştırılır", () => {
-  const parsed = normalizeLocation({
-    href: "https://www.youtube.com/watch?v=abc",
-    mode: "push",
-    seq: 4,
-    index: 2,
-    length: 3,
-    doc: "abc12345",
-  });
-  assert.deepEqual(parsed, {
-    href: "https://www.youtube.com/watch?v=abc",
-    mode: "push",
-    seq: 4,
-    index: 2,
-    length: 3,
-    doc: "abc12345",
-  });
-});
-
-test("normalizeLocation: bilinmeyen mod 'load'a düşer", () => {
-  assert.equal(normalizeLocation({ href: "https://example.com/", mode: "zıpla" })?.mode, "load");
-  assert.equal(normalizeLocation({ href: "https://example.com/", mode: "POP" })?.mode, "pop");
-});
-
-test("normalizeLocation: bozuk yükler yok sayılır", () => {
-  for (const raw of [
-    null,
-    undefined,
-    {},
-    { href: "" },
-    { href: "   " },
-    { href: 42 },
-    { href: "about:blank" },
-    { href: "chrome-error://chromewebdata/" },
-    { href: "vault://localhost/1/index.html" },
-    { href: "javascript:alert(1)" },
-  ]) {
-    assert.equal(normalizeLocation(raw as never), null, `null beklenirdi: ${JSON.stringify(raw)}`);
-  }
-});
-
-test("normalizeLocation: eksik sayılar güvenli varsayılana düşer", () => {
-  const parsed = normalizeLocation({ href: "https://example.com/x" });
-  assert.equal(parsed?.seq, 0);
-  assert.equal(parsed?.index, -1);
-  assert.equal(parsed?.length, -1);
-  assert.equal(parsed?.doc, "");
-});
-
-test("isFreshSnapshot: aynı belgede sayaç ilerlemeli, yeni belgede her zaman taze", () => {
-  assert.equal(isFreshSnapshot(undefined, { doc: "a", seq: 1 }), true);
-  assert.equal(isFreshSnapshot({ doc: "a", seq: 3 }, { doc: "a", seq: 3 }), false);
-  assert.equal(isFreshSnapshot({ doc: "a", seq: 3 }, { doc: "a", seq: 4 }), true);
-  assert.equal(isFreshSnapshot({ doc: "a", seq: 9 }, { doc: "b", seq: 1 }), true);
-});
 
 test("isTrackableUrl: yalnızca http(s)", () => {
   assert.equal(isTrackableUrl("https://a.test/"), true);
@@ -78,13 +19,6 @@ test("isTrackableUrl: yalnızca http(s)", () => {
   assert.equal(isTrackableUrl(""), false);
   assert.equal(isTrackableUrl(null), false);
   assert.equal(isTrackableUrl("file:///tmp/x.html"), false);
-});
-
-test("locationAction: replace/sync ayrımı", () => {
-  assert.equal(locationAction("push"), "page-url");
-  assert.equal(locationAction("load"), "page-url");
-  assert.equal(locationAction("replace"), "replace-url");
-  assert.equal(locationAction("pop"), "sync-url");
 });
 
 test("resolvePopIndex: geri ve ileri komşuyu bulur", () => {

@@ -109,10 +109,9 @@
   webview'leri arayüzün üstünde çizildiği için `⋯` menüsü, kalkan, zapper, düzen,
   eklenti paneli ve sekme sağ tık menüsü sayfanın arkasında kalıyordu. Ara çözüm
   webview'leri `visible: false` ile gizlemekti; bu, sayfayı boş mavi bir yer
-  tutucuya çeviriyordu. **ADIM 7'de değişti:** artık sayfa hiç gizlenmiyor,
-  `tab_sync` dikdörtgeni açık menünün alt kenarından başlatılıyor
-  (`src/lib/overlay.ts` → `overlayInset` + `src/lib/split.ts` →
-  `insetPaneRects`); menü kapanınca webview eski tam yüksekliğine dönüyor.
+  tutucuya çeviriyordu. **ADIM 7'de kaydırma denendi, ADIM 20'de sadeleşti:**
+  artık menü açıkken sayfa **kaydırılmaz**, alt webview yalnızca
+  `visible: false` ile gizlenir; menü kapanınca aynı dikdörtgende geri gelir.
 - [x] **Duck.ai yapay zekâ yan paneli** — araç çubuğunun en sağındaki 1.5px
   **kıvılcım** simgesi sağda genişliği fareyle ayarlanabilen (varsayılan 380 px,
   280–720 arası) bir panel açar. Panelin içinde `https://duck.ai` **gerçek bir alt
@@ -133,17 +132,11 @@
 
 ### ADIM 7 — sayfa görünür kalırken menü, eklenti mağazası
 
-- [x] **Menü açılınca sayfa kaybolmuyor** — üstteki her menü (`⋯`, kalkan,
-  zapper, düzen, eklentiler, bölme) açılırken artık `visible: false`
-  gönderilmiyor. Her popover kendi alt kenarını ölçüp katmana bildiriyor
-  (`useOverlayPanel`); `overlayInset()` bu ölçümü içerik alanına çeviriyor ve
-  panellerin üstü `insetPaneRects()` ile kırpılıyor: webview menünün hemen
-  altından başlıyor, yüksekliği aynı oranda azalıyor, **alt kenar sabit
-  kalıyor**. Menü kapanınca eski tam yükseklik geri geliyor; ızgaranın alt
-  satırı ve menünün altında kalan paneller dokunulmadan bırakılıyor. Ölçüm
-  alınamazsa güvenli varsayılan (220 px) kullanılıyor, sayfadan her zaman en az
-  120 px görünür kalıyor. Yalnızca **ayarlar modalı** (`hide: true`) webview'i
-  gizliyor.
+- [x] **Menü açılınca sayfa kaybolmuyor** — ~~sayfa menünün altına kaydırılır~~
+  → **ADIM 20'de sadeleşti:** herhangi bir popover açıkken alt webview
+  **yalnızca gizlenir** (`visible: false`), kapandığı an aynı dikdörtgende geri
+  gelir. Menü yüksekliği ölçülmez, sayfa kaydırılmaz, yükseklik kısaltılmaz;
+  böylece üstte boş bir şerit kalması imkânsızdır.
 - [x] **Eklenti Mağazası** — yapboz simgesinin paneli artık bir mağaza:
   - En üstte **“GreasyFork & Açık Eklenti Mağazasında Ara”** kutusu ve yanında
     **Chrome Web Store** / **GreasyFork** hızlı erişim düğmeleri (yeni sekmede
@@ -258,13 +251,10 @@
   denetlenir; desteklenmiyorsa dosya hiç kaydedilmez ve net bir uyarı çıkar.
   Zaman aşımı (12 s), kod çözme hatası ve eksik dosya ayrı mesajlarla bildirilir
   — katman sonsuza kadar dönmez, arayüz donmaz.
-- [x] **Chrome Web Store uyumluluğu + Eklenti Köprüsü** — her sekme webview'ine
-  sayfanın kendi betiklerinden **önce** çalışan bir uyumluluk betiği enjekte
-  edilir (`src-tauri/src/chrome.rs`): `window.chrome` yoksa oluşturulur,
-  `chrome.runtime` / `chrome.webstore` / `chrome.app` eksikse tamamlanır, olay
-  yer tutucuları (`addListener`/`removeListener`) sağlanır. Var olan bir
-  `window.chrome` **asla ezilmez**, betik ağ çağrısı yapmaz ve `try/catch`
-  içindedir. Mağaza sayfası artık “Öğe şu anda kullanılamıyor” demiyor.
+- [x] **Chrome Web Store uyumluluğu + Eklenti Köprüsü** — ~~her sekme
+  webview'ine `window.chrome` uyumluluk betiği enjekte edilir~~ → **ADIM 20'de
+  kaldırıldı**: sayfaya sahte API nesnesi enjekte edilmez. Mağaza sayfası
+  yerine aşağıdaki **Eklenti Köprüsü** şeridi kullanılır.
   Ayrıca bir Chrome Web Store eklenti sayfası açıldığında araç çubuğunun
   altında ince bir şerit görünür: **⚡ Cracknostu Eklenti Köprüsü** —
   “*… eklentisinin açık kaynak sürümünü tek tıkla kur*”. Düğme, eklentinin adını
@@ -585,28 +575,27 @@ parti kütüphanedir ve gerekmez.
 
 Çözüm üç katmanlı:
 
-- [x] **Ana çerçeve kilidi (iki taraflı).** `src-tauri/scripts/location.js`
-  ilk satırda `window.top !== window` denetimi yapar; iframe'lerde betik
-  hiç çalışmaz (`window.__cnLocation` bile oluşmaz). Rust `on_navigation`
-  artık **hiçbir** adres olayı yayınlamaz; adres yalnızca ana belge
-  yüklemesinden (`on_page_load`) ve ana çerçevenin `window.location.href`
-  değerinden gelir. `about:` / `data:` / `blob:` alt çerçeveleri artık
-  engellenmez (sayfaları bozuyordu, adrese de yansımıyorlar).
-- [x] **Anlık güncelleme.** `pushState`, `replaceState`, `popstate`,
-  `hashchange` ve `yt-navigate-finish` yakalanır; arayüz `tab_location`
-  komutuyla 200 ms'de bir okur ve adres çubuğunu **sayfa yenilenmeden**
-  günceller. Aynı belgede eski okuma uygulanmaz (belge kimliği + sayaç),
-  yeni `pushState` yükleme göstergesi açmaz, kullanıcı adres çubuğuna
-  yazıyorsa yazdığı metin ezilmez.
-- [x] **Gerçek geçmiş.** ← / → (ve Alt+← / Alt+→) artık `tab_history` ile
-  `history.back()` / `history.forward()` çağırır: aynı sekmenin kendi
-  geçmişinde, SPA girdileri dâhil normal bir tarayıcı gibi gezinir; adres
-  yeniden yüklenmez. Sunucu yönlendirmeleri (`http://` → `https://`) yeni
-  girdi açmaz, mevcut girdiyi günceller.
+> **ADIM 20'de sadeleşti.** Sayfaya enjekte edilen `location.js` betiği,
+> `window.chrome` taklidi ve 200 ms'lik `tab_location` yoklaması **tamamen
+> kaldırıldı**. Adres çubuğu yalnızca Rust'ın yerleşik olaylarından beslenir.
 
-`npm run test:location` (80 kontrol) bu davranışı kilitler: çerçeve kilidi,
-yayınlanmayan `on_navigation`, okuma köprüsü, imleç çözümü, yönlendirme
-birleştirme ve arayüz kablolaması.
+- [x] **Adres yalnızca yerleşik olaylardan.** `on_navigation` (gezinme) ve
+  `on_page_load` (belge yüklemesi). Adres şu üç kuralı geçerse yazılır:
+  `http`/`https`, reklam/izleme alan adı **değil** (`googlesyndication.com`,
+  `doubleclick.net`, `sodar`, `googleadservices.com`, `2mdn.net`…), mevcut
+  belgeyle **aynı köken**. Böylece reklam `<iframe>`'leri adres çubuğuna
+  yazılamaz; asıl belge geçişleri `on_page_load` ile gelir.
+- [x] **Gerçek geçmiş.** ← / → (ve Alt+← / Alt+→) `tab_history` ile
+  `history.back()` / `history.forward()` çağırır: aynı sekmenin kendi
+  geçmişinde gezinir; adres yeniden yüklenmez. Sunucu yönlendirmeleri
+  (`http://` → `https://`) yeni girdi açmaz, mevcut girdiyi günceller.
+- [x] **SPA sınırı (bilinçli).** Sayfa betiği enjekte edilmediği için
+  `pushState` ile değişen adres, belge yenilenene kadar adres çubuğuna
+  yansımaz. Bu, Shorts/oynatıcı donmalarını önleyen sıfır-enjeksiyon
+  kararının bilinçli bedelidir.
+
+`npm run test:location` (42 kontrol) bu sözleşmeyi kilitler: enjeksiyonun
+yokluğu, süzgeç kuralları, geri/ileri komutu ve arayüz kablolaması.
 
 ### ADIM 19 — Shorts kesintisiz, RAM kontrollü
 
@@ -635,14 +624,13 @@ Yapılanlar:
 
 - [x] **Otomatik oynatma açık** (`src-tauri/src/media.rs`): alt webview
   oluşturulur oluşturulmaz `media-playback-requires-user-gesture = false`,
-  `enable-media-stream = true`, `enable-mediasource = true`,
-  `media-playback-allows-inline = true` uygulanır (WebKitGTK; Windows'ta
-  eşdeğeri `--autoplay-policy=no-user-gesture-required` bayrağıdır).
-- [x] **Adres bildirimi tamamen asenkron** (`location.js`): `pushState` /
-  `replaceState` sarmalayıcıları özgün fonksiyonu `apply(this, arguments)` ile
-  çağırır, **dönüş değerini birebir** korur ve tüm bildirimi
-  `setTimeout(…, 0)` ile bir sonraki görev döngüsüne bırakır. `popstate` ve
-  `yt-navigate-finish` de aynı şekilde ertelenir; yığın 200 girdiyle sınırlıdır.
+  `enable-mediasource = true`, `enable-media-stream = true` uygulanır
+  (WebKitGTK; Windows'ta eşdeğeri `--autoplay-policy=no-user-gesture-required`
+  bayrağıdır). **Yalnızca bu üç ayar** vardır; medya motoruna başka hiçbir
+  müdahale yapılmaz.
+- [x] ~~**Adres bildirimi tamamen asenkron** (`location.js`)~~ → **ADIM 20'de
+  kaldırıldı**: sayfaya enjekte edilen geçmiş sarmalayıcısı yok. Adres Rust
+  tarafındaki yerleşik olaylardan geliyor.
 - [x] ~~**Video tamponu temizliği** (`src-tauri/scripts/media.js`)~~ →
   **tamamen kaldırıldı.** Ekran dışı eski videoların `src` özniteliğini silip
   `load()` çağıran bu betik, YouTube Shorts oynatıcısının kendi yönettiği
@@ -665,20 +653,70 @@ Yapılanlar:
   Böylece uyku isteği ile sekme değişimi aynı ana denk gelse bile ekranda
   boş/kart kaplı bir alan kalmaz.
 - [x] **Yer tutucu kart yalnızca önizlemede.** Masaüstünde sayfa yüklüyken
-  içerik alanında `WebStage` (simge + alan adı + “Ana sayfa”) **hiç
-  çizilmez**; alanın tamamı alt webview'e aittir ve webview araç çubuğunun
-  hemen altından başlar. Boş zemin `bg-content` ile eşleştiği için sayfa
-  yüklenirken bile ekranda mavi kart/boşluk görünmez. Bileşen yalnızca
-  tarayıcı önizlemesinde (gerçek webview yokken) kullanılır.
+  içerik alanında `WebStage` (simge + alan adı + “Ana sayfa”) **hiç render
+  edilmez** (`null`); alanın tamamı alt webview'e aittir ve webview araç
+  çubuğunun hemen altından başlar. Bileşen yalnızca tarayıcı önizlemesinde
+  (gerçek webview yokken) kullanılır.
 - [x] **Ayarlar → Performans**: “Akıllı RAM Tasarrufu (Arka Plan Sekmelerini
   Uyut)” anahtarı, varsayılan **açık** (5 dakika; `sleepAfterMs` ile
   ayarlanabilir, 1–30 dakika aralığında).
 
-`npm run test:memory` (69 kontrol) bu sözleşmeyi kilitler: medya ayarları,
-`safe` dönüş değeri, asenkron bildirim, **video/MediaSource müdahalesinin
-yokluğu** (`media.js` silindi, geri gelmemesi test edilir), uyku kararı,
+`npm run test:memory` (60 kontrol) bu sözleşmeyi kilitler: medya ayarları,
+**hiçbir enjeksiyonun olmaması**, **video/MediaSource müdahalesinin yokluğu**
+(`media.js` silindi, geri gelmemesi test edilir), uyku kararı,
 etkin sekmenin uyutulmaması, kaydırma geri yüklemesi, ayar anahtarı ve **site
-bağımsızlığı** (alan adı listesi / `hostname` kontrolü yok).
+bağımsızlığı** (medya ayarları hiçbir alan adına koşullanmaz; adres çubuğundaki
+alan adı listesi yalnızca reklam/izleme çerçevelerini **dışlamak** içindir).
+
+### ADIM 20 — sıfırlama: saf webview, sıfır enjeksiyon, sıfır ofset
+
+Bu adım **yeni özellik eklemez**; önceki adımlarda biriken yama kodunu siler.
+Üç belirti, tek karar: *sayfa motoru saf kalsın, geometri tek ölçümden gelsin.*
+
+- [x] **Üstteki boş mavi şerit (≈220 px) yok edildi.** Kaynağı netti:
+  `overlayInset()` açık bir katman ölçülmediğinde **220 px** varsayılan kaydırma
+  uyguluyordu ve popover'lar açık olmasa da kendini katman olarak kaydedebiliyordu.
+  Silinenler: `overlayInset`, `insetPaneRects`, `OVERLAY_DEFAULT_SHIFT`,
+  `OVERLAY_EDGE_GAP`, `OVERLAY_MIN_VISIBLE`, `setOverlayBottom`,
+  `useOverlayPanel` (panel alt kenarı ölçümü) ve `bottomGapOf`.
+  Artık:
+  - içerik alanı `getBoundingClientRect()` ile **olduğu gibi** ölçülür ve
+    `tab_sync`'e hiçbir pay eklenmeden/çıkarılmadan gönderilir,
+  - `tab_sync` isteğinde `bottomInset` alanı **yoktur** (Rust tarafında da
+    kaldırıldı),
+  - tek panelde dikdörtgen tam olarak ölçülen alandır: sayfa araç çubuğunun
+    bittiği çizgiden başlar, pencerenin en altına kadar uzanır,
+  - geçerli bir `http(s)` adresi varken masaüstünde yer tutucu bileşen
+    **`null`** döner — mavi kart hiç render edilmez.
+- [x] **Menü açıkken kaydırma yok, yalnızca gizleme.** Herhangi bir
+  menü/popover açıkken `visible: false`, kapandığı an `visible: true`. Sayfa
+  aşağı itilmez, yüksekliği kısaltılmaz; menü kapanınca aynı dikdörtgende
+  anında geri gelir.
+- [x] **Sayfa içi JavaScript müdahaleleri tamamen kaldırıldı.**
+  - `src-tauri/scripts/location.js` (pushState/replaceState/popstate
+    sarmalayıcıları, `window.__cnLocation`) **silindi**,
+  - `src-tauri/src/location.rs` ve `src-tauri/src/chrome.rs` (`window.chrome`
+    taklidi) **silindi**; `lib.rs`/`browser.rs` enjeksiyonları kaldırıldı,
+  - arayüzdeki 200 ms'lik `tab_location` yoklaması ve `readLocation` köprüsü
+    kaldırıldı; `lib/location.ts` yalnızca saf yardımcıları tutar,
+  - `src-tauri/scripts/media.js` (video/MediaSource tampon temizliği) daha önce
+    kaldırılmıştı; geri gelmemesi test edilir.
+- [x] **Adres çubuğu yalnızca Rust'ın yerleşik olaylarından.** `on_navigation`
+  ve `on_page_load`. `address_for()` süzgeci: `http`/`https`, reklam/izleme
+  alan adı değil (`AD_HOSTS`: googlesyndication, doubleclick, sodar,
+  googleadservices, googletagmanager, 2mdn, …), mevcut belgeyle aynı köken.
+  Böylece reklam `<iframe>`'leri adres çubuğuna yazılamaz.
+- [x] **Medya ayarları üç temel ayara indi.** `media.rs` yalnızca
+  `set_media_playback_requires_user_gesture(false)`,
+  `set_enable_mediasource(true)`, `set_enable_media_stream(true)` uygular.
+  `media-playback-allows-inline` kaldırıldı; sayfaya hiçbir medya betiği
+  enjekte edilmez. YouTube Shorts motorun kendi oynatıcısıyla çalışır.
+- [x] **Geri/ileri korunur.** `tab_history` (`history.back()` / `forward()`)
+  ayrı bir `history.rs` modülüne taşındı; davranış aynı.
+
+`npm run test:location` (42) + `npm run test:layout` (45) + `npm run test:memory`
+(60) bu sözleşmeyi kilitler: enjeksiyonun yokluğu, ölçümün olduğu gibi
+gönderilmesi, ofset matematiğinin silinmesi, reklam süzgeci ve üç medya ayarı.
 
 ---
 
@@ -1150,7 +1188,7 @@ gönderir.
         ├── lib.rs            # Builder, durum, protokol kaydı, komut listesi
         ├── background.rs     # arka plan dosyasını asset:// kapsamına ekler
         ├── browser.rs        # panel/sekme motoru + pencereye bağlı webview'ler
-        ├── chrome.rs         # window.chrome uyumluluk betiği (Web Store)
+        ├── history.rs        # geri / ileri (webview'in kendi geçmişi)
         ├── cursors.rs        # co_cursor_push / co_cursor_clear / co_page_action
         ├── windows.rs        # pencere ayırma, birleştirme, başlangıç bilgisi
         ├── state.rs          # pencere → sekmeler / webview'ler eşlemesi
@@ -1280,7 +1318,7 @@ Variable** (npm ile yerel, ağ isteği yok); yuvarlaklık `8–16px`;
 - Motor `.crx` (Chrome Web Store) paketlerini çalıştıramaz; oradaki eklentilerin
   yerine aynı işi yapan userscript'ler kurulur. Web Store bağlantısı keşif
   içindir.
-- `window.chrome` uyumluluk katmanı mağaza sayfasının “Öğe şu anda
+- ~~`window.chrome` uyumluluk katmanı~~ (ADIM 20'de kaldırıldı) mağaza sayfasının “Öğe şu anda
   kullanılamıyor” durumunu kaldırır ve eklenti bilgilerini gösterir; ancak
   mağazanın **kurulum akışı** Blink/Chrome yükleyicisi beklediği için gerçek
   `.crx` kurulumu yine yapılamaz. Bunun yerine sayfa üstündeki **Eklenti

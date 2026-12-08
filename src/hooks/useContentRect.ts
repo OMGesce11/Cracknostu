@@ -28,12 +28,6 @@ export function readContentRect(element: HTMLElement | null | undefined): Conten
   };
 }
 
-/** Öğenin altındaki (pencereye göre) boşluk — alt araç çubuğu için güvenli pay. */
-export function bottomGapOf(rect: ContentRect, viewportHeight: number): number {
-  const viewport = Number.isFinite(viewportHeight) ? viewportHeight : 0;
-  return Math.max(0, Math.round(viewport - (rect.y + rect.height)));
-}
-
 const sameRect = (a: ContentRect, b: ContentRect) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 

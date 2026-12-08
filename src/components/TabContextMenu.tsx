@@ -1,7 +1,7 @@
 import { Columns2, ExternalLink, Rows2, LayoutGrid, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Orientation } from "../hooks/useBrowser";
-import { useOverlayPanel } from "../lib/overlay";
+import { useOverlayLayer } from "../lib/overlay";
 import { cn } from "../lib/utils";
 
 export type TabMenuState = {
@@ -31,7 +31,7 @@ export function TabContextMenu({
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x: state.x, y: state.y });
   // Menünün alt kenarı ölçülür: sayfa gizlenmez, menünün altından başlar.
-  const overlayRef = useOverlayPanel("tab-context", true);
+  useOverlayLayer("tab-context", true);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -59,10 +59,7 @@ export function TabContextMenu({
 
   return (
     <div
-      ref={(node) => {
-        ref.current = node;
-        overlayRef(node);
-      }}
+      ref={ref}
       role="menu"
       aria-label="Sekme menüsü"
       style={{ left: position.x, top: position.y }}

@@ -24,7 +24,7 @@ import {
   type BridgeTarget,
   type PopularCard,
 } from "../lib/extensionBridge";
-import { useOverlayPanel } from "../lib/overlay";
+import { useOverlayLayer } from "../lib/overlay";
 import {
   CHROME_STORE_HOME,
   formatInstalls,
@@ -95,7 +95,7 @@ export function ExtensionsPanel({
   onQuickInstall,
 }: ExtensionsPanelProps) {
   // Açık panelin alt kenarı ölçülür: alt webview tam buradan başlar.
-  const panelRef = useOverlayPanel("extensions-store", true);
+  useOverlayLayer("extensions-store", true);
 
   const [query, setQuery] = useState("");
   const [state, setState] = useState<SearchState>({ kind: "idle" });
@@ -245,7 +245,6 @@ export function ExtensionsPanel({
 
   return (
     <div
-      ref={panelRef}
       role="menu"
       aria-label="Eklenti mağazası"
       data-extensions-panel

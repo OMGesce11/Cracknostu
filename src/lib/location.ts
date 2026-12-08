@@ -1,45 +1,13 @@
 /**
- * Adres çubuğu ve gezinti geçmişi — **yalnızca ana çerçeve**.
+ * Adres çubuğu yardımcıları — **saf fonksiyonlar**.
  *
- * Chrome/Brave gibi davranmak için üç kural:
- *
- * 1. **Ana pencere takip edilir.** Sayfa betiği (`location.js`) iframe'lerde
- *    hiç çalışmaz; Rust `on_navigation` geri çağrımı adres yayınlamaz
- *    (çerçeve bilgisi taşımadığı için reklam iframe'leri adresi ele
- *    geçiriyordu). Adres yalnızca ana belge yüklemesinden ve ana çerçevenin
- *    `window.location.href` değerinden gelir.
- * 2. **Anlık güncelleme.** `pushState` / `replaceState` / `popstate` /
- *    `hashchange` / `yt-navigate-finish` sayfa içinde yakalanır; buradaki saf
- *    fonksiyonlar hangi durumun uygulanacağını belirler.
- * 3. **Gerçek geçmiş.** Geri/İleri adresi yeniden yüklemez; webview'in kendi
- *    geçmişinde gezinir, adres buradaki yardımcılarla eşitlenir.
+ * Sayfaya hiçbir betik enjekte edilmez. Adres çubuğu yalnızca Rust tarafındaki
+ * yerleşik gezinme olaylarından (`on_navigation`, `on_page_load`) beslenir;
+ * buradaki yardımcılar gelen adresin gösterilebilir olup olmadığını ve arayüz
+ * geçmişinin nasıl güncelleneceğini belirler.
  */
 
-/** Sayfanın bildirdiği gezinme türü. */
-export type LocationMode = "load" | "push" | "replace" | "pop";
-
-/** Sayfa betiğinin döndürdüğü ham anlık görüntü. */
-export type RawLocation = {
-  href?: unknown;
-  mode?: unknown;
-  seq?: unknown;
-  index?: unknown;
-  length?: unknown;
-  doc?: unknown;
-};
-
-/** Doğrulanmış adres anlık görüntüsü. */
-export type PageLocation = {
-  href: string;
-  mode: LocationMode;
-  seq: number;
-  index: number;
-  length: number;
-  /** Belge kimliği (yeni belge yüklenince değişir). */
-  doc: string;
-};
-
-/** Adres çubuğunda gösterilebilir mi? (kasa/ana sayfa ayrı ele alınır) */
+/** Adres çubuğunda gösterilebilir mi? (yalnızca http/https) */
 export function isTrackableUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   const value = String(url).trim().toLowerCase();
@@ -48,44 +16,17 @@ export function isTrackableUrl(url: string | null | undefined): boolean {
   return value.startsWith("http://") || value.startsWith("https://");
 }
 
-const MODES: LocationMode[] = ["load", "push", "replace", "pop"];
-
-function asMode(value: unknown): LocationMode {
-  const text = typeof value === "string" ? value.toLowerCase() : "";
-  return (MODES as string[]).includes(text) ? (text as LocationMode) : "load";
-}
-
-function asInt(value: unknown, fallback: number): number {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? Math.trunc(number) : fallback;
-}
-
 /**
- * Ham yükü doğrular. Bozuk/eksik yük `null` döner: adres çubuğu eski
- * değerinde kalır (hiçbir zaman boş adres gösterilmez).
+ * Gezinme bildiriminin adres çubuğunu etkileyip etkilemeyeceği.
+ *
+ * Aynı adres tekrar bildirilirse gereksiz durum güncellemesi yapılmaz.
  */
-export function normalizeLocation(raw: RawLocation | null | undefined): PageLocation | null {
-  if (!raw || typeof raw !== "object") return null;
-
-  const href = typeof raw.href === "string" ? raw.href.trim() : "";
-  if (!href || !isTrackableUrl(href)) return null;
-
-  return {
-    href,
-    mode: asMode(raw.mode),
-    seq: asInt(raw.seq, 0),
-    index: asInt(raw.index, -1),
-    length: asInt(raw.length, -1),
-    doc: typeof raw.doc === "string" ? raw.doc : "",
-  };
-}
-
-/** Gelen gezinme türünün arayüzde hangi eylemle uygulanacağı. */
-export function locationAction(mode: LocationMode): "page-url" | "replace-url" | "sync-url" {
-  if (mode === "replace") return "replace-url";
-  if (mode === "pop") return "sync-url";
-  // `load` ve `push`: yeni belge ya da yeni geçmiş girdisi.
-  return "page-url";
+export function isSameDocument(previous: string | null | undefined, next: string): boolean {
+  if (!previous || !next) return false;
+  if (previous === next) return true;
+  // Yalnızca sonundaki `/` farkı aynı belgedir.
+  const trim = (value: string) => (value.endsWith("/") ? value.slice(0, -1) : value);
+  return trim(previous) === trim(next);
 }
 
 /**
@@ -98,55 +39,30 @@ export function locationAction(mode: LocationMode): "page-url" | "replace-url" |
 export function resolvePopIndex(history: string[], index: number, href: string): number {
   if (!href) return -1;
   if (index >= 0 && index < history.length && history[index] === href) return index;
-  for (let distance = 1; distance < history.length; distance += 1) {
-    const back = index - distance;
-    if (back >= 0 && history[back] === href) return back;
-    const forward = index + distance;
-    if (forward < history.length && history[forward] === href) return forward;
+  if (history.length === 0) return -1;
+
+  const origin = Math.min(Math.max(index, 0), history.length - 1);
+  for (let step = 1; step < history.length; step += 1) {
+    // Önce geriye, sonra ileriye: eşit uzaklıkta geri/ileri düğmesi geriye
+    // gider (tarayıcı davranışı).
+    const before = origin - step;
+    if (before >= 0 && history[before] === href) return before;
+    const after = origin + step;
+    if (after < history.length && history[after] === href) return after;
   }
   return -1;
 }
 
 /**
- * Adres çubuğunun güncellenip güncellenmeyeceğine karar verir.
+ * Adres çubuğundaki taslağın gelen adresle değiştirilip değiştirilmeyeceği.
  *
- * Kullanıcı adres çubuğuna yazıyorsa (taslak adresten farklıysa) yazdığı
- * metin **ezilmez** — Chrome'da da böyledir.
+ * Kullanıcı yazmıyorsa (taslak boş ya da mevcut adresle aynıysa) adres çubuğu
+ * sayfadan gelen adresle güncellenir; kullanıcı yazıyorsa yazdığı metin ezilmez.
  */
 export function shouldReplaceDraft(draft: string, currentUrl: string | null): boolean {
   if (!draft) return true;
   if (!currentUrl) return true;
   return draft === currentUrl;
-}
-
-/**
- * Gezinme bildiriminin adres çubuğunu etkileyip etkilemeyeceği.
- *
- * Aynı adres tekrar bildirilirse (ör. `yt-navigate-finish` + `pushState`)
- * gereksiz durum güncellemesi yapılmaz.
- */
-export function isSameDocument(previous: string | null | undefined, next: string): boolean {
-  if (!previous || !next) return false;
-  if (previous === next) return true;
-  // Yalnızca sonundaki `/` farkı aynı belgedir.
-  const trim = (value: string) => (value.endsWith("/") ? value.slice(0, -1) : value);
-  return trim(previous) === trim(next);
-}
-
-/**
- * Adres anlık görüntüsü **yeni** mi?
- *
- * Belge kimliği değiştiyse (sayfa yenilendi) her zaman yenidir. Aynı belgede
- * yalnızca `seq` ilerlediğinde yenidir; böylece adres çubuğuna yeni bir adres
- * yazıldığında eski belgenin gecikmiş okuması adresi geri almaz.
- */
-export function isFreshSnapshot(
-  previous: { doc: string; seq: number } | undefined,
-  next: { doc: string; seq: number },
-): boolean {
-  if (!previous) return true;
-  if (previous.doc !== next.doc) return true;
-  return next.seq > previous.seq;
 }
 
 /** Arayüzün başlattığı geri/ileri isteğinin geçerlilik süresi (ms). */

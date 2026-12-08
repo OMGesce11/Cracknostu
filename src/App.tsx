@@ -42,7 +42,7 @@ import {
 import { nextZoom, zoomLabel } from "./lib/records";
 import { bridgeKey, bridgeTarget, pickBestHit, type PopularCard } from "./lib/extensionBridge";
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
-import { bottomGapOf, readContentRect, useContentRect } from "./hooks/useContentRect";
+import { readContentRect, useContentRect } from "./hooks/useContentRect";
 import { useCoBrowse } from "./hooks/useCoBrowse";
 import { useShieldStats } from "./hooks/useShieldStats";
 import { useTurbo } from "./hooks/useTurbo";
@@ -54,7 +54,6 @@ import {
   onMergeTabs,
   hibernateTab,
   onTabEvent,
-  readLocation,
   reloadTabWebview,
   reportWindowTabs,
   syncTab,
@@ -89,15 +88,13 @@ import {
   addHistoryRequest,
   consumeHistoryRequest,
   hasHistoryRequest,
-  isFreshSnapshot,
   isSameDocument,
-  locationAction,
-  normalizeLocation,
+  isTrackableUrl,
   type HistoryRequest,
 } from "./lib/location";
 import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate } from "./lib/memory";
 import { isVerticalTabBar } from "./lib/layout";
-import { overlayInset, setOverlay, useOverlayState } from "./lib/overlay";
+import { setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
 import {
   DEFAULT_STAGE,
@@ -122,7 +119,6 @@ import {
   AI_DEFAULT,
   clampPaneRect,
   computePaneRects,
-  insetPaneRects,
   layoutWithAi,
   type PaneRect,
 } from "./lib/split";
@@ -249,7 +245,7 @@ export default function App() {
 
   // Ayarlar penceresi tam ekran bir modaldır: açıkken alt webview gizlenir.
   useEffect(() => {
-    setOverlay("preferences", section !== null, { hide: true });
+    setOverlay("preferences", section !== null);
     return () => setOverlay("preferences", false);
   }, [section]);
 
@@ -271,13 +267,6 @@ export default function App() {
    * girdiyi değiştirir.
    */
   const pendingNav = useRef<Record<string, { url: string; at: number }>>({});
-  /**
-   * Son uygulanan adres okuması (belge kimliği + sayaç).
-   *
-   * Eski belgeden gecikmiş bir okuma geldiğinde adres çubuğu geri alınmaz;
-   * ayrıca aynı okuma iki kez uygulanmaz.
-   */
-  const lastLocation = useRef<Record<string, { doc: string; seq: number }>>({});
   /**
    * Etiket → sekmenin **arka plana geçtiği** an.
    *
@@ -930,8 +919,9 @@ export default function App() {
 
       switch (event.kind) {
         case "navigate": {
-          // **Yalnızca ana belge** yüklemesi (iframe'ler bu olayı üretmez).
-          if (!event.url || isSameDocument(tab.url, event.url)) break;
+          // Adres yalnızca geçerli bir http(s) adresi ise yazılır.
+          if (!event.url || !isTrackableUrl(event.url)) break;
+          if (isSameDocument(tab.url, event.url)) break;
           renderedUrl.current[event.label] = event.url;
 
           const now = Date.now();
@@ -978,68 +968,15 @@ export default function App() {
 
   useEffect(() => onTabEvent(handleTabEvent), [handleTabEvent]);
 
-  /* ---------- Adres çubuğu: ana çerçevenin gerçek adresi ---------- */
+  /* ---------- Adres çubuğu ---------- */
   //
-  // `pushState` / `replaceState` / `popstate` / `yt-navigate-finish`
-  // (YouTube'da yorum → video, /shorts/…, SPA bölümleri) sayfa içinde
-  // yakalanır; burada 200 ms'de bir okunur ve adres çubuğu **anında**
-  // güncellenir. Sayfa yenilenmez, hiçbir ağ isteği beklenmez.
-  //
-  // `mode: "load"` yok sayılır: belge yüklemeleri zaten `on_page_load`
-  // olayından gelir. Böylece yeni belge yüklenirken eski belgenin adresi
-  // geçici olarak yazılmaz. Alt çerçeveler (reklam/izleme iframe'leri)
-  // betiği hiç çalıştırmaz; adres çubuğuna dokunamaz.
-  useEffect(() => {
-    if (!isTauriRuntime || !activeUrl) return;
-    const label = activeLabel;
-    let alive = true;
-    let busy = false;
-
-    const tick = async () => {
-      if (busy || !alive) return;
-      busy = true;
-      try {
-        const tab = tabsRef.current.find((item) => item.label === label);
-        if (!alive || !tab || !tab.url) return;
-
-        // Belge yüklemesi sürüyorsa adres `on_page_load`'dan gelir; eski
-        // belgenin gecikmiş okuması adres çubuğunu geri almasın.
-        if (tab.loading && renderedUrl.current[label] !== tab.url) return;
-
-        const snapshot = normalizeLocation(await readLocation(label));
-        if (!alive || !snapshot || snapshot.mode === "load") return;
-        if (!isFreshSnapshot(lastLocation.current[label], snapshot)) return;
-        lastLocation.current[label] = { doc: snapshot.doc, seq: snapshot.seq };
-
-        if (isSameDocument(tab.url, snapshot.href)) return;
-
-        // Arayüz "adres değişti" diye webview'ü yeniden yüklemesin.
-        renderedUrl.current[label] = snapshot.href;
-
-        // Bu pop, arayüzün istediği geri/ileri adımlarından biridir.
-        const request = historyRequest.current[label];
-        const remaining = consumeHistoryRequest(request, Date.now());
-        if (remaining) historyRequest.current[label] = remaining;
-        else delete historyRequest.current[label];
-
-        const action = locationAction(snapshot.mode);
-        if (action === "replace-url") replaceUrl(tab.id, snapshot.href);
-        else if (action === "sync-url") syncUrl(tab.id, snapshot.href);
-        else pageUrl(tab.id, snapshot.href);
-      } catch {
-        /* adres senkronizasyonu arayüzü asla bozmaz */
-      } finally {
-        busy = false;
-      }
-    };
-
-    const timer = window.setInterval(() => void tick(), 200);
-    void tick();
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [activeLabel, activeUrl, pageUrl, replaceUrl, syncUrl]);
+  // Sayfaya hiçbir betik enjekte edilmez. Adres çubuğu yalnızca Rust
+  // tarafındaki yerleşik gezinme olaylarından beslenir:
+  //   • `on_navigation` → ana çerçeve gezinmesi (reklam/izleme alan adları
+  //     Rust tarafında süzülür),
+  //   • `on_page_load`   → belge yüklemesi.
+  // Aşağıdaki olay işleyicisi bu iki kaynağı da işler; ayrıca bir yoklama
+  // (polling) döngüsü **yoktur**.
 
   /* ---------- Akıllı RAM Tasarrufu (arka plan sekmelerini uyut) ---------- */
 
@@ -1102,7 +1039,6 @@ export default function App() {
         void hibernateTab(tab.label).then((slept) => {
           if (!slept) return;
           delete renderedUrl.current[tab.label];
-          delete lastLocation.current[tab.label];
           delete historyRequest.current[tab.label];
           delete pendingNav.current[tab.label];
           sleepTab(tab.id);
@@ -1137,7 +1073,6 @@ export default function App() {
     if (sleeping.length === 0) return;
     for (const tab of sleeping) {
       delete renderedUrl.current[tab.label];
-      delete lastLocation.current[tab.label];
       delete historyRequest.current[tab.label];
       delete backgroundSince.current[tab.label];
       wakeTab(tab.id);
@@ -1253,14 +1188,6 @@ export default function App() {
   const aiLayout = geometry;
   const paneRects = geometry.rects;
 
-  /**
-   * Açık menünün altına kadar olan kaydırma (px).
-   *
-   * Menü ölçülmüşse tam alt kenarı, ölçülmemişse güvenli varsayılan kullanılır.
-   * Sayfadan her zaman görünür bir şerit kalacak şekilde sınırlanır.
-   */
-  const menuInset = overlayInset(overlay, rect.y, rect.height);
-
   /* ---------- Sekme webview senkronizasyonu ---------- */
   /**
    * Alt webview'leri yerleştirir.
@@ -1296,21 +1223,21 @@ export default function App() {
         width: live.width,
         height: live.height,
       };
-      // Rust tarafına da aynı sınırlar gider: ikinci bir savunma katmanı.
+      // Ölçülen dikdörtgen **olduğu gibi** Rust'a gider: hiçbir pay eklenmez,
+      // hiçbir yükseklik çıkarılmaz. Sayfa araç çubuğunun bittiği çizgiden
+      // başlar ve pencerenin en altına kadar uzanır.
       const topInset = live.y;
-      const bottomInset = bottomGapOf(live, window.innerHeight);
 
       // Kasa kitaplığı içerik alanını kaplar: sekmeler tamamen gizlenir.
       if (vaultOpen) {
-        void syncTab({ panes: [], visible: false, focus: null, topInset, bottomInset });
+        void syncTab({ panes: [], visible: false, focus: null, topInset });
         return;
       }
 
-      // 2) Geometri: canlı alanla yeniden üretilir.
+      // 2) Geometri: canlı alanla yeniden üretilir (yalnızca bölünmüş ekran
+      //    için; tek panelde sonuç tam olarak `live` dikdörtgenidir).
       const stage = paneGeometry({ width: live.width, height: live.height });
-      const clip = (rects: PaneRect[]) =>
-        menuInset > 0 ? insetPaneRects(rects, menuInset) : rects;
-      const stagePanes = clip(stage.rects);
+      const stagePanes = stage.rects;
 
       let focusLabel: string | null = null;
       const panes: PaneLayout[] = [];
@@ -1341,7 +1268,7 @@ export default function App() {
 
       // Duck.ai yan paneli de gerçek bir alt webview olarak yerleştirilir.
       if (stage.panel) {
-        const [panelRect] = clip([stage.panel]);
+        const panelRect = stage.panel;
         const placed = clampPaneRect(
           {
             x: safeArea.x + panelRect.x,
@@ -1362,10 +1289,11 @@ export default function App() {
         panes,
         // Yalnızca tam ekran modal (ayarlar) sayfayı gizler. Menü ve
         // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
-        visible: !overlay.hide && !vaultOpen && !turbo.recovery,
+        // Menü/popover açıkken sayfa **aşağı kaydırılmaz**, yalnızca gizlenir;
+        // menü kapanınca aynı dikdörtgende anında geri gelir.
+        visible: !overlay.open && !vaultOpen && !turbo.recovery,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
         topInset,
-        bottomInset,
       };
 
       // Aynı yerleşim 400 ms içinde tekrar tekrar yazılmaz (IPC boşa gitmez).
@@ -1388,8 +1316,7 @@ export default function App() {
     paneGeometry,
     paneTabs,
     rect,
-    menuInset,
-    overlay.hide,
+    overlay.open,
     vaultOpen,
     turbo.recovery,
     activeLabel,
@@ -1413,7 +1340,6 @@ export default function App() {
   /** Uyuyan sekmeyi elle uyandırır (yenile / geri / ileri basıldığında). */
   const wakeActiveTab = useCallback(() => {
     delete renderedUrl.current[activeLabel];
-    delete lastLocation.current[activeLabel];
     delete historyRequest.current[activeLabel];
     delete backgroundSince.current[activeLabel];
     wakeTab(activeTab.id);
@@ -1436,9 +1362,9 @@ export default function App() {
    * Geri (←): **webview'in kendi geçmişinde** gezinir.
    *
    * Eski davranış adresi yeniden yüklüyordu (SPA girdileri kayboluyordu).
-   * Artık `history.back()` çağrılır; adres `popstate` → ana çerçeve betiği →
-   * `tab_location` zinciriyle güncellenir. Webview yoksa (tarayıcı önizlemesi
-   * veya kapalı sekme) yerel geçmişe düşülür.
+   * Artık `history.back()` çağrılır; adres Rust'ın yerleşik gezinme
+   * olaylarından (`on_navigation` / `on_page_load`) güncellenir. Webview yoksa
+   * (tarayıcı önizlemesi veya kapalı sekme) yerel geçmişe düşülür.
    */
   const handleBack = useCallback(() => {
     if (!activeUrl || !isTauriRuntime) {
@@ -2181,7 +2107,10 @@ export default function App() {
           )}
 
           <div ref={contentRef} className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
-            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+            {/* İçerik alanının zemini sayfanın kendisiyle aynı renktedir:
+                alt webview bir an için henüz kurulmamışsa bile ekranda renkli
+                bir şerit/kart görünmez. */}
+            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-content">
             {turbo.recovery ? (
               <RecoveryScreen
                 offer={turbo.recovery.offer}
@@ -2211,11 +2140,9 @@ export default function App() {
                 onRatio={browser.setRatio}
                 onRowRatio={browser.setRowRatio}
                 renderPane={(tab) =>
-                  // Masaüstünde sayfa alt webview'de çizilir: panelin altında
-                  // **kart/yer tutucu yoktur**, yalnızca sayfa zemini.
-                  isTauriRuntime ? (
-                    <div className="h-full w-full bg-content" data-pane-surface />
-                  ) : (
+                  // Masaüstünde panelin tamamı alt webview'e aittir: yer tutucu
+                  // bileşen **hiç render edilmez** (`null`).
+                  isTauriRuntime ? null : (
                     <WebStage
                       tab={tab}
                       compact={paneTabs.length > 1}
@@ -2228,13 +2155,10 @@ export default function App() {
                 }
               />
             ) : activeUrl ? (
-              // Masaüstünde içerik alanının tamamı alt webview'e aittir.
-              // Yer tutucu kart yalnızca tarayıcı önizlemesinde gösterilir.
-              isTauriRuntime ? (
-                <div className="h-full w-full bg-content" data-stage-surface />
-              ) : (
-                <WebStage tab={activeTab} onHome={handleHome} />
-              )
+              // Geçerli bir adres varsa masaüstünde yer tutucu **render
+              // edilmez** (`null`): alanın tamamı alt webview'e aittir ve
+              // sayfa araç çubuğunun bittiği çizgiden başlar.
+              isTauriRuntime ? null : <WebStage tab={activeTab} onHome={handleHome} />
             ) : (
               <HomePage
                 key={activeTab.id}
@@ -2262,7 +2186,7 @@ export default function App() {
                 availableWidth={rect.width}
                 onWidth={setAiWidth}
                 onClose={() => setAiOpen(false)}
-                webviewVisible={!overlay.hide && !vaultOpen && !turbo.recovery && isTauriRuntime}
+                webviewVisible={!overlay.open && !vaultOpen && !turbo.recovery && isTauriRuntime}
               />
             )}
           </div>
