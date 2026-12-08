@@ -11,6 +11,7 @@ mod reader;
 mod seal;
 mod shield;
 mod state;
+mod turbo;
 mod ua;
 mod vault;
 mod windows;
@@ -23,6 +24,8 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        // Akıllı hızlandırma ve kurtarma motorunun çalışma zamanı durumu.
+        .manage(turbo::TurboRuntime::default())
         // Yerel dosya seçici: arka plan videosu için yalnızca dosya yolu alınır.
         .plugin(tauri_plugin_dialog::init())
         // Çevrimdışı kasa sayfaları `vault://localhost/<id>/…` adresinden sunulur.
@@ -92,6 +95,18 @@ pub fn run() {
             cursors::co_page_action,
             // Arka plan: seçilen dosya `asset://` kapsamına eklenir (base64 yok).
             background::background_asset_allow,
+            // Akıllı Hızlandırma ve Bağlantı Kurtarma Motoru.
+            turbo::turbo_settings,
+            turbo::turbo_save_settings,
+            turbo::turbo_apply,
+            turbo::turbo_stats,
+            turbo::turbo_clear_cache,
+            turbo::turbo_recover,
+            turbo::turbo_probe,
+            turbo::turbo_recover_open,
+            turbo::turbo_retry_start,
+            turbo::turbo_retry_stop,
+            turbo::turbo_text_mode,
         ])
         // Gizli pencere kapanırken çerez/önbellek verisi silinir.
         .on_window_event(|window, event| {

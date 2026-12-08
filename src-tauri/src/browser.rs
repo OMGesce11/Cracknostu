@@ -28,7 +28,9 @@ use tauri::{
 };
 
 use crate::state::AppState;
-use crate::{chrome, cursors, editor, extensions, finder, reader, seal, shield, ua, vault, zapper};
+use crate::{
+    chrome, cursors, editor, extensions, finder, reader, seal, shield, turbo, ua, vault, zapper,
+};
 
 /// Ana pencerenin etiketi.
 pub const MAIN_LABEL: &str = "main";
@@ -135,6 +137,10 @@ fn create_tab_webview(
     let title_ui = ui_label.to_string();
     let history_ui = ui_label.to_string();
 
+    // Turbo + kurtarma betikleri: bu adres için kasa/arşiv eşleşmesi burada
+    // hesaplanır ve sayfaya gömülür (Ayarlar → Performans ve Ağ).
+    let (turbo_script, recovery_script) = turbo::scripts(app, url.as_str());
+
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
         // Chrome kimliği: Web Store ve Google “Chrome İndir” uyarısı göstermez.
         // Platforma göre seçilir (Windows/macOS/Linux/Android Chrome sürümü).
@@ -156,6 +162,11 @@ fn create_tab_webview(
         // Ortak oturum imleç katmanı: sayfa içinde, tıklamayı engellemeyen
         // katmanda diğer katılımcıların fare imleçleri çizilir.
         .initialization_script(cursors::script())
+        // Turbo: reklam/izleyici ve ağır kaynakları istek aşamasında keser,
+        // statik bileşenleri yerelde önbelleğe alır (profil oluşmadan önce).
+        .initialization_script(turbo_script)
+        // Akıllı Kurtarma: 10 sn zaman aşımı / 5xx durumunda üç seçenekli ekran.
+        .initialization_script(recovery_script)
         // Sayfa içi gezinmeler arayüze bildirilir; bilinmeyen şemalar ve
         // zararlı olarak işaretlenen alan adları engellenir.
         .on_navigation(move |target| {
@@ -195,6 +206,19 @@ fn create_tab_webview(
                 PageLoadEvent::Started => "loading",
                 PageLoadEvent::Finished => "loaded",
             };
+
+            // Zaman aşımı bekçisi: yükleme 10 sn içinde bitmezse arayüze
+            // "failed" olayı düşer, kurtarma ekranı açılır.
+            match payload.event() {
+                PageLoadEvent::Started => {
+                    turbo::arm(webview.app_handle(), webview.label(), payload.url().as_str());
+                }
+                PageLoadEvent::Finished => {
+                    // "Yüklendi" ancak sayfa gerçekten çizildiyse geçerlidir;
+                    // hata belgesinde gözcü beklemeden kurtarma açılır.
+                    turbo::settle(webview.app_handle(), webview.label(), payload.url().as_str());
+                }
+            }
 
             // Kayıtlı zapper kuralları her yüklemede yeniden uygulanır.
             if matches!(payload.event(), PageLoadEvent::Finished) {

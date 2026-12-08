@@ -1,4 +1,4 @@
-import { Palette, Search, ShieldCheck, Settings as SettingsIcon, X } from "lucide-react";
+import { Gauge, Palette, Search, ShieldCheck, Settings as SettingsIcon, X } from "lucide-react";
 import { useEffect } from "react";
 import type { LayoutConfig } from "../lib/layout";
 import type { Preferences } from "../lib/preferences";
@@ -6,11 +6,14 @@ import { SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
 import type { AppearanceSettings } from "../lib/appearance";
 import { cn } from "../lib/utils";
 import { AppearancePanel } from "./AppearancePanel";
+import { PerformancePanel } from "./PerformancePanel";
 import { SecurePanel } from "./SecurePanel";
+import { ToggleRow } from "./ToggleRow";
 import type { DohProbe, SealStatus, SealTest } from "../lib/seal";
 import type { DohConfig } from "../lib/doh";
+import type { ProbeResult, TurboSettings } from "../lib/turbo";
 
-export type PreferenceSection = "settings" | "appearance" | "privacy";
+export type PreferenceSection = "settings" | "appearance" | "performance" | "privacy";
 
 type PreferencesDialogProps = {
   section: PreferenceSection;
@@ -34,11 +37,32 @@ type PreferencesDialogProps = {
   onDohProbe: (server: string) => Promise<DohProbe | null>;
   onDoh: (patch: Partial<DohConfig>) => void;
   onNotice: (text: string, tone?: "info" | "error") => void;
+  /* Performans ve Ağ */
+  turboSettings: TurboSettings;
+  turboStats: {
+    blocked: number;
+    heavyBlocked: number;
+    cacheHits: number;
+    savedBytes: number;
+    textMode: boolean;
+    site: string;
+    enabled: boolean;
+  };
+  turboProbe: ProbeResult | null;
+  turboProbing: boolean;
+  turboSlow: boolean;
+  turboTextMode: boolean;
+  turboDesktop: boolean;
+  onTurboSettings: (patch: Partial<TurboSettings>) => void;
+  onTurboProbe: () => void;
+  onTurboClearCache: () => void;
+  onTurboFastRead: () => void;
 };
 
 const TITLES: Record<PreferenceSection, string> = {
   settings: "Ayarlar",
   appearance: "Görünüm",
+  performance: "Performans",
   privacy: "Gizlilik",
 };
 
@@ -63,6 +87,17 @@ export function PreferencesDialog({
   onDohProbe,
   onDoh,
   onNotice,
+  turboSettings,
+  turboStats,
+  turboProbe,
+  turboProbing,
+  turboSlow,
+  turboTextMode,
+  turboDesktop,
+  onTurboSettings,
+  onTurboProbe,
+  onTurboClearCache,
+  onTurboFastRead,
 }: PreferencesDialogProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -94,6 +129,12 @@ export function PreferencesDialog({
             icon={Palette}
             label="Görünüm"
             onClick={() => onSectionChange("appearance")}
+          />
+          <SectionTab
+            active={section === "performance"}
+            icon={Gauge}
+            label="Performans"
+            onClick={() => onSectionChange("performance")}
           />
           <SectionTab
             active={section === "privacy"}
@@ -170,6 +211,22 @@ export function PreferencesDialog({
               onAppearance={onAppearance}
               onResetAppearance={onResetAppearance}
               onMergeWindows={onMergeWindows}
+            />
+          )}
+
+          {section === "performance" && (
+            <PerformancePanel
+              settings={turboSettings}
+              stats={turboStats}
+              probe={turboProbe}
+              probing={turboProbing}
+              slow={turboSlow}
+              textMode={turboTextMode}
+              desktop={turboDesktop}
+              onSettings={onTurboSettings}
+              onProbe={onTurboProbe}
+              onClearCache={onTurboClearCache}
+              onFastRead={onTurboFastRead}
             />
           )}
 
@@ -257,41 +314,5 @@ function SectionTab({ active, icon: Icon, label, onClick }: SectionTabProps) {
       <Icon size={13} strokeWidth={1.5} />
       {label}
     </button>
-  );
-}
-
-type ToggleRowProps = {
-  title: string;
-  description: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-};
-
-function ToggleRow({ title, description, checked, onChange }: ToggleRowProps) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <p className="text-[calc(12.5px*var(--cn-text))] font-medium text-ink">{title}</p>
-        <p className="mt-0.5 text-[calc(11px*var(--cn-text))] leading-relaxed text-inkmuted/85">{description}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
-          checked ? "bg-accent" : "bg-ink/20",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-0.5 h-4 w-4 rounded-full bg-surface transition-all duration-200",
-            checked ? "left-[18px]" : "left-0.5",
-          )}
-        />
-      </button>
-    </div>
   );
 }

@@ -7,6 +7,7 @@ import { HomePage } from "./components/HomePage";
 import { ExtensionBridgeStrip } from "./components/ExtensionBridgeStrip";
 import { OfflineStrip } from "./components/OfflineStrip";
 import { PreferencesDialog, type PreferenceSection } from "./components/PreferencesDialog";
+import { RecoveryScreen } from "./components/RecoveryScreen";
 import { Sidebar } from "./components/Sidebar";
 import { SplitStage } from "./components/SplitStage";
 import { TabStrip } from "./components/TabStrip";
@@ -44,6 +45,7 @@ import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { bottomGapOf, readContentRect, useContentRect } from "./hooks/useContentRect";
 import { useCoBrowse } from "./hooks/useCoBrowse";
 import { useShieldStats } from "./hooks/useShieldStats";
+import { useTurbo } from "./hooks/useTurbo";
 import {
   closeTabWebview,
   detachTabToWindow,
@@ -893,6 +895,24 @@ export default function App() {
 
   useEffect(() => onTabEvent(handleTabEvent), [handleTabEvent]);
 
+  /* ---------- Akıllı Hızlandırma ve Bağlantı Kurtarma Motoru ---------- */
+  // Ayarlar → Performans ve Ağ buradan yönetilir; kurtarma ekranı Rust'ın
+  // `turbo-event` olaylarıyla beslenir (10 sn zaman aşımı / 5xx / DNS).
+  const turbo = useTurbo({
+    label: activeLabel,
+    url: activeUrl,
+    loading: activeTab.loading,
+    stored: preferences.turbo,
+    onSettings: (settings) => update("turbo", settings),
+    onNotice: notify,
+  });
+
+  // Kurtarma ekranı açıkken sekme webview'i gizlenir.
+  useEffect(() => {
+    if (!turbo.recovery) return;
+    setLoading(activeTab.id, false);
+  }, [turbo.recovery, activeTab.id, setLoading]);
+
   /* ---------- Tarayıcı önizlemesi: yükleme durumunu kapat ---------- */
   useEffect(() => {
     if (isTauriRuntime) return;
@@ -1091,7 +1111,7 @@ export default function App() {
         panes,
         // Yalnızca tam ekran modal (ayarlar) sayfayı gizler. Menü ve
         // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
-        visible: !overlay.hide && !vaultOpen,
+        visible: !overlay.hide && !vaultOpen && !turbo.recovery,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
         topInset,
         bottomInset,
@@ -1120,6 +1140,7 @@ export default function App() {
     menuInset,
     overlay.hide,
     vaultOpen,
+    turbo.recovery,
     activeLabel,
     aiLabel,
   ]);
@@ -1686,6 +1707,10 @@ export default function App() {
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
       onCopyAddress={() => void handleCopyAddress()}
+      slowLoad={turbo.slow && !turbo.recovery}
+      loadProgress={turbo.progress}
+      onFastRead={() => void turbo.fastRead()}
+      textMode={turbo.textMode}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}
@@ -1838,7 +1863,17 @@ export default function App() {
 
           <div ref={contentRef} className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
             <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-            {vaultOpen ? (
+            {turbo.recovery ? (
+              <RecoveryScreen
+                offer={turbo.recovery.offer}
+                attempt={turbo.recovery.attempt}
+                probe={turbo.probe}
+                desktop={isTauriRuntime}
+                onOption={(id) => void turbo.applyOption(id)}
+                onProbe={() => void turbo.probeConnection()}
+                onDismiss={turbo.dismissRecovery}
+              />
+            ) : vaultOpen ? (
               <VaultPage
                 entries={vaultEntries}
                 loading={vaultLoading}
@@ -1896,7 +1931,7 @@ export default function App() {
                 availableWidth={rect.width}
                 onWidth={setAiWidth}
                 onClose={() => setAiOpen(false)}
-                webviewVisible={!overlay.hide && !vaultOpen && isTauriRuntime}
+                webviewVisible={!overlay.hide && !vaultOpen && !turbo.recovery && isTauriRuntime}
               />
             )}
           </div>
@@ -1949,6 +1984,17 @@ export default function App() {
           onDohProbe={handleDohProbe}
           onDoh={updateDoh}
           onNotice={notify}
+          turboSettings={turbo.settings}
+          turboStats={turbo.stats}
+          turboProbe={turbo.probe}
+          turboProbing={turbo.probing}
+          turboSlow={turbo.slow}
+          turboTextMode={turbo.textMode}
+          turboDesktop={isTauriRuntime}
+          onTurboSettings={turbo.update}
+          onTurboProbe={() => void turbo.probeConnection()}
+          onTurboClearCache={() => void turbo.clearCache()}
+          onTurboFastRead={() => void turbo.fastRead()}
         />
       )}
 
