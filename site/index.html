@@ -51,7 +51,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
 
   <body id="top">
@@ -618,6 +618,188 @@
               <figcaption>Bölünmüş ekran · dikey, yatay, 4'lü ızgara</figcaption>
             </figure>
           </article>
+          <!-- 5. satır: Sol yazı / Sağ vitrin -->
+          <article class="feature">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">05 · Doğrudan P2P dosya</p>
+              <h3>Arkadaşlarım &amp; Doğrudan P2P Dosya Gönderimi</h3>
+              <p>
+                Arkadaşını <code>CRK-XXXX-XXXX</code> koduyla bir kez ekle; link oluşturmadan,
+                buluta yüklemeden sürükle-bırak veya <code>Ctrl+V</code> (kopyala-yapıştır)
+                mantığıyla doğrudan cihazdan cihaza dosya gönder.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Kalıcı arkadaş listesi yalnızca kendi cihazında saklanır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  WebRTC RTCDataChannel ile 16 KB ikili parça aktarımı.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Alıcıda Kabul Et / Reddet bildirimi ve İndirilenler'e kayıt.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="p2p">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-addr">cracknostu://p2p-transfer</span>
+                </div>
+                <div class="browser-body" style="padding: 18px;">
+                  <div class="p2p-sim" style="margin-top: 0;">
+                    <div class="p2p-node">
+                      <strong>Senin Cihazın</strong>
+                      <div>CRK-A1B2-C3D4 · Ctrl+V</div>
+                    </div>
+                    <div class="p2p-lane">
+                      <div class="p2p-packet" title="WebRTC DataChannel">📄</div>
+                    </div>
+                    <div class="p2p-node">
+                      <strong>Arkadaşının Cihazı</strong>
+                      <div>Downloads/ · %100 Şifreli</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Bulutsuz P2P · Ctrl+V ile doğrudan aktarım</figcaption>
+            </figure>
+          </article>
+
+          <!-- 6. satır: Sol vitrin / Sağ yazı -->
+          <article class="feature feature--reverse">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">06 · Ortak tarayıcı &amp; ses</p>
+              <h3>Ortak Tarayıcı Odası &amp; Şifreli Sesli Sohbet</h3>
+              <p>
+                Arkadaşlarını tek tıkla odaya davet et; aynı tarayıcı ekranında çoklu canlı
+                imleçlerle birlikte gezinin ve hiçbir sunucuda kaydedilmeyen <code>DTLS-SRTP</code>
+                şifreli sesli konuşun.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Tek tıkla sesli arama ve ortak oturum daveti.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Çoklu canlı fare imleci senkronizasyonu.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Uçtan uca DTLS-SRTP şifreli ses kanalı.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="cobrowse">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-addr">cracknostu://oda/CRK-9F2A</span>
+                </div>
+                <div class="browser-body" style="padding: 18px; display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #cbd5e1;">
+                    <span>🖱️ Ahmet · 🖱️ Zeynep (Canlı)</span>
+                    <span style="color: #38bdf8;">🎙️ DTLS-SRTP Şifreli</span>
+                  </div>
+                  <div style="height: 8px; border-radius: 999px; background: rgba(56,189,248,0.18); overflow: hidden;">
+                    <div style="width: 68%; height: 100%; background: #38bdf8; border-radius: 999px;"></div>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Ortak oda · Çoklu imleç &amp; şifreli ses</figcaption>
+            </figure>
+          </article>
+
+          <!-- 7. satır: Sol yazı / Sağ vitrin -->
+          <article class="feature">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">07 · Uzantılar &amp; +100 ayar</p>
+              <h3>Gerçek Chrome Uzantıları &amp; +100 Kişiselleştirme</h3>
+              <p>
+                Popüler uzantıları kur, araç çubuğuna sabitle; sol kenar çubuğundan yazı tiplerine,
+                bulanıklıktan kenar çubuğu fotoğrafına kadar 100'den fazla ayarla tarayıcını baştan yarat.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Araç çubuğuna sabitlenebilir uzantı ikonları.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  201+ görünüm ve ince ayar seçeneği.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Kenar çubuğu ve sekme çubuğu için özel fotoğraf/GIF.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="extensions">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-addr">cracknostu://gorunum-studyosu</span>
+                </div>
+                <div class="browser-body" style="padding: 18px; display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; gap: 8px; align-items: center; font-size: 12px; color: #e2e8f0;">
+                    <span style="padding: 4px 10px; border-radius: 8px; background: rgba(56,189,248,0.16); color: #38bdf8;">🧩 uBlock</span>
+                    <span style="padding: 4px 10px; border-radius: 8px; background: rgba(56,189,248,0.16); color: #38bdf8;">🌙 Dark Reader</span>
+                    <span style="padding: 4px 10px; border-radius: 8px; background: rgba(148,163,184,0.14);">🎨 201 Ayar</span>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Uzantı merkezi &amp; canlı tema önizlemesi</figcaption>
+            </figure>
+          </article>
+
+          <!-- 8. satır: Sol vitrin / Sağ yazı -->
+          <article class="feature feature--reverse">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">08 · Gizli dil şifrelemesi</p>
+              <h3>Cihaza Özgü Gizli Dil Şifrelemesi</h3>
+              <p>
+                Şifrelerini ve çevrimdışı sayfalarını yalnızca senin cihazında çözülebilen özel
+                şifreli dil (<code>AES-256-GCM</code>) ile sakla. Buluta veya üçüncü taraflara
+                hiçbir anahtar çıkmaz.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  256-bit AES-GCM donanım destekli yerel şifreleme.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Otomatik şifre algılama ve kasaya kaydetme.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Yalnızca bu cihazda çözülebilen mühürlü kayıtlar.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="cipher">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-addr">cracknostu://sifre-kasasi</span>
+                </div>
+                <div class="browser-body" style="padding: 18px; font-family: ui-monospace, monospace; font-size: 12px; color: #94a3b8;">
+                  <div>🔐 <strong style="color: #e2e8f0;">AES-256-GCM</strong> · Cihaza Özgü Anahtar</div>
+                  <div style="margin-top: 6px; color: #38bdf8;">iv: 9f4a2c… → mühürlü: 7b1e9d04c8a2…</div>
+                </div>
+              </div>
+              <figcaption>AES-256-GCM · Yalnızca senin cihazında çözülür</figcaption>
+            </figure>
+          </article>
+
 
           <!-- 5. satır: Sol yazı / Sağ ortak oturum -->
           <article class="feature">
@@ -779,49 +961,6 @@
         </div>
       </section>
 
-      <section class="section" id="yenilikler" data-reveal>
-        <div class="section-head">
-          <h2>Yeni Nesil Özellikler &amp; Doğrudan P2P</h2>
-          <p>Bulutsuz dosya aktarımı, şifreli ortak tarayıcı, 100+ kişiselleştirme ve cihaza özgü gizli dil.</p>
-        </div>
-
-        <div class="features-grid">
-          <article class="feature-card spotlight-card" data-reveal>
-            <h3>Arkadaşlarım &amp; Doğrudan P2P Dosya Gönderimi (Bulutsuz)</h3>
-            <p>Arkadaşını <code>CRK-XXXX-XXXX</code> koduyla bir kez ekle; link oluşturmadan, buluta yüklemeden sürükle-bırak veya <code>Ctrl+V</code> (kopyala-yapıştır) mantığıyla doğrudan cihazdan cihaza dosya gönder.</p>
-          </article>
-
-          <article class="feature-card spotlight-card" data-reveal>
-            <h3>Ortak Tarayıcı Odası &amp; Uçtan Uca Şifreli Sesli Sohbet</h3>
-            <p>Arkadaşlarını tek tıkla odaya davet et; aynı tarayıcı ekranında çoklu canlı imleçlerle birlikte gezinin ve hiçbir sunucuda kaydedilmeyen <code>DTLS-SRTP</code> şifreli sesli konuşun.</p>
-          </article>
-
-          <article class="feature-card spotlight-card" data-reveal>
-            <h3>Gerçek Chrome Uzantı Desteği &amp; +100 Kişiselleştirme</h3>
-            <p>Popüler uzantıları kur, araç çubuğuna sabitle; sol kenar çubuğundan yazı tiplerine kadar 100'den fazla ayarla tarayıcını baştan yarat.</p>
-          </article>
-
-          <article class="feature-card spotlight-card" data-reveal>
-            <h3>Cihaza Özgü Gizli Dil Şifrelemesi &amp; Çevrimdışı Kasa</h3>
-            <p>Şifrelerini ve sayfalarını yalnızca senin cihazında çözülebilen özel şifreli dil (<code>AES-256-GCM</code>) ile sakla.</p>
-          </article>
-        </div>
-
-        <div class="p2p-sim spotlight-card" data-reveal aria-label="Canlı P2P dosya ve imleç simülasyonu">
-          <div class="p2p-node">
-            <strong>Senin Cihazın</strong>
-            <div>CRK-A1B2-C3D4 · Ctrl+V</div>
-          </div>
-          <div class="p2p-lane">
-            <div class="p2p-packet" title="WebRTC DataChannel">📄</div>
-          </div>
-          <div class="p2p-node">
-            <strong>Arkadaşının Cihazı</strong>
-            <div>Downloads/ · %100 Şifreli</div>
-          </div>
-        </div>
-      </section>
-
     </main>
 
     <!-- ==================== Alt bilgi ==================== -->
@@ -936,8 +1075,8 @@
       </div>
     </div>
 
-    <script src="scenes.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="scenes.js?v=3" defer></script>
+    <script src="app.js?v=3" defer></script>
     <script src="cobrowse.js" defer></script>
   </body>
 </html>
