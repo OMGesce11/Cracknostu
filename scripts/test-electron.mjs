@@ -447,6 +447,7 @@ function decryptFails(seal, collection, code) {
     "crx_pin",
     "crx_access",
     "crx_popup",
+    "crx_popup_close",
     "crx_url_for",
   ]);
   const extra = implemented.filter((name) => !commands.includes(name) && !electronOnly.has(name));

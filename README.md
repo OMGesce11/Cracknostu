@@ -921,7 +921,69 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
   yükle düğmesinin altına eklenip tıklamada kimliği köprüye verir.
   `npm run test:appearance` (121): 157 seçenek, dört sekme ve alt sınırları
   (25/20/25/30), 26 paket, 20 font, degrade/desen/doku katalogları,
-  normalizasyon kırpmaları ve üretilen CSS. Tam süit: **1566 kontrol**.
+  normalizasyon kırpmaları ve üretilen CSS. (Bu adımdan sonra tam süit:
+  **1645 kontrol** — ADIM 26.)
+
+### ADIM 26 — tam sayfa `cracknostu://` sayfaları, gerçek uzantı popup'ları, iki odaklı kısayollar
+
+- [x] **Tek kısayol tablosu, iki odak durumu.** `src/lib/shortcuts.ts` (arayüz) ve
+  `electron/lib/shortcuts.cjs` (ana süreç) **aynı** eylem kimliklerini taşır:
+  `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T`, `Ctrl+Tab`/`Ctrl+Shift+Tab`, `Ctrl+1…8`,
+  `Ctrl+9`, `Ctrl+L`/`Alt+D`, `Ctrl+R`/`F5`, `Ctrl+Shift+R`, `Alt+←`/`Alt+→`,
+  `Ctrl+F`, `Ctrl+H`, `Ctrl+J`, `Ctrl+D`, `Ctrl+±/0`, `F11`. Arayüz odaktayken
+  React `keydown` tabloyu yürütür; sayfa (`<webview>`) odaktayken tuş olayı
+  sayfada doğar, `before-input-event` yakalar ve arayüze `shortcut` olayı olarak
+  (`emit("shortcut", { action, label })`) yollar. `Ctrl+Shift+T` en çok 25
+  kapatılmış sekmeyi geri açar; `Ctrl+W` kapatan sekme bu yığına düşer.
+  Varsayılan dışı (`Ctrl+Shift+X/P/D/E/Delete`, `Ctrl+B/N/Shift+N`) kısayollar
+  ayrı tabloda (`customShortcut`) korunur.
+- [x] **`cracknostu://` ve `chrome://` dahili adresleri.** `src/lib/internal.ts`
+  yedi sayfayı çözer: `settings, extensions, history, downloads, vault, newtab,
+  version`. `chrome://`, `cracknostu:` ve `about:` önekleri **aynı** sayfaya
+  gider; büyük/küçük harf, sonda eğik çizgi ve alt yol yok sayılır. Adres çubuğu
+  `cracknostu://`/`chrome://` yazılmaya başlandığında eşleşen sayfaları
+  **öneri listesi** olarak gösterir (`data-internal-suggestions`); `Enter`
+  kanonik adrese gider. Dahili adresler arama motoruna **gönderilmez**, yükleme
+  göstergesi açılmaz ve o sekmeler için native `WebContentsView` **oluşturulmaz**
+  — içerik React ile tam sayfa çizilir.
+- [x] **Tam sayfa modern Ayarlar.** `src/components/InternalPages.tsx`: solda
+  logo + **Ayarlar** ve 11 simgeli kategori (_Başlayın, Görünüm &
+  Kişiselleştirme, Kalkanlar, Gizlilik & Gizli Dil, Arama Motoru, Uzantılar,
+  Şifreler & Çevrimdışı Kasa, İndirilenler, Sistem & Performans (RAM Modu),
+  Ayarları Sıfırla, Cracknostu Hakkında_); üst-ortada **canlı** “Ayarlarda
+  arayın” alanı (31 ayar kaydı üzerinde VE mantığıyla süzer, eşleşen metni
+  vurgular, sonuç sayısı ve boş durum gösterir); sağda yuvarlatılmış kartlar,
+  satır sonunda hizalı anahtarlar/seçiciler/kaydırıcılar. Görünüm kategorisi
+  157 seçenekli Görünüm Stüdyosu'nu, sistem kategorisi RAM modunu, gizlilik
+  kategorisi kalkan/DoH/ana parola panellerini **sayfa içinde** gömer.
+  `cracknostu://settings#privacy` gibi çapalar doğru kategoriyi açar; menü ve
+  kenar çubuğu artık küçük açılır kutu yerine bu sayfayı açar.
+- [x] **Gerçek uzantı popup'ları.** `electron/lib/crx.cjs` her uzantının
+  `action.default_popup` (yoksa `browser_action.default_popup`) ve `icons`
+  alanını okur; liste öğeleri `popup`, `iconPath` ve gömülü `icon` (data URL)
+  döndürür. Raptiyelenen ikona tıklama, ikonun
+  `getBoundingClientRect()` ölçüsünü `crx_popup` komutuna **çapa** olarak
+  yollar; ana süreç pencere içerik sınırlarını ekran koordinatına çevirir,
+  popup'ı (400×560, sınırlar içinde kırpılır) ikonun **hemen altına** sağ
+  kenarı hizalı açar (`frame: false`, `resizable: false`, `skipTaskbar: true`).
+  Popup odak kaybında (`blur`), pencere taşınınca/boyut değişince veya ikona
+  yeniden tıklanınca kapanır. Mağaza sayfasındaki “⚡ Cracknostu'ya İndir”
+  düğmesi `.crx`'i arka planda indirip **anında** listeye ve araç çubuğuna
+  ekler (`cn:crx-install` → `crx-changed`).
+- [x] **Tam ekran ve odak korunur.** HTML5 video tam ekranı (`enter/leave-html-full-screen`
+  → `html-fullscreen-change`) yan çubuğu/üst çubukları gizlemeye devam eder;
+  pencere kendiliğinden öne atılmaz (`alwaysOnTop: false`, `focus()` yalnız
+  `win.isFocused()` iken). Dahili sayfalar bu davranışı değiştirmez.
+- [x] **Doğrulama.** `npm run test:internal` (79): adres çözümleme tablosu,
+  `chrome://`/`about:` eşleşmeleri, öneri süzme, 11 kategori/31 arama kaydı,
+  arama VE mantığı ve vurgulama, kısayol tablosunun **ana süreçle aynı eylem
+  kümesi**, tuş→eylem eşlemeleri, `APP_VERSION` ↔ `package.json` eşitliği ve
+  `react-dom/server` ile **gerçek SSR** çıktısı (kenar çubuğu, arama alanı,
+  ayar kartları, çapa ile açılan kategori, uzantılar/geçmiş/indirilenler/
+  kasa/sürüm ekranları, yeni sekme). `npm run test:electron` (210) popup çapası,
+  `default_popup` okuma ve mağaza köprüsünü kilitler. Tam süit: **1645 kontrol**.
+  Not: bu ortamda Electron ikilisi ve ekran yok; Electron davranışı node
+  koşumları ve SSR ile doğrulanır, pencere gerçekten açılmaz.
 
 ---
 
@@ -1290,7 +1352,8 @@ gönderir.
 │   ├── test-site-dom.mjs     # jsdom: sahne geçişi, CTA, panel, kimlik üretimi
 │   ├── test-turbo.mjs        # Turbo + kurtarma motoru sözleşme ve render testi
 │   ├── render-site-scenes.mjs# sahneleri PNG'ye render eder (docs/)
-│   └── test-cobrowse-panel.mjs# Ortak Oturum paneli render + araç çubuğu denetimi
+│   ├── test-cobrowse-panel.mjs# Ortak Oturum paneli render + araç çubuğu denetimi
+│   └── test-internal.mjs     # cracknostu:// adresleri, ayar araması, kısayol tablosu (SSR)
 ├── index.html
 ├── package.json
 ├── vite.config.ts
@@ -1337,6 +1400,7 @@ gönderir.
 │   │   ├── WebStage.tsx      # sayfa katmanı / önizleme
 │   │   ├── AiSidebar.tsx     # Duck.ai yan paneli (sürüklenebilir genişlik)
 │   │   ├── ExtensionsPanel.tsx# eklenti yöneticisi (hazır + .user.js)
+│   │   ├── InternalPages.tsx  # tam sayfa cracknostu:// (ayarlar, geçmiş, uzantılar…)
 │   │   ├── PreferencesDialog.tsx · Clock.tsx · IconButton.tsx
 │   ├── hooks/
 │   │   ├── useBrowser.ts     # sekme + panel (bölme) durumu
@@ -1370,6 +1434,10 @@ gönderir.
 │   │   ├── reader.ts         # temiz okuma akışı (font + PDF + kayıt)
 │   │   ├── pdf.ts            # sade A4 PDF üreteci (pdf-lib + gömülü fontlar)
 │   │   ├── preferences.ts    # kalıcı tercihler (+ tema/yerleşim)
+│   │   ├── internal.ts       # cracknostu:// & chrome:// adres çözümleyici + öneriler
+│   │   ├── settingsSearch.ts # 11 kategori / 31 ayar kaydı / arama + vurgulama
+│   │   ├── shortcuts.ts      # standart kısayol tablosu (arayüz tarafı)
+│   │   ├── version.ts        # sürüm bilgisi (Hakkında ekranı)
 │   │   ├── *.test.ts         # saf mantık + PDF testleri (node --test)
 │   │   └── utils.ts
 │   └── data/
@@ -1412,22 +1480,39 @@ gönderir.
 
 ## Klavye kısayolları
 
+Aşağıdaki kısayollar **hem arayüz hem sayfa odaktayken** çalışır (tek tablo:
+`src/lib/shortcuts.ts` ↔ `electron/lib/shortcuts.cjs`).
+
 | Kısayol | İşlev |
 | --- | --- |
-| `Ctrl/Cmd + T` | Yeni sekme |
-| `Ctrl/Cmd + W` | Aktif sekmeyi kapat |
-| `Ctrl/Cmd + L` | Adres çubuğuna odaklan |
-| `Ctrl/Cmd + R` | Yenile |
-| `Ctrl/Cmd + Shift + E` | Ekranı böl (dikey) |
-| `Ctrl/Cmd + Shift + X` | Element zapper'ı aç/kapat |
-| `Ctrl/Cmd + Shift + P` | Canlı sayfa düzenleyiciyi aç/kapat |
-| `Ctrl/Cmd + Shift + D` | Temiz PDF olarak kaydet |
-| `Alt + ← / →` | Geri / ileri |
-| `Esc` | Paneli/popover'ı kapat, kasa görünümünden çık, adres düzenlemesini iptal et |
-| `Enter` | Adrese git veya ara |
+| `Ctrl + T` | Yeni sekme |
+| `Ctrl + W` | Aktif sekmeyi kapat |
+| `Ctrl + Shift + T` | Son kapatılan sekmeyi aç (en çok 25) |
+| `Ctrl + Tab` / `Ctrl + Shift + Tab` | Sonraki / önceki sekme |
+| `Ctrl + 1…8` / `Ctrl + 9` | Sıradaki sekme / son sekme |
+| `Ctrl + L`, `Alt + D` | Adres çubuğuna odaklan ve seç |
+| `Ctrl + R`, `F5` | Yenile |
+| `Ctrl + Shift + R` | Önbelleği atlayarak yenile |
+| `Alt + ←` / `Alt + →` | Geri / ileri |
+| `Ctrl + F` | Sayfada bul şeridi |
+| `Ctrl + H` | `cracknostu://history` |
+| `Ctrl + J` | `cracknostu://downloads` |
+| `Ctrl + D` | Sayfayı şifreli yer imlerine ekle |
+| `Ctrl + +`, `Ctrl + -`, `Ctrl + 0` | Yakınlaştır / uzaklaştır / sıfırla |
+| `F11` | Tam ekran |
+| `Ctrl + Shift + X` | Element zapper'ı aç/kapat |
+| `Ctrl + Shift + P` | Canlı sayfa düzenleyiciyi aç/kapat |
+| `Ctrl + Shift + D` | Temiz PDF olarak kaydet |
+| `Ctrl + Shift + E` | Ekranı böl (dikey) |
+| `Ctrl + Shift + Delete` | Tarama verisi diyaloğu |
+| `Ctrl + B` | Şifreli kitaplık (yer imleri) |
+| `Ctrl + N` / `Ctrl + Shift + N` | Yeni pencere / gizli pencere |
+| `Esc` | Paneli/popover'ı kapat, adres düzenlemesini iptal et |
+| `Enter` | Adrese git, ara veya dahili sayfayı aç |
 
-> Not: Sayfa odağı alt webview'e geçtiğinde tuşlar sayfaya gider. Arayüz
-> kısayolları, kabuk (ana webview) odaktayken çalışır.
+Dahili adresler: `cracknostu://settings · extensions · history · downloads ·
+vault · newtab · version` (aynı adresler `chrome://` ve `about:` önekleriyle de
+açılır).
 
 ---
 

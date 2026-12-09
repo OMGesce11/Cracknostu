@@ -143,6 +143,16 @@ export function usePreferences() {
     setPreferences((current) => ({ ...current, appearance: DEFAULT_APPEARANCE }));
   }, []);
 
+  /**
+   * **Tüm tercihleri** fabrika değerine döndürür.
+   *
+   * Yalnız `localStorage` kaydı sıfırlanır; sekmeler, kasa ve şifreli
+   * kayıtlar etkilenmez (onlar ayrı “Verileri temizle” akışında).
+   */
+  const resetAll = useCallback(() => {
+    setPreferences(DEFAULT_PREFERENCES);
+  }, []);
+
   const updateDoh = useCallback((patch: Partial<DohConfig>) => {
     setPreferences((current) => ({ ...current, doh: normalizeDoh({ ...current.doh, ...patch }) }));
   }, []);
@@ -156,6 +166,7 @@ export function usePreferences() {
     resetTheme,
     updateAppearance,
     resetAppearance,
+    resetAll,
     updateDoh,
   };
 }

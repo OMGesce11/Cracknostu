@@ -51,7 +51,8 @@ function failureCode(errorCode, errorDescription) {
  * @param {(url: string) => object} options.bundleFor URL'ye özel enjeksiyon paketi.
  * @param {(event: string, payload: unknown) => void} options.emit Arayüze olay.
  * @param {object} options.hooks `{ parseUrlInput, clampPaneArea, addressFor,
- *   isMalwareHost, isVaultUrl, extensionsApply, turbo, vault }`.
+ *   isMalwareHost, isVaultUrl, extensionsApply, turbo, vault, shortcutFor,
+ *   onShortcut }`.
  */
 function createTabManager({
   win,
@@ -340,6 +341,7 @@ function createTabManager({
 
     attachNavigation(label, entry);
     attachHtmlFullscreen(label, entry);
+    attachShortcuts(label);
 
     win.contentView.addChildView(view);
     entry.attached = true;
@@ -348,6 +350,35 @@ function createTabManager({
 
     view.webContents.loadURL(url.toString()).catch(() => {});
     return entry;
+  }
+
+  /**
+   * **Sayfa odaktayken** çalışan kısayollar.
+   *
+   * Sekmenin `webContents`'i `before-input-event` yayar; bu olay sayfa
+   * tarafından iptal edilemez ve tarayıcı kısayolları için tek doğru yerdir.
+   * Eşleşen tuş `hooks.shortcutFor` ile çözülür, `preventDefault()` ile
+   * sayfaya geçmesi engellenir ve arayüze `shortcut` olayı gider.
+   *
+   * `Ctrl+F`, `Ctrl+H` gibi tuşların sayfanın kendi kısayollarını (ör. site
+   * içi arama) ezmemesi için eşleme **yalnızca** tarayıcı eylemleriyle
+   * sınırlıdır; eşleşme yoksa olay sayfaya dokunulmadan geçer.
+   */
+  function attachShortcuts(label) {
+    const entry = views.get(label);
+    if (!entry) return;
+    entry.view.webContents.on("before-input-event", (event, input) => {
+      if (!hooks.shortcutFor) return;
+      if (input && input.type && input.type !== "keyDown") return;
+      const action = hooks.shortcutFor(input);
+      if (!action) return;
+      event.preventDefault();
+      try {
+        hooks.onShortcut?.(action, label);
+      } catch {
+        /* arayüz hatası sekme motorunu etkilemez */
+      }
+    });
   }
 
   function destroy(label, { keepMeta = false } = {}) {
@@ -496,9 +527,16 @@ function createTabManager({
     lastAddress.clear();
   }
 
-  function reload(label) {
+  /**
+   * Sekmeyi yeniler.
+   * @param {string} label
+   * @param {boolean} [hard] `true` → önbelleği atlayarak (`Ctrl+Shift+R`).
+   */
+  function reload(label, hard = false) {
     const webContents = webContentsOf(label);
-    if (webContents) webContents.reload();
+    if (!webContents) return;
+    if (hard) webContents.reloadIgnoringCache();
+    else webContents.reload();
   }
 
   async function history(label, direction) {

@@ -189,6 +189,31 @@ function popupPath(manifest) {
 }
 
 /**
+ * Manifest'teki `icons` girdilerini **büyükten küçüğe** sıralar.
+ * (`action.default_icon` da kabul edilir.)
+ */
+function iconFiles(manifest) {
+  const source = manifest?.icons && typeof manifest.icons === "object" ? manifest.icons : {};
+  const entries = Object.entries(source)
+    .map(([size, file]) => ({ size: Number(size) || 0, file: String(file || "").trim() }))
+    .filter((entry) => entry.file);
+  if (entries.length === 0) {
+    const fallback = manifest?.action?.default_icon ?? manifest?.browser_action?.default_icon;
+    if (typeof fallback === "string" && fallback.trim()) {
+      entries.push({ size: 16, file: fallback.trim() });
+    }
+  }
+  return entries.sort((a, b) => b.size - a.size);
+}
+
+/** Araç çubuğu için en büyük simge dosyası (klasöre göre, güvenli). */
+function iconPath(manifest) {
+  const best = iconFiles(manifest)[0];
+  if (!best) return null;
+  return isSafeEntry(best.file) ? best.file : null;
+}
+
+/**
  * @param {object} options
  * @param {string} options.dir `userData/extensions`
  * @param {(url: string) => Promise<Buffer>} [options.fetchBuffer] CRX indirici
@@ -238,6 +263,8 @@ function createCrxStore({ dir, fetchBuffer = null }) {
         access: item.access === "request" ? "request" : "full",
         installedAt: item.installedAt || "",
         hasPopup: Boolean(popupPath(readManifest(item.path))),
+        popup: popupPath(readManifest(item.path)),
+        iconPath: iconPath(readManifest(item.path)),
         loaded: Boolean(item.loaded),
       }))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name, "tr"));
@@ -428,6 +455,8 @@ module.exports = {
   extractZip,
   readManifest,
   popupPath,
+  iconFiles,
+  iconPath,
   idFromSeed,
   createCrxStore,
 };

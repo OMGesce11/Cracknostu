@@ -193,10 +193,10 @@ export async function closeTabWebview(label: string): Promise<void> {
 }
 
 /** Sekmeyi yeniler. */
-export async function reloadTabWebview(label: string): Promise<void> {
+export async function reloadTabWebview(label: string, hard = false): Promise<void> {
   if (!isTauriRuntime) return;
   try {
-    await invoke("tab_reload", { label });
+    await invoke("tab_reload", { label, hard });
   } catch (error) {
     warn("tab_reload", error);
   }

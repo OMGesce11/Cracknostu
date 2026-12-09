@@ -7,6 +7,8 @@
  * - "kedi videoları"    -> seçili arama motorunda arama
  */
 
+import { internalHints, pageForInput } from "./internal";
+
 export type SearchEngineId = "google" | "duckduckgo" | "bing";
 
 export type SearchEngine = {
@@ -75,6 +77,11 @@ export function resolveInput(raw: string, engineId: SearchEngineId): Resolution 
   const value = raw.trim();
   if (!value) return null;
 
+  // Dahili adresler (`cracknostu://settings`, `chrome://history`): kanonik
+  // `cracknostu://…` adresine çevrilir, arama motoruna **gönderilmez**.
+  const internal = pageForInput(value);
+  if (internal) return { kind: "url", url: internal.url, host: internal.url };
+
   const url = normalizeUrl(value);
   if (url) {
     let host = "";
@@ -98,6 +105,12 @@ export function resolveInput(raw: string, engineId: SearchEngineId): Resolution 
 export function hintFor(raw: string, engineId: SearchEngineId): string {
   const value = raw.trim();
   if (!value) return (SEARCH_ENGINES[engineId] ?? SEARCH_ENGINES.google).label;
+  const internal = pageForInput(value);
+  if (internal) return internal.title;
+  // Yarım yazılmış dahili adres (`chrome://ver`): eşleşen sayfayı göster.
+  const hints = internalHints(value, 2);
+  if (hints.length === 1) return hints[0].title;
+  if (hints.length > 1) return "Dahili sayfalar";
   if (normalizeUrl(value)) return "Adrese git";
   return `${(SEARCH_ENGINES[engineId] ?? SEARCH_ENGINES.google).label}'da ara`;
 }
