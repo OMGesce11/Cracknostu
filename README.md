@@ -874,6 +874,55 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
   gidiyor mu (yinelenen olay yok), `leave` ile geri dönüyor mu, pencere pasifken
   `webContents.focus()` çağrılmıyor mu.
 
+### ADIM 25 — gerçek `.crx` kurulumu, uzantı paneli ve 157 kişiselleştirme
+
+- [x] **Chrome Web Store'da "⚡ Cracknostu'ya İndir".** Mağaza sayfalarına
+  (`chromewebstore.google.com`, `chrome.google.com`) sekme ön yüklemesinden
+  `electron/pages/store_install.js` enjekte edilir. Betik mevcut yükle
+  düğmesinin **hemen altına** aynı genişlikte bir düğme yerleştirir (bulamazsa
+  sağ üstte yüzer). Tıklama, adresten 32 karakterlik kimliği çıkarır ve dar
+  köprüyü çağırır: `window.__cnCrxInstall(id) → ipcRenderer.send("cn:crx-install")`.
+  Sayfaya genel IPC yetkisi **verilmez**; köprü yalnız `^[a-p]{32}$` desenini
+  kabul eder, ana süreç kimliği yeniden doğrular.
+- [x] **Gerçek kurulum yolu.** `electron/lib/crx.cjs` paketi Google'ın
+  `clients2.google.com/service/update2/crx?response=redirect&prodversion=…&x=id%3D…%26uc`
+  ucundan indirir, **CRX3** (`Cr24` + u32 sürüm + u32 başlık boyu) ve **CRX2**
+  başlığını atar, düz ZIP'i de kabul eder, ZIP'i `userData/extensions/<ID>`
+  klasörüne açar (zip-slip koruması, 4000 dosya sınırı, manifest doğrulaması)
+  ve `session.extensions.loadExtension()` (Electron 33'te
+  `session.loadExtension()`) ile **anında** yükler. Kayıt defteri
+  `extensions/registry.json` (`version: 1`). Uygulama her açılışta
+  `crxStore.autoLoad()` ile etkin uzantıları yeniden yükler.
+- [x] **Modern "Uzantılar" paneli.** Yapboz düğmesi artık **Uzantılar**
+  başlıklı paneli açar: kurulu uzantılar **Tam erişim** ve **Erişim isteği**
+  gruplarında listelenir; her satırda simge, ad, sürüm, **raptiye** düğmesi ve
+  `⋮` menüsü (**Seçenekler**, **Site erişimi**, **Devre dışı bırak**,
+  **Kaldır**) vardır. Altta **"⚙ Uzantıları yönet"** düğmesi yönetim görünümünü
+  açar: mağaza bağlantısı/kimlik ile kurulum, `.crx` dosyası, klasör, aç/kapat,
+  erişim değiştirme, kaldırma. Raptiyelenen uzantılar araç çubuğunda **adres
+  çubuğunun hemen sağında, yapbozun solunda** görünür ve tıklanınca uzantının
+  kendi açılır penceresi (`chrome-extension://<ID>/popup.html`) ayrı küçük
+  pencerede açılır.
+- [x] **157 kişiselleştirme seçeneği, dört kategori.** Görünüm Stüdyosu artık
+  sekmeli: **Hazır Temalar** (36: 26 paket — Gökyüzü, Gece Yarısı, Gün Batımı,
+  Orman, Siberpunk, Pastel, Minimalist Beyaz, Kahve, Lavanta, Okyanus… + 10
+  renk), **Tipografi ve Yazı Düzeni** (36: 20 font ailesi, boyut, kalınlık,
+  harf aralığı, satır yüksekliği, başlık ölçeği, harf dönüşümü, metin
+  gölgesi/parlama), **Arka Plan ve Doku** (41: `.mp4`/`.webm` video, 12 hazır
+  degrade, 6 desen, 6 doku, karartma/bulanıklık/parlaklık/doygunluk),
+  **Arayüz, İmleç ve Animasyon** (44: sekme konumu üst/alt/sol/sağ, sekme
+  biçimi, 12 sayfa geçişi, 8 imleç, özel imleç, köşe yuvarlaklığı, kenarlık,
+  gölge, özel CSS). Sekme konumu gerçek yerleşimi (`layout.tabBar`) sürer;
+  geçişler `main[data-page-anim]` üzerinde CSS ana kareleriyle çalışır; video
+  arka plan `#cn-bg-video` katmanında oynar.
+- [x] **Doğrulama.** `npm run test:crx` (82): sahte CRX3/CRX2/ZIP paketleri
+  gerçekten açılır, zip-slip reddedilir, kayıt defteri yeniden açılışta korunur,
+  `autoLoad` listesi doğrudur ve mağaza düğmesi sahte DOM'da **birebir etiketiyle**
+  yükle düğmesinin altına eklenip tıklamada kimliği köprüye verir.
+  `npm run test:appearance` (121): 157 seçenek, dört sekme ve alt sınırları
+  (25/20/25/30), 26 paket, 20 font, degrade/desen/doku katalogları,
+  normalizasyon kırpmaları ve üretilen CSS. Tam süit: **1566 kontrol**.
+
 ---
 
 ## Hızlı başlangıç

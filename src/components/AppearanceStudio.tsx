@@ -1,12 +1,21 @@
-import { Palette, RotateCcw, Shapes, Type } from "lucide-react";
+import { Palette, RotateCcw, Shapes, Sparkles, Type, Wallpaper } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import {
   APPEARANCE_OPTION_COUNT,
+  APPEARANCE_TABS,
+  APPEARANCE_TAB_COUNTS,
+  BACKGROUND_GRADIENTS,
+  CURSOR_OPTIONS,
   DEFAULT_APPEARANCE,
   FONT_OPTIONS,
+  PAGE_TRANSITIONS,
+  PATTERN_OPTIONS,
   RANGES,
+  TEXTURE_OPTIONS,
   THEME_PACKS,
   packColors,
   type AppearanceSettings,
+  type AppearanceTabId,
   type FontId,
 } from "../lib/appearance";
 import { cn } from "../lib/utils";
@@ -21,32 +30,92 @@ type AppearanceStudioProps = {
 /**
  * "Görünüm" panelinin kişiselleştirme merkezi.
  *
- * 53 seçenek dört grupta toplanır ve **her değişiklik anında** uygulanır
- * (`applyAppearance` CSS değişkenlerini köke yazar). Kalıcılık
- * `preferences.appearance` üzerinden `localStorage`dadır.
+ * **157 seçenek** dört sekmeye ayrılır (`APPEARANCE_TABS`):
+ *
+ *  1. **Hazır Temalar** — 26 tema paketi + 10 renk,
+ *  2. **Tipografi ve Yazı Düzeni** — 20 font ailesi + aralık/kalınlık/gölge,
+ *  3. **Arka Plan ve Doku** — video, degrade, desen, doku ve filtreler,
+ *  4. **Arayüz, İmleç ve Animasyon** — sekme konumu, sayfa geçişleri, imleç,
+ *     yuvarlaklık, kenarlık, özel CSS.
+ *
+ * Her değişiklik **anında** uygulanır (`applyAppearance` CSS değişkenlerini ve
+ * ek stil sayfasını yazar). Kalıcılık `preferences.appearance` üzerinden
+ * `localStorage`dadır; kaydet düğmesi yoktur.
  */
 export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceStudioProps) {
-  return (
-    <div className="flex flex-col gap-5" data-appearance-studio>
-      <section>
-        <div className="mb-2.5 flex items-center gap-2">
-          <Palette size={13} strokeWidth={1.5} className="text-inkmuted" />
-          <h3 className="text-[calc(11px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted">
-            Tema paketleri
-          </h3>
-          <span className="rounded-full bg-accent/12 px-1.5 py-px text-[calc(9.5px*var(--cn-text))] font-semibold text-accent">
-            {APPEARANCE_OPTION_COUNT} seçenek
-          </span>
-          <button
-            type="button"
-            onClick={onReset}
-            className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
-          >
-            <RotateCcw size={11} strokeWidth={1.5} />
-            Varsayılana sıfırla
-          </button>
-        </div>
+  const [tab, setTab] = useState<AppearanceTabId>("themes");
 
+  return (
+    <div className="flex flex-col gap-3" data-appearance-studio>
+      {/* Başlık + sayaç + sıfırlama */}
+      <div className="flex items-center gap-2">
+        <Palette size={13} strokeWidth={1.5} className="text-inkmuted" />
+        <h3 className="text-[calc(11px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted">
+          Kişiselleştirme
+        </h3>
+        <span
+          data-option-count
+          className="rounded-full bg-accent/12 px-1.5 py-px text-[calc(9.5px*var(--cn-text))] font-semibold text-accent"
+        >
+          {APPEARANCE_OPTION_COUNT} seçenek
+        </span>
+        <button
+          type="button"
+          onClick={onReset}
+          className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
+        >
+          <RotateCcw size={11} strokeWidth={1.5} />
+          Varsayılana sıfırla
+        </button>
+      </div>
+
+      {/* Sekmeler */}
+      <div role="tablist" aria-label="Kişiselleştirme sekmeleri" className="grid grid-cols-2 gap-1">
+        {APPEARANCE_TABS.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`cn-tab-${item.id}`}
+              aria-selected={active}
+              aria-controls={`cn-panel-${item.id}`}
+              data-appearance-tab={item.id}
+              onClick={() => setTab(item.id)}
+              className={cn(
+                "flex flex-col items-start gap-0.5 rounded-xl px-2 py-1.5 text-left transition-colors",
+                active ? "bg-accent/15 ring-1 ring-accent/40" : "bg-ink/5 hover:bg-ink/10",
+              )}
+            >
+              <span className="flex w-full items-center gap-1">
+                <span aria-hidden className="text-[calc(11px*var(--cn-text))]">
+                  {item.icon}
+                </span>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] font-semibold",
+                    active ? "text-accent" : "text-ink",
+                  )}
+                >
+                  {item.label}
+                </span>
+                <span
+                  data-tab-count={item.id}
+                  className="shrink-0 rounded-full bg-panel/70 px-1 text-[calc(9px*var(--cn-text))] font-semibold tabular-nums text-inkmuted"
+                >
+                  {APPEARANCE_TAB_COUNTS[item.id]}
+                </span>
+              </span>
+              <span className="truncate text-[calc(8.5px*var(--cn-text))] text-inkmuted/65">{item.hint}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 1) Hazır Temalar */}
+      <Panel id="themes" active={tab === "themes"}>
+        <SubTitle icon={Palette} text={`Hazır temalar (${THEME_PACKS.length})`} />
         <div className="grid grid-cols-2 gap-1.5" data-theme-packs>
           {THEME_PACKS.map((pack) => {
             const colors = packColors(pack);
@@ -84,12 +153,8 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
             );
           })}
         </div>
-      </section>
 
-      <Divider />
-
-      <section>
-        <Title icon={Palette} text="Renkler (10)" />
+        <SubTitle icon={Sparkles} text="Renkler (10)" />
         <div className="grid grid-cols-3 gap-2" data-color-controls>
           <ColorField label="Pencere" value={appearance.colorWindow} onChange={(v) => onChange({ colorWindow: v })} />
           <ColorField label="İçerik" value={appearance.colorContent} onChange={(v) => onChange({ colorContent: v })} />
@@ -102,22 +167,19 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
           <ColorField label="Kenarlık" value={appearance.colorBorder} onChange={(v) => onChange({ colorBorder: v })} />
           <ColorField label="Kaydırma" value={appearance.colorScrollbar} onChange={(v) => onChange({ colorScrollbar: v })} />
         </div>
-      </section>
+      </Panel>
 
-      <Divider />
-
-      <section>
-        <Title icon={Type} text="Tipografi (9)" />
-        <div className="flex flex-col gap-2.5" data-typography-controls>
-          <Row label="Yazı tipi">
-            <Segmented
-              options={FONT_OPTIONS.map((font) => ({ value: font.value, label: font.label }))}
-              value={appearance.fontFamily}
-              onChange={(value) => onChange({ fontFamily: value as FontId })}
-              columns={3}
-              label="Arayüz yazı tipi"
-            />
-          </Row>
+      {/* 2) Tipografi */}
+      <Panel id="type" active={tab === "type"}>
+        <SubTitle icon={Type} text={`Yazı tipi ailesi (${FONT_OPTIONS.length})`} />
+        <div data-typography-controls className="flex flex-col gap-2.5">
+          <Segmented
+            options={FONT_OPTIONS.map((font) => ({ value: font.value, label: font.label }))}
+            value={appearance.fontFamily}
+            onChange={(value) => onChange({ fontFamily: value as FontId })}
+            columns={2}
+            label="Arayüz yazı tipi"
+          />
           <Slider
             label="Yazı boyutu"
             value={appearance.fontSize}
@@ -151,6 +213,23 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
             decimals={2}
             onChange={(value) => onChange({ lineHeight: value })}
           />
+          <Slider
+            label="Başlık ölçeği"
+            value={appearance.headingScale}
+            range={RANGES.headingScale}
+            step={0.05}
+            decimals={2}
+            onChange={(value) => onChange({ headingScale: value })}
+          />
+          <Slider
+            label="İkon çizgisi"
+            value={appearance.iconStroke}
+            range={RANGES.iconStroke}
+            step={0.25}
+            unit="px"
+            decimals={2}
+            onChange={(value) => onChange({ iconStroke: value })}
+          />
           <Row label="Adres hizası">
             <Segmented
               options={[
@@ -162,14 +241,6 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
               label="Adres çubuğu yazı hizası"
             />
           </Row>
-          <Slider
-            label="Başlık ölçeği"
-            value={appearance.headingScale}
-            range={RANGES.headingScale}
-            step={0.05}
-            decimals={2}
-            onChange={(value) => onChange({ headingScale: value })}
-          />
           <Row label="Harf dönüşümü">
             <Segmented
               options={[
@@ -182,23 +253,284 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
               label="Sekme etiketi harf dönüşümü"
             />
           </Row>
+          <Row label="Metin gölgesi">
+            <Segmented
+              options={[
+                { value: "none", label: "Yok" },
+                { value: "soft", label: "Yumuşak" },
+                { value: "glow", label: "Parlama" },
+                { value: "hard", label: "Sert" },
+              ]}
+              value={appearance.textShadow}
+              onChange={(value) => onChange({ textShadow: value as AppearanceSettings["textShadow"] })}
+              label="Metin gölgesi biçimi"
+            />
+          </Row>
           <Slider
-            label="İkon çizgisi"
-            value={appearance.iconStroke}
-            range={RANGES.iconStroke}
-            step={0.25}
-            unit="px"
+            label="Parlama şiddeti"
+            value={appearance.glowStrength}
+            range={RANGES.glowStrength}
+            step={0.05}
             decimals={2}
-            onChange={(value) => onChange({ iconStroke: value })}
+            onChange={(value) => onChange({ glowStrength: value })}
+          />
+          <ColorField
+            label="Parlama"
+            value={appearance.glowColor}
+            onChange={(value) => onChange({ glowColor: value })}
           />
         </div>
-      </section>
+      </Panel>
 
-      <Divider />
+      {/* 3) Arka Plan ve Doku */}
+      <Panel id="background" active={tab === "background"}>
+        <div data-background-controls className="flex flex-col gap-2.5">
+          <Row label="Arka plan">
+            <Segmented
+              options={[
+                { value: "gradient", label: "Degrade" },
+                { value: "pattern", label: "Desen" },
+                { value: "video", label: "Video" },
+                { value: "solid", label: "Düz" },
+              ]}
+              value={appearance.backgroundKind}
+              onChange={(value) => onChange({ backgroundKind: value as AppearanceSettings["backgroundKind"] })}
+              columns={4}
+              label="Arka plan türü"
+            />
+          </Row>
 
-      <section>
-        <Title icon={Shapes} text="Şekil, boyut ve efekt (14)" />
-        <div className="flex flex-col gap-2.5" data-shape-controls>
+          <SubTitle icon={Wallpaper} text={`Hazır degradeler (${BACKGROUND_GRADIENTS.length})`} />
+          <div className="grid grid-cols-3 gap-1.5" data-bg-gradients>
+            {BACKGROUND_GRADIENTS.map((item) => {
+              const active = appearance.backgroundGradient === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-bg-gradient={item.id}
+                  onClick={() =>
+                    onChange({ backgroundGradient: item.id, backgroundKind: "gradient" })
+                  }
+                  className={cn(
+                    "flex flex-col gap-1 rounded-lg p-1 text-left transition-colors",
+                    active ? "bg-accent/15 ring-1 ring-accent/40" : "bg-ink/5 hover:bg-ink/10",
+                  )}
+                  title={item.label}
+                >
+                  <span
+                    className="h-6 w-full rounded-md ring-1 ring-ink/10"
+                    style={{
+                      background: `linear-gradient(${appearance.backgroundAngle}deg, ${item.stops[0]}, ${item.stops[1]}, ${item.stops[2]})`,
+                    }}
+                  />
+                  <span className="truncate text-[calc(9.5px*var(--cn-text))] font-medium text-inkmuted">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <Slider
+            label="Degrade açısı"
+            value={appearance.backgroundAngle}
+            range={RANGES.backgroundAngle}
+            step={5}
+            unit="°"
+            onChange={(value) => onChange({ backgroundAngle: value })}
+          />
+
+          <TextField
+            label="Video adresi"
+            value={appearance.backgroundVideo}
+            placeholder=".mp4 veya .webm bağlantısı / kasa yolu"
+            ariaLabel="Arka plan videosu adresi"
+            onChange={(value) => onChange({ backgroundVideo: value })}
+          />
+
+          <Row label="Video yerleşimi">
+            <Segmented
+              options={[
+                { value: "cover", label: "Kapla" },
+                { value: "contain", label: "Sığdır" },
+                { value: "tile", label: "Döşe" },
+              ]}
+              value={appearance.backgroundFit}
+              onChange={(value) => onChange({ backgroundFit: value as AppearanceSettings["backgroundFit"] })}
+              label="Arka plan video yerleşimi"
+            />
+          </Row>
+
+          <SubTitle icon={Sparkles} text="Desen (6)" />
+          <Segmented
+            options={PATTERN_OPTIONS.map((item) => ({ value: item.id, label: item.label }))}
+            value={appearance.backgroundPattern}
+            onChange={(value) => onChange({ backgroundPattern: value as AppearanceSettings["backgroundPattern"] })}
+            columns={3}
+            label="Arka plan deseni"
+          />
+          <Slider
+            label="Desen ölçeği"
+            value={appearance.backgroundPatternScale}
+            range={RANGES.backgroundPatternScale}
+            step={1}
+            unit="px"
+            onChange={(value) => onChange({ backgroundPatternScale: value })}
+          />
+          <Slider
+            label="Desen saydamlığı"
+            value={appearance.backgroundPatternOpacity}
+            range={RANGES.backgroundPatternOpacity}
+            step={0.05}
+            decimals={2}
+            onChange={(value) => onChange({ backgroundPatternOpacity: value })}
+          />
+          <ColorField
+            label="Desen"
+            value={appearance.backgroundPatternColor}
+            onChange={(value) => onChange({ backgroundPatternColor: value })}
+          />
+
+          <SubTitle icon={Wallpaper} text="Doku (6)" />
+          <Segmented
+            options={TEXTURE_OPTIONS.map((item) => ({ value: item.id, label: item.label }))}
+            value={appearance.backgroundTexture}
+            onChange={(value) => onChange({ backgroundTexture: value as AppearanceSettings["backgroundTexture"] })}
+            columns={3}
+            label="Arka plan dokusu"
+          />
+          <Slider
+            label="Doku saydamlığı"
+            value={appearance.backgroundTextureOpacity}
+            range={RANGES.backgroundTextureOpacity}
+            step={0.02}
+            decimals={2}
+            onChange={(value) => onChange({ backgroundTextureOpacity: value })}
+          />
+          <Slider
+            label="Karartma"
+            value={appearance.backgroundDim}
+            range={RANGES.backgroundDim}
+            step={0.05}
+            decimals={2}
+            onChange={(value) => onChange({ backgroundDim: value })}
+          />
+          <Slider
+            label="Arka plan bulanıklığı"
+            value={appearance.backgroundBlur}
+            range={RANGES.backgroundBlur}
+            step={1}
+            unit="px"
+            onChange={(value) => onChange({ backgroundBlur: value })}
+          />
+          <Slider
+            label="Parlaklık"
+            value={appearance.backgroundBrightness}
+            range={RANGES.backgroundBrightness}
+            step={2}
+            unit="%"
+            onChange={(value) => onChange({ backgroundBrightness: value })}
+          />
+          <Slider
+            label="Doygunluk"
+            value={appearance.backgroundSaturation}
+            range={RANGES.backgroundSaturation}
+            step={2}
+            unit="%"
+            onChange={(value) => onChange({ backgroundSaturation: value })}
+          />
+        </div>
+      </Panel>
+
+      {/* 4) Arayüz, İmleç ve Animasyon */}
+      <Panel id="ui" active={tab === "ui"}>
+        <div data-shape-controls className="flex flex-col gap-2.5">
+          <Row label="Sekme konumu">
+            <Segmented
+              options={[
+                { value: "top", label: "Üst" },
+                { value: "bottom", label: "Alt" },
+                { value: "left", label: "Sol" },
+                { value: "right", label: "Sağ" },
+              ]}
+              value={appearance.tabPosition}
+              onChange={(value) => onChange({ tabPosition: value as AppearanceSettings["tabPosition"] })}
+              columns={4}
+              label="Sekme şeridi konumu"
+            />
+          </Row>
+          <Row label="Sekme biçimi">
+            <Segmented
+              options={[
+                { value: "rounded", label: "Yuvarlak" },
+                { value: "square", label: "Kare" },
+                { value: "pill", label: "Kapsül" },
+              ]}
+              value={appearance.tabStyle}
+              onChange={(value) => onChange({ tabStyle: value as AppearanceSettings["tabStyle"] })}
+              label="Sekme köşe biçimi"
+            />
+          </Row>
+
+          <SubTitle icon={Shapes} text={`Sayfa geçişi (${PAGE_TRANSITIONS.length})`} />
+          <div className="grid grid-cols-3 gap-1.5" data-page-transitions>
+            {PAGE_TRANSITIONS.map((item) => {
+              const active = appearance.pageTransition === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-page-transition={item.id}
+                  onClick={() => onChange({ pageTransition: item.id })}
+                  title={item.frames}
+                  className={cn(
+                    "truncate rounded-lg px-1.5 py-1 text-[calc(10px*var(--cn-text))] font-medium transition-colors",
+                    active ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-ink/5 text-inkmuted hover:bg-ink/10",
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          <Slider
+            label="Geçiş süresi"
+            value={appearance.transitionSpeed}
+            range={RANGES.transitionSpeed}
+            step={0.01}
+            unit="s"
+            decimals={2}
+            onChange={(value) => onChange({ transitionSpeed: value })}
+          />
+
+          <SubTitle icon={Sparkles} text={`İmleç (${CURSOR_OPTIONS.length})`} />
+          <Segmented
+            options={CURSOR_OPTIONS.map((item) => ({ value: item.id, label: item.label }))}
+            value={appearance.cursorStyle}
+            onChange={(value) => onChange({ cursorStyle: value as AppearanceSettings["cursorStyle"] })}
+            columns={4}
+            label="İmleç biçimi"
+          />
+          <Slider
+            label="İmleç boyu"
+            value={appearance.cursorSize}
+            range={RANGES.cursorSize}
+            step={1}
+            unit="px"
+            onChange={(value) => onChange({ cursorSize: value })}
+          />
+          <TextField
+            label="Özel imleç"
+            value={appearance.cursorUrl}
+            placeholder="https://…/imlec.cur veya .png"
+            ariaLabel="Özel imleç adresi"
+            onChange={(value) => onChange({ cursorUrl: value })}
+          />
+
+          <SubTitle icon={Shapes} text="Şekil, boyut ve efekt" />
           <Slider
             label="Köşe yuvarlaklığı"
             value={appearance.radius}
@@ -317,8 +649,17 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
             unit="px"
             onChange={(value) => onChange({ scrollbarWidth: value })}
           />
+
+          <TextField
+            label="Özel CSS"
+            value={appearance.customCss}
+            placeholder=".tab { border-radius: 0 }"
+            ariaLabel="Özel CSS"
+            multiline
+            onChange={(value) => onChange({ customCss: value })}
+          />
         </div>
-      </section>
+      </Panel>
 
       <p className="text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/60">
         Tüm ayarlar anında uygulanır ve bu cihazda saklanır. Varsayılan tema orta gökyüzü
@@ -328,19 +669,38 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
   );
 }
 
-function Title({ icon: Icon, text }: { icon: typeof Palette; text: string }) {
+function Panel({
+  id,
+  active,
+  children,
+}: {
+  id: AppearanceTabId;
+  active: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="mb-2.5 flex items-center gap-2">
-      <Icon size={13} strokeWidth={1.5} className="text-inkmuted" />
-      <h3 className="text-[calc(11px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted">
-        {text}
-      </h3>
+    <div
+      role="tabpanel"
+      id={`cn-panel-${id}`}
+      aria-labelledby={`cn-tab-${id}`}
+      data-appearance-panel={id}
+      hidden={!active}
+      className={cn("flex flex-col gap-2.5", !active && "hidden")}
+    >
+      {children}
     </div>
   );
 }
 
-function Divider() {
-  return <div className="h-px w-full bg-ink/8" />;
+function SubTitle({ icon: Icon, text }: { icon: typeof Palette; text: string }) {
+  return (
+    <div className="mt-1 flex items-center gap-2">
+      <Icon size={12} strokeWidth={1.5} className="text-inkmuted" />
+      <h4 className="text-[calc(10px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted">
+        {text}
+      </h4>
+    </div>
+  );
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -349,6 +709,51 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <span className="w-[104px] shrink-0 text-[calc(12px*var(--cn-text))] text-ink">{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  ariaLabel?: string;
+  multiline?: boolean;
+}) {
+  const className =
+    "min-w-0 flex-1 rounded-lg bg-ink/6 px-2 py-1.5 text-[calc(11px*var(--cn-text))] text-ink outline-none ring-1 ring-transparent focus:ring-accent/40";
+  return (
+    <label className="flex items-start gap-3">
+      <span className="w-[104px] shrink-0 pt-1.5 text-[calc(12px*var(--cn-text))] text-ink">{label}</span>
+      {multiline ? (
+        <textarea
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          aria-label={ariaLabel ?? label}
+          spellCheck={false}
+          rows={3}
+          className={cn(className, "resize-y font-mono")}
+        />
+      ) : (
+        <input
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          aria-label={ariaLabel ?? label}
+          spellCheck={false}
+          className={className}
+        />
+      )}
+    </label>
   );
 }
 

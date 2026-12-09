@@ -203,6 +203,17 @@ export default function App() {
     applyAppearance(appearance);
   }, [appearance]);
 
+  /**
+   * Görünüm stüdyosundaki **sekme konumu** gerçek yerleşimi sürer.
+   * `top | bottom | left | right` → `layout.tabBar` (Tauri/Electron aynı).
+   */
+  useEffect(() => {
+    if (appearance.tabPosition && appearance.tabPosition !== layout.tabBar) {
+      updateLayout({ tabBar: appearance.tabPosition });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appearance.tabPosition]);
+
   /* ---------- Kasa durumu ---------- */
   const [vaultOpen, setVaultOpen] = useState(false);
   const [vaultEntries, setVaultEntries] = useState<VaultEntry[]>([]);
@@ -2049,6 +2060,7 @@ export default function App() {
             içerikteki arka plan katmanından (z-0) her zaman üstte kalır. */}
         <main
           data-glass
+          data-page-anim={appearance.pageTransition}
           className={cn(
             "relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-content",
             htmlFullscreen ? "rounded-none" : "rounded-2xl",

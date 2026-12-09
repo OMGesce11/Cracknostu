@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   APPEARANCE_OPTION_COUNT,
   APPEARANCE_OPTIONS,
+  APPEARANCE_TAB_COUNTS,
   appearanceVars,
   DEFAULT_APPEARANCE,
   FONT_OPTIONS,
@@ -15,20 +16,26 @@ import {
   withPack,
 } from "./appearance.ts";
 
-test("en az 50 kişiselleştirme seçeneği var", () => {
-  assert.ok(APPEARANCE_OPTION_COUNT >= 50, `sayaç: ${APPEARANCE_OPTION_COUNT}`);
+test("100'ün üzerinde kişiselleştirme seçeneği var", () => {
+  assert.ok(APPEARANCE_OPTION_COUNT > 100, `sayaç: ${APPEARANCE_OPTION_COUNT}`);
+  assert.ok(APPEARANCE_TAB_COUNTS.themes >= 25, `tema sekmesi: ${APPEARANCE_TAB_COUNTS.themes}`);
+  assert.ok(APPEARANCE_TAB_COUNTS.type >= 20, `tipografi sekmesi: ${APPEARANCE_TAB_COUNTS.type}`);
+  assert.ok(APPEARANCE_TAB_COUNTS.background >= 25, `arka plan sekmesi: ${APPEARANCE_TAB_COUNTS.background}`);
+  assert.ok(APPEARANCE_TAB_COUNTS.ui >= 30, `arayüz sekmesi: ${APPEARANCE_TAB_COUNTS.ui}`);
+  const total = Object.values(APPEARANCE_TAB_COUNTS).reduce((sum, value) => sum + value, 0);
+  assert.equal(total, APPEARANCE_OPTION_COUNT, "sekme toplamı kataloğa eşit");
   assert.equal(APPEARANCE_OPTIONS.length, APPEARANCE_OPTION_COUNT);
   assert.equal(new Set(APPEARANCE_OPTIONS).size, APPEARANCE_OPTIONS.length, "kimlikler tekil");
 });
 
-test("20 hazır tema paketi var ve varsayılan orta gökyüzü", () => {
-  assert.equal(THEME_PACKS.length, 20);
+test("25+ hazır tema paketi var ve varsayılan orta gökyüzü", () => {
+  assert.ok(THEME_PACKS.length >= 25, `paket: ${THEME_PACKS.length}`);
   assert.equal(THEME_PACKS[0].id, "sky");
   assert.equal(DEFAULT_APPEARANCE.themeId, "sky");
   assert.equal(DEFAULT_APPEARANCE.colorWindow.toLowerCase(), "#9ec5ec");
 
   const ids = new Set(THEME_PACKS.map((pack) => pack.id));
-  assert.equal(ids.size, 20, "tema kimlikleri tekil");
+  assert.equal(ids.size, THEME_PACKS.length, "tema kimlikleri tekil");
   for (const pack of THEME_PACKS) {
     assert.ok(pack.label.trim().length > 0, `${pack.id} etiketi boş`);
     assert.match(pack.window, /^#[0-9a-f]{6}$/i);
@@ -70,7 +77,8 @@ test("tema seçimi renkleri birlikte değiştirir", () => {
 });
 
 test("yazı tipi seçenekleri yığın üretir", () => {
-  assert.equal(FONT_OPTIONS.length, 6);
+  assert.equal(FONT_OPTIONS.length, 20, "20 yazı tipi ailesi");
+  assert.equal(new Set(FONT_OPTIONS.map((font) => font.value)).size, 20);
   assert.ok(fontStack("mono").includes("JetBrains Mono"));
   assert.ok(fontStack("pixel").toLowerCase().includes("silkscreen"));
   assert.equal(fontStack("bilinmeyen" as never), FONT_OPTIONS[0].stack);

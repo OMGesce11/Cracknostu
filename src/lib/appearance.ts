@@ -96,15 +96,136 @@ export type AppearanceShape = {
   scrollbarWidth: number;
 };
 
+/* ------------------------------------------------------------------ *
+ * Arka plan, imleç ve hareket (yeni gruplar)
+ * ------------------------------------------------------------------ */
+
+/** Arka plan katmanı türü. */
+export type BackgroundKind = "gradient" | "pattern" | "video" | "solid";
+/** Doku katmanı. */
+export type TextureId = "none" | "noise" | "paper" | "canvas" | "grain" | "frost";
+/** Desen katmanı. */
+export type PatternId = "none" | "dots" | "lines" | "pixel" | "grid" | "cross";
+/** Sayfa geçiş animasyonu. */
+export type PageTransition =
+  | "none"
+  | "fade"
+  | "slide-up"
+  | "slide-left"
+  | "zoom-in"
+  | "zoom-out"
+  | "blur-in"
+  | "flip"
+  | "rise"
+  | "swing"
+  | "drop"
+  | "unfold";
+/** İmleç biçimi. */
+export type CursorStyle =
+  | "default"
+  | "pointer"
+  | "dot"
+  | "ring"
+  | "crosshair"
+  | "pixel"
+  | "triangle"
+  | "glow";
+/** Sekme biçimi. */
+export type TabStyle = "rounded" | "square" | "pill";
+/** Sekme şeridi konumu (yerleşimle senkron). */
+export type TabPosition = "top" | "bottom" | "left" | "right";
+/** Metin gölgesi / parlaklık. */
+export type TextShadowStyle = "none" | "soft" | "glow" | "hard";
+
+export type AppearanceBackground = {
+  backgroundKind: BackgroundKind;
+  /** `BACKGROUND_GRADIENTS` kimliği. */
+  backgroundGradient: string;
+  /** Degrade açısı (0–360°). */
+  backgroundAngle: number;
+  /** `.mp4` / `.webm` adresi veya kasa yolu. */
+  backgroundVideo: string;
+  /** Video/görsel yerleşimi. */
+  backgroundFit: "cover" | "contain" | "tile";
+  backgroundPattern: PatternId;
+  /** Desen ölçeği (8–48 px). */
+  backgroundPatternScale: number;
+  /** Desen saydamlığı (0–1). */
+  backgroundPatternOpacity: number;
+  /** Desen rengi. */
+  backgroundPatternColor: string;
+  backgroundTexture: TextureId;
+  /** Doku saydamlığı (0–0.6). */
+  backgroundTextureOpacity: number;
+  /** Karartma (0–0.85). */
+  backgroundDim: number;
+  /** Arka plan bulanıklığı (0–20 px). */
+  backgroundBlur: number;
+  /** Parlaklık (60–130 %). */
+  backgroundBrightness: number;
+  /** Doygunluk (0–160 %). */
+  backgroundSaturation: number;
+};
+
+export type AppearanceMotion = {
+  pageTransition: PageTransition;
+  /** Geçiş süresi (0.15–1.2 s). */
+  transitionSpeed: number;
+  /** Sekme şeridi konumu. */
+  tabPosition: TabPosition;
+  tabStyle: TabStyle;
+  textShadow: TextShadowStyle;
+  /** Parlama şiddeti (0–1). */
+  glowStrength: number;
+  glowColor: string;
+  /** Kullanıcı CSS'i (boş = kapalı). */
+  customCss: string;
+};
+
+export type AppearanceCursor = {
+  cursorStyle: CursorStyle;
+  /** İmleç boyu (10–40 px). */
+  cursorSize: number;
+  /** Özel imleç adresi (`url(...)`), boşsa kullanılmaz. */
+  cursorUrl: string;
+};
+
 export type AppearanceSettings = AppearanceColors &
   AppearanceTypography &
-  AppearanceShape & {
+  AppearanceShape &
+  AppearanceBackground &
+  AppearanceMotion &
+  AppearanceCursor & {
     /** Seçili tema paketinin kimliği. */
     themeId: string;
   };
 
-export type FontId = "inter" | "mono" | "pixel" | "georgia" | "system" | "grotesk";
+export type FontId =
+  | "inter"
+  | "mono"
+  | "pixel"
+  | "georgia"
+  | "grotesk"
+  | "system"
+  | "helvetica"
+  | "arial"
+  | "verdana"
+  | "tahoma"
+  | "trebuchet"
+  | "palatino"
+  | "garamond"
+  | "courier"
+  | "consolas"
+  | "optima"
+  | "futura"
+  | "impact"
+  | "comic"
+  | "times";
 
+/**
+ * **20 yazı tipi ailesi.** Hepsi sistemde bulunan yığınlardır; ağdan font
+ * indirilmez (çevrimdışı kasa ve gizlilik ilkesi).
+ */
 export const FONT_OPTIONS: { value: FontId; label: string; stack: string }[] = [
   {
     value: "inter",
@@ -116,6 +237,20 @@ export const FONT_OPTIONS: { value: FontId; label: string; stack: string }[] = [
   { value: "georgia", label: "Georgia", stack: 'Georgia, "Times New Roman", serif' },
   { value: "grotesk", label: "Grotesk", stack: '"Space Grotesk", "Helvetica Neue", Arial, sans-serif' },
   { value: "system", label: "System UI", stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
+  { value: "helvetica", label: "Helvetica", stack: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
+  { value: "arial", label: "Arial", stack: 'Arial, "Liberation Sans", sans-serif' },
+  { value: "verdana", label: "Verdana", stack: 'Verdana, Geneva, sans-serif' },
+  { value: "tahoma", label: "Tahoma", stack: 'Tahoma, Verdana, sans-serif' },
+  { value: "trebuchet", label: "Trebuchet", stack: '"Trebuchet MS", "Lucida Grande", sans-serif' },
+  { value: "palatino", label: "Palatino", stack: '"Palatino Linotype", "Book Antiqua", Palatino, serif' },
+  { value: "garamond", label: "Garamond", stack: 'Garamond, "EB Garamond", "Times New Roman", serif' },
+  { value: "courier", label: "Courier", stack: '"Courier New", Courier, monospace' },
+  { value: "consolas", label: "Consolas", stack: 'Consolas, "Cascadia Mono", "SF Mono", monospace' },
+  { value: "optima", label: "Optima", stack: 'Optima, "Segoe UI", Candara, sans-serif' },
+  { value: "futura", label: "Futura", stack: 'Futura, "Century Gothic", "Avenir Next", sans-serif' },
+  { value: "impact", label: "Impact", stack: 'Impact, "Haettenschweiler", "Arial Black", sans-serif' },
+  { value: "comic", label: "Comic", stack: '"Comic Sans MS", "Comic Neue", cursive' },
+  { value: "times", label: "Times", stack: '"Times New Roman", Times, serif' },
 ];
 
 export function fontStack(id: FontId): string {
@@ -161,6 +296,12 @@ export const THEME_PACKS: PackBase[] = [
   { id: "porcelain", label: "Porselen", window: "#BFD2DE", content: "#D7E4EC", accent: "#2F6B8F", text: "#16303F" },
   { id: "cyber", label: "Neon Gece", window: "#131327", content: "#1C1C38", accent: "#6EF2E0", text: "#DDF7F3" },
   { id: "sepia", label: "Eski Kâğıt", window: "#CBB894", content: "#E0D3B9", accent: "#7A5326", text: "#332514" },
+  { id: "pastel", label: "Pastel", window: "#E4DDF3", content: "#F2ECFA", accent: "#8A6BC4", text: "#2E2645" },
+  { id: "white", label: "Minimalist Beyaz", window: "#F2F5F8", content: "#FFFFFF", accent: "#4C6E8A", text: "#1B2833" },
+  { id: "coffee", label: "Kahve", window: "#4A3527", content: "#5C4334", accent: "#D8B08C", text: "#F6EAE0" },
+  { id: "cyberpunk", label: "Siberpunk", window: "#160F2B", content: "#221641", accent: "#FF3DCE", text: "#EAE2FF" },
+  { id: "coral", label: "Mercan", window: "#D96C63", content: "#EC8B82", accent: "#FFE3D3", text: "#3A1512" },
+  { id: "steel", label: "Çelik", window: "#5B6770", content: "#73808A", accent: "#BFD3DE", text: "#F1F6F9" },
 ];
 
 /** Tema paketinden 10 rengi türetir. */
@@ -183,6 +324,69 @@ export function packColors(pack: PackBase): AppearanceColors {
 export function themePack(id: string): PackBase {
   return THEME_PACKS.find((pack) => pack.id === id) ?? THEME_PACKS[0];
 }
+
+/* ------------------------------------------------------------------ *
+ * Hazır arka plan, imleç ve geçiş katalogları
+ * ------------------------------------------------------------------ */
+
+export const BACKGROUND_GRADIENTS: { id: string; label: string; stops: [string, string, string] }[] = [
+  { id: "sky", label: "Gökyüzü", stops: ["#9ec5ec", "#cfe4f7", "#7fa8d4"] },
+  { id: "dusk", label: "Alacakaranlık", stops: ["#f6b6a0", "#c8a2d6", "#5b5b9c"] },
+  { id: "aurora", label: "Kuzey Işıkları", stops: ["#7ef7c8", "#57b9e8", "#2b3a7a"] },
+  { id: "candy", label: "Şeker", stops: ["#ffd6e8", "#ffe9c7", "#c9d8ff"] },
+  { id: "ember", label: "Kor", stops: ["#ffce9e", "#ff8a5c", "#7a2a1f"] },
+  { id: "deep", label: "Derin Deniz", stops: ["#8ff0ff", "#2a7f9e", "#0b2540"] },
+  { id: "moss", label: "Yosun", stops: ["#d7f0a8", "#8fc86a", "#2f5136"] },
+  { id: "mono", label: "Gri Geçiş", stops: ["#f2f4f6", "#cfd6dc", "#8b97a2"] },
+  { id: "peach", label: "Şeftali", stops: ["#ffd9c0", "#ffb39b", "#c46a62"] },
+  { id: "violet", label: "Menekşe", stops: ["#e6d6ff", "#b79bff", "#5a3f9e"] },
+  { id: "lime", label: "Limon", stops: ["#f7f8b0", "#d5e86a", "#7d8a24"] },
+  { id: "rose", label: "Gül", stops: ["#ffe1e6", "#ffb0c0", "#9c3f57"] },
+];
+
+export const CURSOR_OPTIONS: { id: CursorStyle; label: string; css: string }[] = [
+  { id: "default", label: "Varsayılan", css: "auto" },
+  { id: "pointer", label: "El", css: "pointer" },
+  { id: "dot", label: "Nokta", css: "crosshair" },
+  { id: "ring", label: "Halka", css: "cell" },
+  { id: "crosshair", label: "Artı", css: "crosshair" },
+  { id: "pixel", label: "Piksel", css: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect x='6' y='6' width='4' height='4' fill='%23ffffff' stroke='%23111' stroke-width='1'/></svg>\") 8 8, auto" },
+  { id: "triangle", label: "Üçgen", css: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18'><path d='M2 2 L16 2 L9 16 Z' fill='%23ffffff' stroke='%23111' stroke-width='1'/></svg>\") 2 2, auto" },
+  { id: "glow", label: "Işıltı", css: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><circle cx='10' cy='10' r='5' fill='none' stroke='%23ffffff' stroke-width='2'/><circle cx='10' cy='10' r='1.6' fill='%23111'/></svg>\") 10 10, auto" },
+];
+
+export const PAGE_TRANSITIONS: { id: PageTransition; label: string; frames: string }[] = [
+  { id: "none", label: "Yok", frames: "none" },
+  { id: "fade", label: "Soluklaş", frames: "opacity 0→1" },
+  { id: "slide-up", label: "Yukarı kay", frames: "translateY(14px)→0" },
+  { id: "slide-left", label: "Soldan kay", frames: "translateX(-16px)→0" },
+  { id: "zoom-in", label: "Yaklaş", frames: "scale(.94)→1" },
+  { id: "zoom-out", label: "Uzaklaş", frames: "scale(1.05)→1" },
+  { id: "blur-in", label: "Bulanıklaş", frames: "blur(8px)→0" },
+  { id: "flip", label: "Çevir", frames: "rotateX(12deg)→0" },
+  { id: "rise", label: "Yükselt", frames: "translateY(38px)→0" },
+  { id: "swing", label: "Salın", frames: "rotate(-2deg)→0" },
+  { id: "drop", label: "Düşür", frames: "translateY(-24px)→0" },
+  { id: "unfold", label: "Aç", frames: "scaleY(.86)→1" },
+];
+
+export const PATTERN_OPTIONS: { id: PatternId; label: string; css: string }[] = [
+  { id: "none", label: "Yok", css: "none" },
+  { id: "dots", label: "Noktalar", css: "radial-gradient(currentColor 1.2px, transparent 1.3px)" },
+  { id: "lines", label: "Çizgiler", css: "repeating-linear-gradient(45deg, currentColor 0 1px, transparent 1px 100%)" },
+  { id: "pixel", label: "Piksel", css: "conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0)" },
+  { id: "grid", label: "Izgara", css: "linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)" },
+  { id: "cross", label: "Artı", css: "linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)" },
+];
+
+export const TEXTURE_OPTIONS: { id: TextureId; label: string; css: string }[] = [
+  { id: "none", label: "Yok", css: "none" },
+  { id: "noise", label: "Gren", css: "grayscale(1) contrast(180%)" },
+  { id: "paper", label: "Kâğıt", css: "sepia(.25)" },
+  { id: "canvas", label: "Tuval", css: "contrast(90%) brightness(104%)" },
+  { id: "grain", label: "Film", css: "saturate(.6) contrast(115%)" },
+  { id: "frost", label: "Kırağı", css: "brightness(112%) saturate(.85)" },
+];
 
 /* ------------------------------------------------------------------ *
  * Varsayılanlar
@@ -214,6 +418,32 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   iconSize: 16,
   focusRing: 2,
   scrollbarWidth: 8,
+  backgroundKind: "gradient",
+  backgroundGradient: "sky",
+  backgroundAngle: 160,
+  backgroundVideo: "",
+  backgroundFit: "cover",
+  backgroundPattern: "none",
+  backgroundPatternScale: 18,
+  backgroundPatternOpacity: 0.35,
+  backgroundPatternColor: "#0F2942",
+  backgroundTexture: "none",
+  backgroundTextureOpacity: 0.2,
+  backgroundDim: 0,
+  backgroundBlur: 0,
+  backgroundBrightness: 100,
+  backgroundSaturation: 100,
+  pageTransition: "fade",
+  transitionSpeed: 0.32,
+  tabPosition: "top",
+  tabStyle: "rounded",
+  textShadow: "none",
+  glowStrength: 0.4,
+  glowColor: "#4C8DFF",
+  customCss: "",
+  cursorStyle: "default",
+  cursorSize: 18,
+  cursorUrl: "",
 };
 
 /** Sayısal aralıklar: normalizasyonda ve arayüzde kaydırıcı sınırı olarak kullanılır. */
@@ -237,6 +467,17 @@ export const RANGES = {
   iconSize: [14, 20],
   focusRing: [0, 3],
   scrollbarWidth: [4, 12],
+  backgroundAngle: [0, 360],
+  backgroundPatternScale: [8, 48],
+  backgroundPatternOpacity: [0, 1],
+  backgroundTextureOpacity: [0, 0.6],
+  backgroundDim: [0, 0.85],
+  backgroundBlur: [0, 20],
+  backgroundBrightness: [60, 130],
+  backgroundSaturation: [0, 160],
+  transitionSpeed: [0.15, 1.2],
+  glowStrength: [0, 1],
+  cursorSize: [10, 40],
 } as const satisfies Record<string, readonly [number, number]>;
 
 const HEX_PATTERN = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -268,6 +509,11 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
       ? raw.textTransform
       : "none";
   const density: AppearanceShape["density"] = raw.density === "compact" ? "compact" : "comfortable";
+
+  const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
+    allowed.includes(value as T) ? (value as T) : fallback;
+  const text = (value: unknown, fallback: string, maxLength: number): string =>
+    typeof value === "string" ? value.slice(0, maxLength) : fallback;
 
   return {
     themeId: THEME_PACKS.some((pack) => pack.id === raw.themeId) ? String(raw.themeId) : base.themeId,
@@ -304,6 +550,86 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
     iconSize: pickNumber(raw.iconSize, base.iconSize, RANGES.iconSize),
     focusRing: pickNumber(raw.focusRing, base.focusRing, RANGES.focusRing),
     scrollbarWidth: pickNumber(raw.scrollbarWidth, base.scrollbarWidth, RANGES.scrollbarWidth),
+    backgroundKind: oneOf<BackgroundKind>(
+      raw.backgroundKind,
+      ["gradient", "pattern", "video", "solid"],
+      base.backgroundKind,
+    ),
+    backgroundGradient: BACKGROUND_GRADIENTS.some((item) => item.id === raw.backgroundGradient)
+      ? String(raw.backgroundGradient)
+      : base.backgroundGradient,
+    backgroundAngle: pickNumber(raw.backgroundAngle, base.backgroundAngle, RANGES.backgroundAngle),
+    backgroundVideo: text(raw.backgroundVideo, base.backgroundVideo, 2048),
+    backgroundFit: oneOf<AppearanceBackground["backgroundFit"]>(
+      raw.backgroundFit,
+      ["cover", "contain", "tile"],
+      base.backgroundFit,
+    ),
+    backgroundPattern: oneOf<PatternId>(
+      raw.backgroundPattern,
+      ["none", "dots", "lines", "pixel", "grid", "cross"],
+      base.backgroundPattern,
+    ),
+    backgroundPatternScale: pickNumber(
+      raw.backgroundPatternScale,
+      base.backgroundPatternScale,
+      RANGES.backgroundPatternScale,
+    ),
+    backgroundPatternOpacity: pickNumber(
+      raw.backgroundPatternOpacity,
+      base.backgroundPatternOpacity,
+      RANGES.backgroundPatternOpacity,
+    ),
+    backgroundPatternColor: pickColor(raw.backgroundPatternColor, base.backgroundPatternColor),
+    backgroundTexture: oneOf<TextureId>(
+      raw.backgroundTexture,
+      ["none", "noise", "paper", "canvas", "grain", "frost"],
+      base.backgroundTexture,
+    ),
+    backgroundTextureOpacity: pickNumber(
+      raw.backgroundTextureOpacity,
+      base.backgroundTextureOpacity,
+      RANGES.backgroundTextureOpacity,
+    ),
+    backgroundDim: pickNumber(raw.backgroundDim, base.backgroundDim, RANGES.backgroundDim),
+    backgroundBlur: pickNumber(raw.backgroundBlur, base.backgroundBlur, RANGES.backgroundBlur),
+    backgroundBrightness: pickNumber(
+      raw.backgroundBrightness,
+      base.backgroundBrightness,
+      RANGES.backgroundBrightness,
+    ),
+    backgroundSaturation: pickNumber(
+      raw.backgroundSaturation,
+      base.backgroundSaturation,
+      RANGES.backgroundSaturation,
+    ),
+    pageTransition: oneOf<PageTransition>(
+      raw.pageTransition,
+      ["none", "fade", "slide-up", "slide-left", "zoom-in", "zoom-out", "blur-in", "flip", "rise", "swing", "drop", "unfold"],
+      base.pageTransition,
+    ),
+    transitionSpeed: pickNumber(raw.transitionSpeed, base.transitionSpeed, RANGES.transitionSpeed),
+    tabPosition: oneOf<TabPosition>(
+      raw.tabPosition,
+      ["top", "bottom", "left", "right"],
+      base.tabPosition,
+    ),
+    tabStyle: oneOf<TabStyle>(raw.tabStyle, ["rounded", "square", "pill"], base.tabStyle),
+    textShadow: oneOf<TextShadowStyle>(
+      raw.textShadow,
+      ["none", "soft", "glow", "hard"],
+      base.textShadow,
+    ),
+    glowStrength: pickNumber(raw.glowStrength, base.glowStrength, RANGES.glowStrength),
+    glowColor: pickColor(raw.glowColor, base.glowColor),
+    customCss: text(raw.customCss, base.customCss, 8000),
+    cursorStyle: oneOf<CursorStyle>(
+      raw.cursorStyle,
+      ["default", "pointer", "dot", "ring", "crosshair", "pixel", "triangle", "glow"],
+      base.cursorStyle,
+    ),
+    cursorSize: pickNumber(raw.cursorSize, base.cursorSize, RANGES.cursorSize),
+    cursorUrl: text(raw.cursorUrl, base.cursorUrl, 512),
   };
 }
 
@@ -389,9 +715,118 @@ export function appearanceVars(settings: AppearanceSettings): Record<string, str
     "--cn-ring": `${settings.focusRing}px`,
     "--cn-scrollbar": `${settings.scrollbarWidth}px`,
     "--cn-density": settings.density === "compact" ? "0.72" : "1",
+    // Arka plan / doku
+    "--cn-bg-angle": `${settings.backgroundAngle}deg`,
+    "--cn-bg-pattern-size": `${settings.backgroundPatternScale}px`,
+    "--cn-bg-pattern-opacity": String(settings.backgroundPatternOpacity),
+    "--cn-bg-pattern-color": settings.backgroundPatternColor,
+    "--cn-bg-texture-opacity": String(settings.backgroundTextureOpacity),
+    "--cn-bg-dim": String(settings.backgroundDim),
+    "--cn-bg-blur": `${settings.backgroundBlur}px`,
+    "--cn-bg-brightness": `${settings.backgroundBrightness}%`,
+    "--cn-bg-saturation": `${settings.backgroundSaturation}%`,
+    "--cn-bg-kind": settings.backgroundKind,
+    // Hareket / imleç
+    "--cn-page-anim": settings.pageTransition,
+    "--cn-transition": `${settings.transitionSpeed}s`,
+    "--cn-tabpos": settings.tabPosition,
+    "--cn-tab-style": settings.tabStyle,
+    "--cn-glow": String(settings.glowStrength),
+    "--cn-glow-color": settings.glowColor,
+    "--cn-cursor-size": `${settings.cursorSize}px`,
     "--shadow-soft": `0 20px 44px -30px rgba(11, 32, 51, ${(0.55 * settings.shadowStrength).toFixed(2)})`,
     "--shadow-lift": `0 30px 64px -34px rgba(11, 32, 51, ${(0.6 * settings.shadowStrength).toFixed(2)})`,
   };
+}
+
+/** Seçili degrade duraklarını okur. */
+export function gradientStops(id: string): [string, string, string] {
+  return BACKGROUND_GRADIENTS.find((item) => item.id === id)?.stops ?? BACKGROUND_GRADIENTS[0].stops;
+}
+
+/** Arka plan katmanının CSS'i (gövde zemini). */
+export function backgroundLayer(settings: AppearanceSettings): { color: string; image: string } {
+  const kind = settings.backgroundKind;
+  const stops = gradientStops(settings.backgroundGradient);
+  const gradient = `linear-gradient(${settings.backgroundAngle}deg, ${stops[0]} 0%, ${stops[1]} 52%, ${stops[2]} 100%)`;
+  const pattern = PATTERN_OPTIONS.find((item) => item.id === settings.backgroundPattern)?.css ?? "none";
+  const patternLayer =
+    settings.backgroundPattern === "none"
+      ? []
+      : [
+          `linear-gradient(${rgba(settings.backgroundPatternColor, settings.backgroundPatternOpacity)}, ${rgba(settings.backgroundPatternColor, settings.backgroundPatternOpacity)})`,
+          pattern.replace(/currentColor/g, settings.backgroundPatternColor),
+        ];
+
+  if (kind === "solid") return { color: settings.colorWindow, image: "none" };
+  if (kind === "video") return { color: "#0b1520", image: "none" };
+  if (kind === "pattern") {
+    return { color: settings.colorWindow, image: patternLayer.join(", ") || "none" };
+  }
+  return { color: settings.colorWindow, image: [gradient, ...patternLayer].join(", ") };
+}
+
+/** İmleç CSS'i (özel adres varsa o kazanır). */
+export function cursorCss(settings: AppearanceSettings): string {
+  if (settings.cursorUrl.trim()) return `url("${settings.cursorUrl.trim().replace(/"/g, "")}") 2 2, auto`;
+  return CURSOR_OPTIONS.find((item) => item.id === settings.cursorStyle)?.css ?? "auto";
+}
+
+/** Metin gölgesi / parlama CSS'i. */
+export function textShadowCss(settings: AppearanceSettings): string {
+  const glow = rgba(settings.glowColor, settings.glowStrength * 0.6);
+  switch (settings.textShadow) {
+    case "soft":
+      return "0 1px 2px rgba(11, 32, 51, 0.18)";
+    case "hard":
+      return "1px 1px 0 rgba(11, 32, 51, 0.35)";
+    case "glow":
+      return `0 0 8px ${glow}, 0 0 18px ${glow}`;
+    default:
+      return "none";
+  }
+}
+
+/**
+ * Geçiş ana kareleri. `applyAppearance` bunları tek bir `<style>` etiketine
+ * yazar; sayfa geçişleri `main[data-page-anim]` üzerinde çalışır.
+ */
+export const TRANSITION_KEYFRAMES = PAGE_TRANSITIONS.filter((item) => item.id !== "none")
+  .map((item) => `@keyframes cn-${item.id}-in { ${item.id === "blur-in" ? "from { opacity: 0; filter: blur(10px); }" : `from { opacity: 0; transform: ${
+    ({
+      fade: "none",
+      "slide-up": "translateY(14px)",
+      "slide-left": "translateX(-16px)",
+      "zoom-in": "scale(.94)",
+      "zoom-out": "scale(1.05)",
+      flip: "rotateX(12deg)",
+      rise: "translateY(38px)",
+      swing: "rotate(-2deg)",
+      drop: "translateY(-24px)",
+      unfold: "scaleY(.86)",
+    } as Record<string, string>)[item.id] ?? "none"
+  }; }`} to { opacity: 1; transform: none; filter: none; } }`)
+  .join("\n");
+
+/** Kişiselleştirmeyi tamamlayan ek CSS (imleç, geçiş, özel CSS). */
+export function appearanceExtraCss(settings: AppearanceSettings): string {
+  const lines = [
+    `html, body { cursor: ${cursorCss(settings)}; }`,
+    `html a, html button, html [role="button"] { cursor: ${cursorCss(settings)}; }`,
+    `main[data-page-anim="${settings.pageTransition}"] { animation: cn-${settings.pageTransition}-in var(--cn-transition) ease-out both; }`,
+    `body { text-shadow: ${textShadowCss(settings)}; }`,
+    // Sekme biçimi
+    `[data-tab-style="square"] [data-tab] { border-radius: 2px !important; }`,
+    `[data-tab-style="pill"] [data-tab] { border-radius: 999px !important; }`,
+    // Sekme şeridi konumu (yerleşim `layout.tabBar` ile senkron)
+    `[data-tabpos="bottom"] [data-tab-bar] { flex-direction: row; }`,
+    `[data-tabpos="left"] [data-tab-bar], [data-tabpos="right"] [data-tab-bar] { flex-direction: column; align-items: stretch; }`,
+    // Geçiş hızı tüm geçişlere uygulanır
+    `[data-glass] { --cn-transition: ${settings.transitionSpeed}s; }`,
+    TRANSITION_KEYFRAMES,
+  ];
+  if (settings.customCss.trim()) lines.push(`/* kullanıcı CSS */\n${settings.customCss.trim()}`);
+  return lines.join("\n");
 }
 
 /** Ayarları köke yazar; arayüz tek karede güncellenir. */
@@ -407,62 +842,258 @@ export function applyAppearance(settings: AppearanceSettings): Record<string, st
 
   root.style.colorScheme = isDark(settings.colorContent) ? "dark" : "light";
   root.dataset.density = settings.density;
+  root.dataset.tabpos = settings.tabPosition;
+  root.dataset.tabStyle = settings.tabStyle;
+  root.dataset.bgKind = settings.backgroundKind;
 
   const soft = rgba(settings.colorContent, isDark(settings.colorWindow) ? 0.45 : 0.6);
-  document.body.style.backgroundColor = settings.colorWindow;
-  document.body.style.backgroundImage = [
+  const layer = backgroundLayer(settings);
+  const fallback = [
     `radial-gradient(1150px 640px at 10% -12%, ${soft}, transparent 62%)`,
     `radial-gradient(900px 560px at 94% -10%, ${rgba(settings.colorAccent, 0.16)}, transparent 60%)`,
     `linear-gradient(180deg, ${settings.colorWindow} 0%, ${mix(settings.colorWindow, "#000000", isDark(settings.colorWindow) ? 0.14 : 0.06)} 100%)`,
   ].join(", ");
 
+  document.body.style.backgroundColor = layer.color;
+  document.body.style.backgroundImage = layer.image === "none" ? fallback : layer.image;
+
+  applyBackgroundMedia(settings);
+  applyExtraStyle(settings);
+
   return vars;
+}
+
+/** Video arka plan katmanını yönetir (`<video id="cn-bg-video">`). */
+function applyBackgroundMedia(settings: AppearanceSettings): void {
+  const video = settings.backgroundKind === "video" ? settings.backgroundVideo.trim() : "";
+  const existing = document.getElementById("cn-bg-video") as HTMLVideoElement | null;
+
+  if (!video) {
+    existing?.remove();
+    return;
+  }
+
+  const element = existing ?? document.createElement("video");
+  if (!existing) {
+    element.id = "cn-bg-video";
+    element.muted = true;
+    element.loop = true;
+    element.autoplay = true;
+    element.playsInline = true;
+    element.setAttribute("aria-hidden", "true");
+    element.style.position = "fixed";
+    element.style.inset = "0";
+    element.style.zIndex = "-1";
+    element.style.pointerEvents = "none";
+    document.body.prepend(element);
+  }
+
+  element.style.objectFit = settings.backgroundFit === "contain" ? "contain" : "cover";
+  element.style.filter = [
+    `blur(${settings.backgroundBlur}px)`,
+    `brightness(${settings.backgroundBrightness}%)`,
+    `saturate(${settings.backgroundSaturation}%)`,
+  ].join(" ");
+  element.style.opacity = String(1 - settings.backgroundDim);
+
+  if (element.getAttribute("src") !== video) {
+    element.setAttribute("src", video);
+    const playback = element.play();
+    if (playback && typeof playback.catch === "function") playback.catch(() => {});
+  }
+}
+
+/** İmleç / geçiş / özel CSS'i tek bir `<style>` etiketine yazar. */
+function applyExtraStyle(settings: AppearanceSettings): void {
+  const id = "cn-appearance-extra";
+  let style = document.getElementById(id) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement("style");
+    style.id = id;
+    document.head.appendChild(style);
+  }
+  style.textContent = appearanceExtraCss(settings);
 }
 
 /* ------------------------------------------------------------------ *
  * Seçenek sayısı (panelin başlığında gösterilir)
  * ------------------------------------------------------------------ */
 
-export const APPEARANCE_OPTION_COUNT =
-  THEME_PACKS.length + // 20 tema
-  10 + // renk
-  9 + // tipografi
-  14; // şekil / efekt
+/** Stüdyo sekmeleri. */
+export type AppearanceTabId = "themes" | "type" | "background" | "ui";
+
+export type AppearanceOption = {
+  id: string;
+  label: string;
+  tab: AppearanceTabId;
+};
+
+export const APPEARANCE_TABS: { id: AppearanceTabId; label: string; icon: string; hint: string }[] = [
+  { id: "themes", label: "Hazır Temalar", icon: "🎨", hint: "paketler · renkler" },
+  { id: "type", label: "Tipografi ve Yazı Düzeni", icon: "🅰", hint: "20 font · aralık" },
+  { id: "background", label: "Arka Plan ve Doku", icon: "🌄", hint: "video · degrade · desen" },
+  { id: "ui", label: "Arayüz, İmleç ve Animasyon", icon: "🧭", hint: "sekme · imleç · hareket" },
+];
+
+const TYPE_SLIDERS: { id: string; label: string }[] = [
+  { id: "fontSize", label: "Yazı boyutu" },
+  { id: "fontWeight", label: "Yazı kalınlığı" },
+  { id: "letterSpacing", label: "Harf aralığı" },
+  { id: "lineHeight", label: "Satır yüksekliği" },
+  { id: "headingScale", label: "Başlık ölçeği" },
+  { id: "iconStroke", label: "İkon çizgisi" },
+  { id: "glowStrength", label: "Parlama şiddeti" },
+];
+
+const UI_SLIDERS: { id: string; label: string }[] = [
+  { id: "radius", label: "Köşe yuvarlaklığı" },
+  { id: "borderWidth", label: "Kenarlık kalınlığı" },
+  { id: "shadowStrength", label: "Gölge şiddeti" },
+  { id: "blur", label: "Buzlu cam" },
+  { id: "surfaceOpacity", label: "Saydamlık" },
+  { id: "sidebarWidth", label: "Kenar çubuğu" },
+  { id: "tabHeight", label: "Sekme yüksekliği" },
+  { id: "addressBarHeight", label: "Adres çubuğu" },
+  { id: "homeMaxWidth", label: "Ana sayfa genişliği" },
+  { id: "iconSize", label: "İkon boyu" },
+  { id: "focusRing", label: "Odak halkası" },
+  { id: "scrollbarWidth", label: "Kaydırma çubuğu" },
+  { id: "animationSpeed", label: "Animasyon hızı" },
+  { id: "transitionSpeed", label: "Geçiş süresi" },
+  { id: "cursorSize", label: "İmleç boyu" },
+];
+
+/** **Tüm** seçeneklerin kimlikleri — sayaç ve testler buradan okur. */
+export const APPEARANCE_CATALOGUE: AppearanceOption[] = [
+  ...THEME_PACKS.map<AppearanceOption>((pack) => ({
+    id: `theme:${pack.id}`,
+    label: pack.label,
+    tab: "themes",
+  })),
+  ...(
+    [
+      ["window", "Pencere"],
+      ["content", "İçerik"],
+      ["activeTab", "Aktif sekme"],
+      ["inactiveTab", "Pasif sekme"],
+      ["addressBar", "Adres çubuğu"],
+      ["text", "Metin"],
+      ["textMuted", "İkincil metin"],
+      ["accent", "Vurgu"],
+      ["border", "Kenarlık"],
+      ["scrollbar", "Kaydırma"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `color:${id}`, label, tab: "themes" })),
+
+  ...FONT_OPTIONS.map<AppearanceOption>((font) => ({
+    id: `type:font:${font.value}`,
+    label: font.label,
+    tab: "type",
+  })),
+  ...TYPE_SLIDERS.map<AppearanceOption>((item) => ({ id: `type:${item.id}`, label: item.label, tab: "type" })),
+  ...(
+    [
+      ["upper", "BÜYÜK"],
+      ["lower", "küçük"],
+      ["none", "Normal"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `type:case:${id}`, label, tab: "type" })),
+  ...(
+    [
+      ["left", "Sol"],
+      ["center", "Orta"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `type:align:${id}`, label, tab: "type" })),
+  ...(
+    [
+      ["none", "Gölgesiz"],
+      ["soft", "Yumuşak"],
+      ["glow", "Parlama"],
+      ["hard", "Sert"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `type:shadow:${id}`, label, tab: "type" })),
+
+  ...(
+    [
+      ["gradient", "Degrade"],
+      ["pattern", "Desen"],
+      ["video", "Video"],
+      ["solid", "Düz"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `bg:kind:${id}`, label, tab: "background" })),
+  ...BACKGROUND_GRADIENTS.map<AppearanceOption>((item) => ({
+    id: `bg:gradient:${item.id}`,
+    label: item.label,
+    tab: "background",
+  })),
+  { id: "bg:angle", label: "Degrade açısı", tab: "background" },
+  { id: "bg:video", label: "Video adresi (.mp4/.webm)", tab: "background" },
+  ...(
+    [
+      ["cover", "Kapla"],
+      ["contain", "Sığdır"],
+      ["tile", "Döşe"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `bg:fit:${id}`, label, tab: "background" })),
+  ...PATTERN_OPTIONS.map<AppearanceOption>((item) => ({
+    id: `bg:pattern:${item.id}`,
+    label: item.label,
+    tab: "background",
+  })),
+  { id: "bg:patternScale", label: "Desen ölçeği", tab: "background" },
+  { id: "bg:patternOpacity", label: "Desen saydamlığı", tab: "background" },
+  { id: "bg:patternColor", label: "Desen rengi", tab: "background" },
+  ...TEXTURE_OPTIONS.map<AppearanceOption>((item) => ({
+    id: `bg:texture:${item.id}`,
+    label: item.label,
+    tab: "background",
+  })),
+  { id: "bg:textureOpacity", label: "Doku saydamlığı", tab: "background" },
+  { id: "bg:dim", label: "Karartma", tab: "background" },
+  { id: "bg:blur", label: "Arka plan bulanıklığı", tab: "background" },
+  { id: "bg:brightness", label: "Parlaklık", tab: "background" },
+  { id: "bg:saturation", label: "Doygunluk", tab: "background" },
+
+  ...(
+    [
+      ["top", "Üst"],
+      ["bottom", "Alt"],
+      ["left", "Sol"],
+      ["right", "Sağ"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `ui:tabpos:${id}`, label, tab: "ui" })),
+  ...(
+    [
+      ["rounded", "Yuvarlak"],
+      ["square", "Kare"],
+      ["pill", "Kapsül"],
+    ] as [string, string][]
+  ).map<AppearanceOption>(([id, label]) => ({ id: `ui:tabstyle:${id}`, label, tab: "ui" })),
+  ...PAGE_TRANSITIONS.map<AppearanceOption>((item) => ({
+    id: `ui:transition:${item.id}`,
+    label: item.label,
+    tab: "ui",
+  })),
+  ...CURSOR_OPTIONS.map<AppearanceOption>((item) => ({
+    id: `ui:cursor:${item.id}`,
+    label: item.label,
+    tab: "ui",
+  })),
+  { id: "ui:cursorUrl", label: "Özel imleç adresi", tab: "ui" },
+  ...UI_SLIDERS.map<AppearanceOption>((item) => ({ id: `ui:${item.id}`, label: item.label, tab: "ui" })),
+  { id: "ui:customCss", label: "Özel CSS", tab: "ui" },
+];
+
+/** Sekme başına seçenek sayısı. */
+export const APPEARANCE_TAB_COUNTS: Record<AppearanceTabId, number> = {
+  themes: APPEARANCE_CATALOGUE.filter((option) => option.tab === "themes").length,
+  type: APPEARANCE_CATALOGUE.filter((option) => option.tab === "type").length,
+  background: APPEARANCE_CATALOGUE.filter((option) => option.tab === "background").length,
+  ui: APPEARANCE_CATALOGUE.filter((option) => option.tab === "ui").length,
+};
+
+/** Panelin başlığındaki toplam (**100'ün üzerinde**). */
+export const APPEARANCE_OPTION_COUNT = APPEARANCE_CATALOGUE.length;
 
 /** Panelde listelenen seçenek kimlikleri — testte sayı doğrulaması için. */
-export const APPEARANCE_OPTIONS: string[] = [
-  ...THEME_PACKS.map((pack) => `theme:${pack.id}`),
-  "color:window",
-  "color:content",
-  "color:activeTab",
-  "color:inactiveTab",
-  "color:addressBar",
-  "color:text",
-  "color:textMuted",
-  "color:accent",
-  "color:border",
-  "color:scrollbar",
-  "type:fontFamily",
-  "type:fontSize",
-  "type:fontWeight",
-  "type:letterSpacing",
-  "type:lineHeight",
-  "type:addressAlign",
-  "type:headingScale",
-  "type:textTransform",
-  "type:iconStroke",
-  "shape:radius",
-  "shape:sidebarWidth",
-  "shape:tabHeight",
-  "shape:addressBarHeight",
-  "shape:blur",
-  "shape:surfaceOpacity",
-  "shape:animationSpeed",
-  "shape:borderWidth",
-  "shape:shadowStrength",
-  "shape:density",
-  "shape:homeMaxWidth",
-  "shape:iconSize",
-  "shape:focusRing",
-  "shape:scrollbarWidth",
-];
+export const APPEARANCE_OPTIONS: string[] = APPEARANCE_CATALOGUE.map((option) => option.id);

@@ -11,8 +11,11 @@
  * `webFrame.executeJavaScript` CSP'den bağımsızdır: `unsafe-eval` izni olmayan
  * sıkı politikalı sitelerde de çalışır (Chromium `eval` yolunu kullanmaz).
  *
- * Uzak sayfalar **hiçbir IPC yetkisi görmez**: bu dosyada yalnızca ana süreçten
- * betik listesi alınır, sayfaya köprü açılmaz.
+ * Uzak sayfalara **genel** bir IPC köprüsü açılmaz. Tek istisna Chrome Web
+ * Store'dur: mağaza sayfasındaki "⚡ Cracknostu'ya İndir" düğmesi için
+ * `window.__cnCrxInstall(id)` tanımlanır. Bu köprü yalnızca **32 karakterlik
+ * uzantı kimliği** kabul eder ve sabit bir kanala (`cn:crx-install`) yazar;
+ * ana süreç kimliği yeniden doğrular. İlerleme `CustomEvent`e çevrilir.
  */
 
 const { ipcRenderer, webFrame } = require("electron");
@@ -24,6 +27,29 @@ const { ipcRenderer, webFrame } = require("electron");
     bundle = ipcRenderer.sendSync("cn:tab-bundle", { url: location.href }) || bundle;
   } catch {
     bundle = { scripts: [], extensions: [] };
+  }
+
+  // Chrome Web Store: dar CRX kurulum köprüsü (yalnız kimlik taşır).
+  const STORE_HOSTS = ["chromewebstore.google.com", "chrome.google.com"];
+  if (STORE_HOSTS.indexOf(location.hostname) !== -1) {
+    window.__cnCrxInstall = function (id) {
+      const value = String(id || "");
+      if (!/^[a-p]{32}$/.test(value)) return false;
+      try {
+        ipcRenderer.send("cn:crx-install", { id: value, url: location.href });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    ipcRenderer.on("cn:crx-progress", (_event, payload) => {
+      try {
+        window.dispatchEvent(new CustomEvent("cn:crx-progress", { detail: payload }));
+      } catch {
+        /* yok sayılır */
+      }
+    });
   }
 
   const scripts = Array.isArray(bundle.scripts) ? bundle.scripts : [];
