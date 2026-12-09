@@ -223,6 +223,8 @@ export default function App() {
   const [splitPickerOpen, setSplitPickerOpen] = useState(false);
   const [pendingPassword, setPendingPassword] = useState<{ origin: string; username: string; password: string } | null>(null);
   const [floatingTab, setFloatingTab] = useState<{ id: string; title: string; url: string } | null>(null);
+  const [detachedSidebar, setDetachedSidebar] = useState(false);
+  const [detachedTabbar, setDetachedTabbar] = useState(false);
   const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
   const [sidebarHover, setSidebarHover] = useState(false);
 
@@ -2210,6 +2212,7 @@ export default function App() {
 
   const tabStrip = (
     <div className={cn("shrink-0", verticalTabs ? "py-0" : "px-1 pt-0.5")}>
+      {!detachedTabbar && (
       <TabStrip
         tabs={browser.tabs}
         activeId={browser.activeId}
@@ -2373,6 +2376,16 @@ export default function App() {
     />
   );
 
+
+  useEffect(() => {
+    void invoke("chrome_sync_state", {
+      state: {
+        tabs: browser.tabs.map((t) => ({ id: t.id, title: t.title, url: t.url ?? "", loading: t.isLoading })),
+        activeId: browser.activeId,
+      },
+    }).catch(() => {});
+  }, [browser.tabs, browser.activeId]);
+
   return (
     <div
       data-mobile-layout={compact ? "true" : undefined}
@@ -2452,6 +2465,7 @@ export default function App() {
           onPointerLeave={() => setSidebarHover(false)}
           data-sidebar-shell={sidebarMode}
         >
+          {!detachedSidebar && (
           <Sidebar
             collapsed={sidebarCollapsed || (sidebarMode === "auto" && !sidebarHover)}
             side={sidebarSide}

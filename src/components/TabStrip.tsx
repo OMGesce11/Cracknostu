@@ -15,6 +15,14 @@ type TabStripProps = {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onNewTab: () => void;
+  /** Tek sekme yukarı/aşağı sürüklendiğinde yüzen balona çevir. */
+  onFloatTab?: (id: string) => void;
+  /** Sekme çubuğunu bağımsız yüzen pencereye ayır. */
+  onDetachBar?: () => void;
+  /** Ayrık pencere modunda mı? */
+  detachedMode?: boolean;
+  /** Ayrık sekme çubuğunu ana pencereye geri yerleştir. */
+  onAttachBar?: () => void;
   onMenuAction?: (action: "split-v" | "split-h" | "grid" | "detach" | "close", id: string) => void;
 };
 
@@ -27,6 +35,10 @@ export function TabStrip({
   onSelect,
   onClose,
   onNewTab,
+  onFloatTab,
+  onDetachBar,
+  detachedMode = false,
+  onAttachBar,
   onMenuAction,
 }: TabStripProps) {
   const vertical = orientation === "vertical";
@@ -66,6 +78,17 @@ export function TabStrip({
               data-sleeping={tab.sleeping ? "true" : "false"}
               tabIndex={0}
               title={tab.title}
+              onPointerDown={(event) => {
+                if (!onFloatTab || event.button !== 0) return;
+                const startY = event.clientY;
+                const onUp = (upEvent: PointerEvent) => {
+                  window.removeEventListener("pointerup", onUp);
+                  if (Math.abs(upEvent.clientY - startY) >= 40) {
+                    onFloatTab(tab.id);
+                  }
+                };
+                window.addEventListener("pointerup", onUp, { once: true });
+              }}
               onClick={() => onSelect(tab.id)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
