@@ -87,7 +87,6 @@ import {
   zapperPoll,
   type EditorStatus,
   type ZapRule,
-  callCommand,
 } from "./lib/bridge";
 import {
   addExtension,
