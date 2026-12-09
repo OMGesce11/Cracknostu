@@ -65,6 +65,7 @@ const {
   sanitizeAction,
 } = require("./lib/sites.cjs");
 const { createTabManager } = require("./lib/tabs.cjs");
+const shortcuts = require("./lib/shortcuts.cjs");
 const {
   createCrxStore,
   extensionIdFromUrl,
@@ -253,18 +254,110 @@ function unloadChromeExtension(id, targetSession = session.defaultSession) {
   crxStore.markLoaded(id, false);
 }
 
+/** Simge MIME türü (dosya uzantısına göre). */
+function iconMime(file) {
+  const ext = path.extname(String(file || "")).toLowerCase();
+  if (ext === ".svg") return "image/svg+xml";
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".webp") return "image/webp";
+  return "image/png";
+}
+
 /**
- * Uzantının kendi açılır penceresini (`action.default_popup`) küçük bir
- * pencerede açar. Kullanıcı sabitlenmiş simgeye tıkladığında çağrılır.
+ * Arayüz için uzantı listesi: kayıt defterine **simgeyi data URL olarak** ekler.
+ *
+ * Simge, uzantının kendi klasöründen okunur (`icons[128]` → en büyük). Böylece
+ * araç çubuğundaki raptiye ve panel satırı Chrome'daki gibi gerçek ikonu
+ * gösterir; arayüz `file://` okumaz, yalnız hazır data URL alır.
  */
-function openExtensionPopup(id, url) {
+function crxListUi() {
+  return crxStore.list().map((item) => {
+    let icon = null;
+    if (item.iconPath) {
+      try {
+        const file = path.join(item.path, item.iconPath);
+        const stat = fs.statSync(file);
+        if (stat.isFile() && stat.size <= 256 * 1024) {
+          icon = `data:${iconMime(item.iconPath)};base64,${fs.readFileSync(file).toString("base64")}`;
+        }
+      } catch {
+        /* simge yoksa harf gösterilir */
+      }
+    }
+    return { ...item, icon };
+  });
+}
+
+/** Açık uzantı popup'ları: uzantı kimliği → pencere. */
+const extensionPopups = new Map();
+
+/** Açık uzantı popup'larını kapatır (pencere taşındığında/boyut değiştiğinde). */
+function closeExtensionPopups() {
+  for (const popup of extensionPopups.values()) {
+    if (popup && !popup.isDestroyed()) popup.close();
+  }
+  extensionPopups.clear();
+}
+
+/**
+ * Uzantının kendi açılır penceresini **tıpkı Chrome gibi** ikonun altında açar.
+ *
+ * - İkon dikdörtgeni arayüzden **CSS pikseli** olarak gelir
+ *   (`chrome://extensions` tarzı popup konumu). Pencere, içerik alanının
+ *   ekran koordinatlarına çevrilip sağ kenarı ikonun sağına hizalanır; böylece
+ *   adres çubuğunun altında, taşma yapmadan açılır.
+ * - `frame: false`, `resizable: false`, `skipTaskbar: true`; odak kaybında
+ *   (`blur`) Chrome'daki gibi **otomatik kapanır**.
+ * - Aynı uzantının popup'ı açıkken ikona yeniden tıklanırsa kapanır.
+ * - Sayfa `session.defaultSession` içinde yüklendiği için `chrome.*` API'leri
+ *   gerçek uzantı bağlamında çalışır.
+ */
+function openExtensionPopup(id, url, anchor = null) {
+  const existing = extensionPopups.get(id);
+  if (existing && !existing.isDestroyed()) {
+    existing.close();
+    extensionPopups.delete(id);
+    return null;
+  }
+
+  const owner = activeWindow();
+  const content =
+    owner && !owner.isDestroyed()
+      ? owner.getContentBounds()
+      : { x: 0, y: 0, width: 1200, height: 800 };
+
+  // İkon ölçüsü (CSS px, pencerenin içerik alanına göre) → ekran koordinatı.
+  const icon = anchor && typeof anchor === "object" ? anchor : null;
+  const iconX = Number.isFinite(Number(icon?.x)) ? Number(icon.x) : content.width - 420;
+  const iconY = Number.isFinite(Number(icon?.y)) ? Number(icon.y) : 8;
+  const iconW = Math.max(12, Number(icon?.width) || 28);
+  const iconH = Math.max(12, Number(icon?.height) || 28);
+
+  // Chrome davranışı: popup ikonun altında, sağ kenarı ikonla hizalı.
+  const width = Math.min(560, Math.max(240, Number(icon?.popupWidth) || 400));
+  const height = Math.min(640, Math.max(120, Number(icon?.popupHeight) || 560));
+  const wantedX = content.x + iconX + iconW - width;
+  const wantedY = content.y + iconY + iconH + 6;
+  const x = Math.round(Math.max(content.x + 8, Math.min(wantedX, content.x + content.width - width - 8)));
+  const y = Math.round(Math.max(content.y + 8, Math.min(wantedY, content.y + content.height - height - 8)));
+
   const popup = new BrowserWindow({
-    width: 420,
-    height: 600,
+    width,
+    height: Math.round(height),
+    x,
+    y,
     show: false,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
     alwaysOnTop: false,
+    hasShadow: true,
+    roundedCorners: true,
     title: "Uzantı",
-    autoHideMenuBar: true,
     backgroundColor: "#0f1720",
     webPreferences: {
       session: session.defaultSession,
@@ -276,8 +369,40 @@ function openExtensionPopup(id, url) {
   });
 
   popup.once("ready-to-show", () => popup.show());
+  popup.on("blur", () => {
+    if (!popup.isDestroyed()) popup.close();
+  });
+  popup.on("closed", () => {
+    extensionPopups.delete(id);
+    loadedExtensions.delete(`popup:${id}`);
+  });
+
   popup.loadURL(url).catch(() => {});
-  popup.on("closed", () => loadedExtensions.delete(`popup:${id}`));
+
+  // İçerik ölçüsüne göre boyut (Chrome popup'ları içeriğe daralır).
+  popup.webContents.once("did-finish-load", () => {
+    if (popup.isDestroyed()) return;
+    popup.webContents
+      .executeJavaScript(
+        "JSON.stringify({ w: Math.ceil(document.documentElement.scrollWidth), h: Math.ceil(document.documentElement.scrollHeight) })",
+        true,
+      )
+      .then((raw) => {
+        try {
+          const size = JSON.parse(String(raw));
+          if (popup.isDestroyed() || !size) return;
+          const nextWidth = Math.min(560, Math.max(240, size.w || width));
+          const nextHeight = Math.min(640, Math.max(120, size.h || height));
+          const bounds = popup.getBounds();
+          popup.setBounds({ x: bounds.x + bounds.width - nextWidth, y: bounds.y, width: Math.round(nextWidth), height: Math.round(nextHeight) });
+        } catch {
+          /* ölçüm başarısız: varsayılan boyut korunur */
+        }
+      })
+      .catch(() => {});
+  });
+
+  extensionPopups.set(id, popup);
   loadedExtensions.set(`popup:${id}`, url);
   return popup;
 }
@@ -290,7 +415,7 @@ async function installCrxFromStore(id, notify = () => {}) {
   notify({ id, stage: "installing", label: "Paket açıldı, yükleniyor…" });
   await loadChromeExtension(record.id, record.path);
   notify({ id, stage: "done", label: `${record.name} kuruldu`, name: record.name });
-  return crxStore.list();
+  return crxListUi();
 }
 
 /* ------------------------------------------------------------------ */
@@ -394,6 +519,11 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       isVaultUrl,
       // HTML5 tam ekran (video): pencere çerçevesiz tam ekrana geçer/çıkar.
       // Sekme kapanınca da çağrılır (pencere tam ekranda kalmasın).
+      // Sayfa odaktayken gelen tarayıcı kısayolları (Ctrl+T, Ctrl+W, …).
+      shortcutFor: (input) => shortcuts.shortcutAction(input),
+      onShortcut: (action, label) => {
+        emit("shortcut", { action, label }, finalLabel);
+      },
       onHtmlFullscreen: (_label, on) => {
         if (win.isDestroyed()) return;
         if (on) htmlFullscreenWindows.add(finalLabel);
@@ -412,7 +542,13 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
 
   windows.set(finalLabel, entry);
 
-  win.on("resize", () => entry.tabs?.relayout());
+  win.on("resize", () => {
+    entry.tabs?.relayout();
+    // Popup'ın çapası pencere içi pikseldi: taşınca/boyut değişince kapat.
+    closeExtensionPopups();
+  });
+  win.on("move", () => closeExtensionPopups());
+  win.on("minimize", () => closeExtensionPopups());
 
   // Kullanıcı tam ekrandan başka bir yolla (F11, pencere düğmesi) çıkarsa da
   // arayüz çubukları geri gelsin: HTML5 tam ekran durumu burada sıfırlanır.
@@ -730,7 +866,8 @@ const COMMANDS = {
     return null;
   },
   tab_reload: async (event, args) => {
-    requireTabs(event).reload(String(args?.label || ""));
+    // `hard: true` → Ctrl+Shift+R (önbelleği atla)
+    requireTabs(event).reload(String(args?.label || ""), Boolean(args?.hard));
     return null;
   },
   tabs_close_all: async (event) => {
@@ -967,7 +1104,7 @@ const COMMANDS = {
     return null;
   },
   /* ---- Chrome Web Store uzantıları (.crx) ---- */
-  crx_list: async () => crxStore.list(),
+  crx_list: async () => crxListUi(),
   crx_install: async (event, args) => {
     const id = extensionIdFromUrl(String(args?.url || "")) || String(args?.id || "");
     return installCrxFromStore(id, (progress) => event.sender.send("cn:crx-progress", progress));
@@ -978,27 +1115,27 @@ const COMMANDS = {
       properties: ["openFile"],
       filters: [{ name: "Chrome uzantısı", extensions: ["crx", "zip"] }],
     });
-    if (picked.canceled || !picked.filePaths.length) return crxStore.list();
+    if (picked.canceled || !picked.filePaths.length) return crxListUi();
     const record = crxStore.installFromFile(picked.filePaths[0]);
     await loadChromeExtension(record.id, record.path);
     event.sender.send("cn:crx-progress", { id: record.id, stage: "done", label: `${record.name} kuruldu` });
-    return crxStore.list();
+    return crxListUi();
   },
   crx_install_folder: async (event) => {
     const picked = await dialog.showOpenDialog(activeWindow(), {
       title: "Açılmış uzantı klasörünü seç",
       properties: ["openDirectory"],
     });
-    if (picked.canceled || !picked.filePaths.length) return crxStore.list();
+    if (picked.canceled || !picked.filePaths.length) return crxListUi();
     const record = crxStore.installFromFolder(picked.filePaths[0]);
     await loadChromeExtension(record.id, record.path);
     event.sender.send("cn:crx-progress", { id: record.id, stage: "done", label: `${record.name} kuruldu` });
-    return crxStore.list();
+    return crxListUi();
   },
   crx_remove: async (_event, args) => {
     const id = String(args?.id || "");
     crxStore.remove(id, { onRemove: (value) => unloadChromeExtension(value) });
-    return crxStore.list();
+    return crxListUi();
   },
   crx_toggle: async (_event, args) => {
     const id = String(args?.id || "");
@@ -1006,22 +1143,29 @@ const COMMANDS = {
     const record = crxStore.toggle(id, enabled);
     if (enabled) await loadChromeExtension(record.id, record.path);
     else unloadChromeExtension(id);
-    return crxStore.list();
+    return crxListUi();
   },
   crx_pin: async (_event, args) => {
     crxStore.pin(String(args?.id || ""), Boolean(args?.pinned));
-    return crxStore.list();
+    return crxListUi();
   },
   crx_access: async (_event, args) => {
     crxStore.setAccess(String(args?.id || ""), String(args?.access || "full"));
-    return crxStore.list();
+    return crxListUi();
   },
   crx_popup: async (_event, args) => {
     const id = String(args?.id || "");
     const url = crxStore.popupUrl(id);
     if (!url) throw new Error("Bu uzantının açılır penceresi yok");
-    openExtensionPopup(id, url);
+    // `anchor`: araç çubuğundaki ikonun pencere içi CSS piksel dikdörtgeni.
+    const anchor = args?.anchor && typeof args.anchor === "object" ? args.anchor : null;
+    openExtensionPopup(id, url, anchor);
     return url;
+  },
+  /** Açık popup'ları kapatır (pencere taşınınca/sekme değişince). */
+  crx_popup_close: async () => {
+    closeExtensionPopups();
+    return true;
   },
   crx_url_for: async (_event, args) => crxUrlFor(String(args?.id || "")),
 

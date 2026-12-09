@@ -297,10 +297,28 @@ check("Toolbar: MainMenu kullanır", /<MainMenu/.test(toolbar));
 const app = read("src", "App.tsx");
 check("App: ana menüye tüm eylemler bağlı", /onBookmarks=/.test(app) && /onPasswords=/.test(app) && /onClearData=/.test(app));
 check("App: kitaplık paneli render edilir", /<LibraryPanel/.test(app));
-check("App: bul şeridi Ctrl+F", /key === "f"/.test(app) && /<FindBar/.test(app));
-check("App: yakınlaştırma kısayolları", /key === "\+"/.test(app) && /key === "-"/.test(app) && /key === "0"/.test(app));
-check("App: F11 tam ekran", /"F11"/.test(app));
-check("App: Ctrl+T / Ctrl+N / Ctrl+Shift+N", /key === "n"/.test(app) && /handleNewWindow/.test(app));
+// Kısayollar artık tek tablodan yürür (`src/lib/shortcuts.ts`): App yalnızca
+// eylemi uygular. Aşağıdaki kontroller **tablo + bağlama** ikilisini doğrular.
+const shortcutsTable = read("src", "lib", "shortcuts.ts");
+check(
+  "App: bul şeridi Ctrl+F",
+  /"find"/.test(shortcutsTable) && /case "find"/.test(app) && /<FindBar/.test(app),
+);
+check(
+  "App: yakınlaştırma kısayolları",
+  /zoom-in/.test(shortcutsTable) &&
+    /zoom-out/.test(shortcutsTable) &&
+    /zoom-reset/.test(shortcutsTable) &&
+    /zoomBy\(/.test(app),
+);
+check("App: F11 tam ekran", /F11/.test(shortcutsTable) && /toggleFullscreen/.test(app));
+check(
+  "App: Ctrl+T / Ctrl+N / Ctrl+Shift+N",
+  /new-tab/.test(shortcutsTable) &&
+    /new-window/.test(read("src", "lib", "shortcuts.ts")) &&
+    /private-window/.test(read("src", "lib", "shortcuts.ts")) &&
+    /handleNewWindow/.test(app),
+);
 check("App: kilit ekranı mühürle bağlanır", /<LockScreen/.test(app) && /sealMasterUnlock/.test(app));
 check("App: tarama verisi diyaloğu", /<ClearDataDialog/.test(app));
 check("App: otomatik gizleme kipi", /sidebarMode === "auto"/.test(app));

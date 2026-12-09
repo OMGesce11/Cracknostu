@@ -34,6 +34,8 @@ export type CrxExtension = {
   manifestVersion: number | null;
   loaded: boolean;
   hasPopup: boolean;
+  /** `icons` girdisinden okunan simge (data URL). */
+  icon: string | null;
 };
 
 export type CrxProgress = {
@@ -81,6 +83,7 @@ function normalize(raw: unknown): CrxExtension[] {
         typeof record.manifestVersion === "number" ? record.manifestVersion : null,
       loaded: record.loaded === true,
       hasPopup: record.hasPopup === true,
+      icon: typeof record.icon === "string" && record.icon.startsWith("data:image/") ? record.icon : null,
     });
   }
   return list;
@@ -127,11 +130,23 @@ export async function removeCrxExtension(id: string): Promise<CrxExtension[]> {
   return normalize(await callCommand<unknown>("crx_remove", { id }));
 }
 
-/** Uzantının kendi açılır penceresini ayrı küçük pencerede açar. */
-export async function openCrxPopup(id: string): Promise<string | null> {
+/** Popup çapası: araç çubuğundaki ikonun pencere içi CSS piksel dikdörtgeni. */
+export type CrxPopupAnchor = { x: number; y: number; width: number; height: number };
+
+/**
+ * Uzantının kendi açılır penceresini (**`action.default_popup`**) açar.
+ *
+ * Chrome'daki gibi ikonun **hemen altında** konumlanır: `anchor`, ikonun
+ * `getBoundingClientRect()` ölçüsüdür. Ana süreç pencereyi ekran
+ * koordinatlarına çevirir, sağ kenarı ikonla hizalar ve odak kaybında kapatır.
+ */
+export async function openCrxPopup(
+  id: string,
+  anchor?: CrxPopupAnchor | null,
+): Promise<string | null> {
   if (!isCrxRuntime()) return null;
   try {
-    return await callCommand<string | null>("crx_popup", { id });
+    return await callCommand<string | null>("crx_popup", { id, anchor: anchor ?? null });
   } catch {
     return null;
   }

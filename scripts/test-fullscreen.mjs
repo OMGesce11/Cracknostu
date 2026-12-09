@@ -84,7 +84,10 @@ check("App: dolgu/boşluk sıfırlanır", app.includes('htmlFullscreen ? "gap-0 
 check("App: köşe yuvarlaması kalkar", app.includes('htmlFullscreen ? "rounded-none" : "rounded-2xl"'));
 check("App: yan paneller gizlenir", app.includes("{coBrowseOpen && !htmlFullscreen &&") && app.includes("{aiOpen && !htmlFullscreen && !isMobileShell &&"));
 check("App: AI paneli alt webview olarak yerleştirilmez", app.includes("if (stage.panel && !htmlFullscreen)"));
-check("App: yerleşim senkronu tam ekranda yeniden ölçer", /wakeNonce,\s*htmlFullscreen,\s*\]\);/m.test(app));
+check(
+  "App: yerleşim senkronu tam ekranda yeniden ölçer",
+  /wakeNonce,\s*htmlFullscreen,/.test(app) && /internalActive,/.test(app),
+);
 
 /* ------------------------------------------------------------------ */
 /* 5 · DOM'da `hidden` ile gerçekten gizlendi mi?                     */

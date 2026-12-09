@@ -29,6 +29,7 @@ import {
   pageZoom,
   sealClear,
   sealLock,
+  sealPut,
   sealMasterClear,
   sealMasterSet,
   sealMasterUnlock,
@@ -53,6 +54,7 @@ import {
   mergeAllWindows,
   onMergeTabs,
   hibernateTab,
+  onEvent,
   onHtmlFullscreen,
   onTabEvent,
   reloadTabWebview,
@@ -124,6 +126,17 @@ import {
   type PaneRect,
 } from "./lib/split";
 import { applyAppearance } from "./lib/appearance";
+import { versionInfo } from "./lib/version";
+import { internalUrl, pageForUrl, type InternalPageId } from "./lib/internal";
+import {
+  SHORTCUTS,
+  customShortcut,
+  cycleIndex,
+  shortcutAction,
+  tabIndexForAction,
+  type ShortcutAction,
+} from "./lib/shortcuts";
+import { InternalPages, type InternalPageProps } from "./components/InternalPages";
 import { cn, hostOf } from "./lib/utils";
 import { nameFromInstallUrl } from "./lib/store";
 import { parseUserscript, scriptNameFromFile, scriptNameFromUrl } from "./lib/userscript";
@@ -151,6 +164,7 @@ export default function App() {
     updateHome,
     updateAppearance,
     resetAppearance,
+    resetAll,
     updateDoh,
   } = usePreferences();
   const browser = useBrowser(preferences.engine);
@@ -163,6 +177,8 @@ export default function App() {
   // Ayarlar açılınca gizlilik/güvenlik bölümü de aynı pencerede.
   const [libraryTab, setLibraryTab] = useState<LibraryTab | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
+  /** Ctrl+Shift+T yığını: en çok 25 kapatılmış sekme. */
+  const closedTabs = useRef<{ url: string; title?: string }[]>([]);
   const [findOpen, setFindOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
@@ -335,6 +351,14 @@ export default function App() {
   } = browser;
   const activeLabel = activeTab.label;
   const activeUrl = activeTab.url;
+  /**
+   * Dahili sayfa (`cracknostu://…`, `chrome://…`) kimliği.
+   *
+   * Yerleşim senkronizasyonundan **önce** tanımlanır: native katman görünürlüğü
+   * bu değere bağlıdır (dahili sayfalarda hiçbir `WebContentsView` görünmez).
+   */
+  const internalId: InternalPageId | null = activeUrl ? (pageForUrl(activeUrl)?.id ?? null) : null;
+  const internalActive = internalId !== null;
   // Chrome Web Store / GreasyFork sayfası açıksa yapboz düğmesi vurgulanır.
   const extensionBridge = useMemo(() => bridgeTarget(activeUrl ?? ""), [activeUrl]);
 
@@ -1274,6 +1298,9 @@ export default function App() {
       paneTabs.forEach((tab, index) => {
         const paneRect = stagePanes[index];
         if (!paneRect || !tab.url) return;
+        // Dahili sayfalar (cracknostu://, chrome://) React ile çizilir:
+        // onlar için native WebContentsView **açılmaz**.
+        if (pageForUrl(tab.url)) return;
 
         // 3) Güvenli alana kırp: araç çubuğunun üzerine binmek imkânsız.
         const placed = clampPaneRect(
@@ -1320,7 +1347,7 @@ export default function App() {
         // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
         // Menü/popover açıkken sayfa **aşağı kaydırılmaz**, yalnızca gizlenir;
         // menü kapanınca aynı dikdörtgende anında geri gelir.
-        visible: !overlay.open && !vaultOpen && !turbo.recovery,
+        visible: !overlay.open && !vaultOpen && !turbo.recovery && !internalActive,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
         topInset,
       };
@@ -1352,6 +1379,8 @@ export default function App() {
     aiLabel,
     wakeNonce,
     htmlFullscreen,
+    // Dahili sayfaya geçişte native katman gizlenir (React sayfası görünür).
+    internalActive,
   ]);
 
   /* ---------- Eylemler ---------- */
@@ -1359,6 +1388,9 @@ export default function App() {
     (id: string) => {
       const tab = tabsRef.current.find((item) => item.id === id);
       if (tab) {
+        // Ctrl+Shift+T için son kapatılan sekmeler (en çok 25).
+        closedTabs.current.push({ url: tab.url ?? "", title: tab.title });
+        if (closedTabs.current.length > 25) closedTabs.current.shift();
         delete renderedUrl.current[tab.label];
         void closeTabWebview(tab.label);
       }
@@ -1377,16 +1409,25 @@ export default function App() {
     bumpWake();
   }, [activeLabel, activeTab.id, bumpWake, wakeTab]);
 
-  const handleReload = useCallback(() => {
-    if (!activeUrl) return;
-    // Uyuyan sekmede "yenile" = uyandır: sayfa zaten sıfırdan açılır.
-    if (activeTab.sleeping) {
-      wakeActiveTab();
-      return;
-    }
-    void reloadTabWebview(activeLabel);
-    reload();
-  }, [activeLabel, activeTab.sleeping, activeUrl, reload, wakeActiveTab]);
+  /** @param hard `true` → önbelleği atlayarak yenile (Ctrl+Shift+R). */
+  const handleReload = useCallback(
+    (hard = false) => {
+      if (!activeUrl) return;
+      // Dahili sayfa React ile çizilir: yenilenecek bir webview yok.
+      if (pageForUrl(activeUrl)) {
+        notify("Dahili sayfa yenilendi");
+        return;
+      }
+      // Uyuyan sekmede "yenile" = uyandır: sayfa zaten sıfırdan açılır.
+      if (activeTab.sleeping) {
+        wakeActiveTab();
+        return;
+      }
+      void reloadTabWebview(activeLabel, hard);
+      reload();
+    },
+    [activeLabel, activeTab.sleeping, activeUrl, reload, wakeActiveTab],
+  );
 
   /**
    * Geri (←): **webview'in kendi geçmişinde** gezinir.
@@ -1397,7 +1438,8 @@ export default function App() {
    * (tarayıcı önizlemesi veya kapalı sekme) yerel geçmişe düşülür.
    */
   const handleBack = useCallback(() => {
-    if (!activeUrl || !isTauriRuntime) {
+    // Dahili sayfalarda gezinme arayüz geçmişiyle yürür (webview yok).
+    if (!activeUrl || !isTauriRuntime || pageForUrl(activeUrl)) {
       goBack();
       return;
     }
@@ -1419,7 +1461,7 @@ export default function App() {
 
   /** İleri (→): geri ile aynı mantık (`history.forward()`). */
   const handleForward = useCallback(() => {
-    if (!activeUrl || !isTauriRuntime) {
+    if (!activeUrl || !isTauriRuntime || pageForUrl(activeUrl)) {
       goForward();
       return;
     }
@@ -1757,120 +1799,221 @@ export default function App() {
     [layout.sidebar, setSidebarAuto, sidebarOff, updateLayout],
   );
 
+  /**
+   * Dahili sayfayı açar.
+   *
+   * Chrome davranışı: mevcut sekme bir web sayfasıysa **yeni sekmede**, sekmeler
+   * boş/dahili ise **aynı sekmede** açılır. Bölünmüş ekran varsa önce kaldırılır
+   * (dahili sayfalar tek panelde tam sayfa çizilir).
+   */
+  const openInternal = useCallback(
+    (id: InternalPageId, anchor?: string) => {
+      const base = internalUrl(id);
+      const url = anchor ? `${base}#${anchor}` : base;
+      setVaultOpen(false);
+      setSection(null);
+      setLibraryTab(null);
+      if (browser.panes.length > 1) browser.unsplit();
+      // Chrome davranışı: dahili sayfa **açık sekmede** açılır (gezinme
+      // geçmişine eklenir); tekrar açmak sekme çoğaltmaz.
+      browser.navigate(url);
+    },
+    [browser],
+  );
+
+  const handleReopenTab = useCallback(() => {
+    const last = closedTabs.current.pop();
+    if (!last) {
+      notify("Geri açılacak sekme yok");
+      return;
+    }
+    handleNewTab(last.url || undefined);
+  }, [handleNewTab, notify]);
+
+  /**
+   * `Ctrl+D` — mevcut sayfayı **şifreli yere işaretleri** koleksiyonuna ekler.
+   *
+   * Kayıt motoru `seal_put` üzerinden yazılır (AES-256-GCM, cihaza bağlı
+   * anahtar). Sayfa yoksa kullanıcı bilgilendirilir; dahili sayfalar
+   * işaretlenmez.
+   */
+  const handleQuickBookmark = useCallback(async () => {
+    const tab = tabsRef.current.find((item) => item.id === browser.activeId);
+    if (!tab?.url || pageForUrl(tab.url)) {
+      notify("Yer imi için bir web sayfası açık olmalı", "error");
+      return;
+    }
+    if (!isTauriRuntime) {
+      notify("Yer imleri yalnızca masaüstü uygulamasında saklanır", "error");
+      return;
+    }
+    const saved = await sealPut("bookmarks", {
+      url: tab.url,
+      title: tab.title || hostOf(tab.url) || tab.url,
+      created: new Date().toISOString(),
+    });
+    notify(saved ? "Sayfa yer imlerine eklendi" : "Yer imi eklenemedi", saved ? "info" : "error");
+  }, [browser.activeId, notify]);
+
+  /**
+   * **Tüm standart tarayıcı kısayollarının** tek uygulama noktası.
+   *
+   * Hem arayüz odaktayken (`keydown`) hem de bir sayfa odaktayken (ana süreçten
+   * gelen `shortcut` olayı) bu fonksiyon çağrılır; böylece davranış iki odak
+   * durumunda birebir aynıdır.
+   */
+  const runShortcut = useCallback(
+    (action: ShortcutAction) => {
+      switch (action) {
+        case "new-tab":
+          handleNewTab();
+          return;
+        case "close-tab": {
+          const current = tabsRef.current.find((item) => item.id === browser.activeId);
+          if (current) handleCloseTab(current.id);
+          return;
+        }
+        case "reopen-tab":
+          handleReopenTab();
+          return;
+        case "next-tab":
+        case "prev-tab": {
+          const list = tabsRef.current;
+          const index = list.findIndex((item) => item.id === browser.activeId);
+          if (list.length < 2) return;
+          const next = cycleIndex(index, list.length, action === "next-tab" ? 1 : -1);
+          handleSelectTab(list[next].id);
+          return;
+        }
+        case "tab-last": {
+          const list = tabsRef.current;
+          if (list.length === 0) return;
+          handleSelectTab(list[list.length - 1].id);
+          return;
+        }
+        case "focus-address":
+          window.dispatchEvent(new Event("cracknostu:focus-address"));
+          return;
+        case "reload":
+          handleReload(false);
+          return;
+        case "hard-reload":
+          handleReload(true);
+          return;
+        case "back":
+          handleBack();
+          return;
+        case "forward":
+          handleForward();
+          return;
+        case "find":
+          openFind();
+          return;
+        case "history":
+          openInternal("history");
+          return;
+        case "downloads":
+          openInternal("downloads");
+          return;
+        case "bookmark":
+          void handleQuickBookmark();
+          return;
+        case "zoom-in":
+          zoomBy(1);
+          return;
+        case "zoom-out":
+          zoomBy(-1);
+          return;
+        case "zoom-reset":
+          zoomBy(0);
+          return;
+        case "fullscreen":
+          void toggleFullscreen();
+          return;
+        default: {
+          const index = tabIndexForAction(action);
+          if (index === null) return;
+          const list = tabsRef.current;
+          const target = index === 8 ? list[list.length - 1] : list[index];
+          if (target) handleSelectTab(target.id);
+        }
+      }
+    },
+    [
+      browser.activeId,
+      handleBack,
+      handleCloseTab,
+      handleForward,
+      handleNewTab,
+      handleReopenTab,
+      handleReload,
+      handleSelectTab,
+      openFind,
+      openInternal,
+      zoomBy,
+      toggleFullscreen,
+      handleQuickBookmark,
+    ],
+  );
+
   /* ---------- Klavye kısayolları ---------- */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const meta = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
+      // 0) Uygulamaya özel (standart olmayan) kısayollar önce.
+      const custom = customShortcut(event);
+      if (custom) {
+        switch (custom) {
+          case "zapper":
+            event.preventDefault();
+            if (zapperArmed) void stopZapper();
+            else void startZapper();
+            return;
+          case "editor":
+            event.preventDefault();
+            void toggleEditor();
+            return;
+          case "pdf":
+            event.preventDefault();
+            void handleCleanPdf();
+            return;
+          case "split":
+            event.preventDefault();
+            handleSplit("vertical");
+            return;
+          case "clear":
+            event.preventDefault();
+            setClearOpen(true);
+            return;
+          case "bookmarks":
+            event.preventDefault();
+            setLibraryTab("bookmarks");
+            return;
+          case "new-window":
+            event.preventDefault();
+            void handleNewWindow(false);
+            return;
+          case "private-window":
+            event.preventDefault();
+            void handleNewWindow(true);
+            return;
+          case "print":
+            event.preventDefault();
+            void handleCleanPdf();
+            return;
+          default:
+            return;
+        }
+      }
 
-      if (meta && key === "t") {
+      // 1) Standart tarayıcı kısayolları (tek tablo, iki odak durumu).
+      const action = shortcutAction(event);
+      if (action) {
         event.preventDefault();
-        handleNewTab();
+        runShortcut(action);
         return;
       }
-      if (meta && key === "w") {
-        event.preventDefault();
-        const current = tabsRef.current.find((item) => item.id === browser.activeId);
-        if (current) handleCloseTab(current.id);
-        return;
-      }
-      if (meta && key === "l") {
-        event.preventDefault();
-        window.dispatchEvent(new Event("cracknostu:focus-address"));
-        return;
-      }
-      if (meta && key === "r") {
-        event.preventDefault();
-        handleReload();
-        return;
-      }
-      if (meta && event.shiftKey && key === "x") {
-        event.preventDefault();
-        if (zapperArmed) void stopZapper();
-        else void startZapper();
-        return;
-      }
-      if (meta && event.shiftKey && key === "p") {
-        event.preventDefault();
-        void toggleEditor();
-        return;
-      }
-      if (meta && event.shiftKey && key === "d") {
-        event.preventDefault();
-        void handleCleanPdf();
-        return;
-      }
-      if (meta && event.shiftKey && key === "e") {
-        event.preventDefault();
-        handleSplit("vertical");
-        return;
-      }
-      if (meta && key === "f") {
-        event.preventDefault();
-        openFind();
-        return;
-      }
-      if (meta && key === "n") {
-        event.preventDefault();
-        if (event.shiftKey) void handleNewWindow(true);
-        else handleNewTab();
-        return;
-      }
-      if (meta && key === "h") {
-        event.preventDefault();
-        setLibraryTab("history");
-        return;
-      }
-      if (meta && key === "j") {
-        event.preventDefault();
-        setLibraryTab("downloads");
-        return;
-      }
-      if (meta && event.shiftKey && key === "delete") {
-        event.preventDefault();
-        setClearOpen(true);
-        return;
-      }
-      if (meta && key === "p") {
-        event.preventDefault();
-        void handleCleanPdf();
-        return;
-      }
-      if (meta && (key === "+" || key === "=")) {
-        event.preventDefault();
-        zoomBy(1);
-        return;
-      }
-      if (meta && key === "-") {
-        event.preventDefault();
-        zoomBy(-1);
-        return;
-      }
-      if (meta && key === "0") {
-        event.preventDefault();
-        zoomBy(0);
-        return;
-      }
-      if (meta && key === "b") {
-        event.preventDefault();
-        setLibraryTab("bookmarks");
-        return;
-      }
-      if (event.key === "F11") {
-        event.preventDefault();
-        void toggleFullscreen();
-        return;
-      }
-      if (event.altKey && event.key === "ArrowLeft") {
-        event.preventDefault();
-        handleBack();
-        return;
-      }
-      if (event.altKey && event.key === "ArrowRight") {
-        event.preventDefault();
-        handleForward();
-        return;
-      }
+
+      // 2) Kapatma sırası: modal → kütüphane → veri → bul → kasa.
       if (event.key === "Escape") {
         if (section) setSection(null);
         else if (libraryTab) setLibraryTab(null);
@@ -1883,30 +2026,108 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    browser.activeId,
-    handleBack,
-    handleForward,
-    handleCloseTab,
-    handleNewTab,
-    handleReload,
-    handleSplit,
-    handleCleanPdf,
-    startZapper,
-    stopZapper,
-    zapperArmed,
-    toggleEditor,
-    section,
-    vaultOpen,
-    openFind,
+    clearOpen,
     closeFind,
     findOpen,
-    handleNewWindow,
     handleCleanPdf,
-    zoomBy,
-    toggleFullscreen,
+    handleNewWindow,
+    handleSplit,
     libraryTab,
-    clearOpen,
+    runShortcut,
+    section,
+    startZapper,
+    stopZapper,
+    toggleEditor,
+    vaultOpen,
+    zapperArmed,
   ]);
+
+  /**
+   * **Sayfa odaktayken** gelen kısayollar.
+   *
+   * `WebContentsView` içindeki sayfa odağındayken `keydown` arayüze ulaşmaz;
+   * ana süreç `before-input-event` ile yakalar ve `shortcut` olayı yollar.
+   */
+  useEffect(() => {
+    return onEvent<{ action?: ShortcutAction }>("shortcut", (payload) => {
+      if (payload?.action) runShortcut(payload.action);
+    });
+  }, [runShortcut]);
+
+  // Dahili sayfa tek panelde tam sayfa çizilir; bölünmüş ekran kapatılır.
+  useEffect(() => {
+    if (internalActive && browser.panes.length > 1) browser.unsplit();
+  }, [internalActive, browser]);
+
+  /* ---------- Ana sayfa düğümü (boş sekme ve cracknostu://newtab) ---------- */
+  const homeNode = (
+    <HomePage
+      key={activeTab.id}
+      engine={preferences.engine}
+      home={layout.home}
+      onNavigate={handleSubmitAddress}
+      stage={homeStage}
+      onStage={setHomeStage}
+      background={homeBackground}
+      onBackground={updateBackground}
+    />
+  );
+
+  /* ---------- Dahili sayfa verisi ---------- */
+  const internalProps: InternalPageProps | null = internalId
+    ? {
+        page: internalId,
+        anchor: activeUrl && activeUrl.includes("#") ? activeUrl.split("#")[1] : "",
+        preferences,
+        onUpdate: update,
+        onLayout: updateLayout,
+        onHome: updateHome,
+        appearance,
+        onAppearance: updateAppearance,
+        onResetAppearance: resetAppearance,
+        onResetAll: () => {
+          resetAll();
+          notify("Tüm ayarlar fabrika değerine döndü");
+        },
+        onMergeWindows: () => void handleMergeWindows(),
+        seal,
+        onSealRefresh: async () => {
+          await refreshSeal();
+        },
+        onSealSelfTest: handleSelfTest,
+        onMasterSet: handleMasterSet,
+        onMasterClear: handleMasterClear,
+        onSealLock: handleSealLock,
+        onDohProbe: handleDohProbe,
+        onDoh: updateDoh,
+        onClearData: () => setClearOpen(true),
+        turboSettings: turbo.settings,
+        turboStats: turbo.stats,
+        turboProbe: turbo.probe,
+        turboProbing: turbo.probing,
+        turboSlow: turbo.slow,
+        turboTextMode: turbo.textMode,
+        turboDesktop: isTauriRuntime,
+        onTurboSettings: turbo.update,
+        onTurboProbe: () => void turbo.probeConnection(),
+        onTurboClearCache: () => void turbo.clearCache(),
+        onTurboFastRead: () => void turbo.fastRead(),
+        onNavigate: handleSubmitAddress,
+        onOpenInternal: openInternal,
+        onOpenLibrary: (tab) => setLibraryTab(tab),
+        onNotice: notify,
+        recordsReady: Boolean(seal?.ready && !seal.locked && isTauriRuntime),
+        vaultCount: vaultEntries.length,
+        vaultEntries,
+        vaultLoading,
+        onOpenVaultEntry: (entry) => void handleOpenVaultEntry(entry),
+        onDeleteVaultEntry: (entry) => void handleDeleteVaultEntry(entry),
+        onRefreshVault: () => void refreshVault(),
+        version: versionInfo(),
+        shortcuts: SHORTCUTS.map((item) => ({ keys: item.keys, label: item.label })),
+        home: homeNode,
+      }
+    : null;
 
   /* ---------- Yerleşim ---------- */
   const verticalTabs = isVerticalTabBar(layout.tabBar);
@@ -1943,7 +2164,7 @@ export default function App() {
       onReload={handleReload}
       onDraftChange={(value) => browser.setDraft(activeTab.id, value)}
       onSubmit={handleSubmitAddress}
-      onOpenPrivacy={() => setSection("privacy")}
+      onOpenPrivacy={() => openInternal("settings", "privacy")}
       onSavePage={handleSavePage}
       saving={saving}
       canSave={Boolean(activeUrl) && !offline && !vaultOpen}
@@ -2015,7 +2236,7 @@ export default function App() {
       menuFullscreen={fullscreen}
       onMenuFullscreen={() => void toggleFullscreen()}
       onFind={openFind}
-      onSettings={() => setSection("settings")}
+      onSettings={() => openInternal("settings")}
       onQuit={() => void handleQuit()}
     />
   );
@@ -2042,7 +2263,7 @@ export default function App() {
             onHome={handleHome}
             onNewTab={() => handleNewTab()}
             onOpenVault={() => setVaultOpen(true)}
-            onOpenPreferences={setSection}
+            onOpenPreferences={(target) => openInternal("settings", target)}
             homeActive={!activeUrl && !vaultOpen}
             vaultActive={vaultOpen}
             vaultCount={vaultEntries.length}
@@ -2154,6 +2375,8 @@ export default function App() {
                 onProbe={() => void turbo.probeConnection()}
                 onDismiss={turbo.dismissRecovery}
               />
+            ) : internalId && internalProps ? (
+              <InternalPages key={activeUrl ?? internalId} {...internalProps} />
             ) : vaultOpen ? (
               <VaultPage
                 entries={vaultEntries}
@@ -2193,16 +2416,7 @@ export default function App() {
               // sayfa araç çubuğunun bittiği çizgiden başlar.
               isTauriRuntime ? null : <WebStage tab={activeTab} onHome={handleHome} />
             ) : (
-              <HomePage
-                key={activeTab.id}
-                engine={preferences.engine}
-                home={layout.home}
-                onNavigate={handleSubmitAddress}
-                stage={homeStage}
-                onStage={setHomeStage}
-                background={homeBackground}
-                onBackground={updateBackground}
-              />
+              homeNode
             )}
               {findOpen && (
                 <FindBar

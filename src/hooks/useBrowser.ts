@@ -2,6 +2,7 @@ import { useCallback, useMemo, useReducer } from "react";
 import { resolvePopIndex, shouldReplaceDraft } from "../lib/location";
 import { hostOf } from "../lib/utils";
 import { isVaultUrl } from "../lib/vault";
+import { pageForUrl } from "../lib/internal";
 import { resolveInput, type SearchEngineId } from "../lib/smartUrl";
 
 export type Tab = {
@@ -119,16 +120,19 @@ function pushUrl(tab: Tab, url: string, title?: string, options: PushOptions = {
   const history = tab.history.slice(0, tab.index + 1);
   if (history[history.length - 1] !== url) history.push(url);
   const draft = keepDraft && !shouldReplaceDraft(tab.draft, tab.url) ? tab.draft : url;
+  // Dahili sayfalar (`cracknostu://…`, `chrome://…`) webview yüklemez:
+  // yükleme göstergesi hiç açılmaz ve başlık adresten türetilir.
+  const internal = pageForUrl(url);
   return {
     ...tab,
     url,
     draft,
     history,
     index: history.length - 1,
-    loading,
+    loading: loading && !internal,
     // Yeni gezinme sekmeyi uyandırır: sayfa yeniden oluşturulur.
     sleeping: false,
-    title: title ?? titleFor(url),
+    title: title ?? (internal ? internal.title : titleFor(url)),
   };
 }
 

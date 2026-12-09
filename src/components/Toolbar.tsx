@@ -28,6 +28,7 @@ import type { ExtensionItem, ScriptHit } from "../lib/extensions";
 import { useOverlayLayer } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
+import { internalHints } from "../lib/internal";
 import { cn, hostOf, isHttps } from "../lib/utils";
 import { isMobileShell } from "../lib/platform";
 import { isVaultUrl } from "../lib/vault";
@@ -37,6 +38,7 @@ import { ToolbarDate } from "./ToolbarDate";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
 import { PinnedExtensions } from "./PinnedExtensions";
+import { Globe2 } from "lucide-react";
 import type { BridgeTarget, PopularCard } from "../lib/extensionBridge";
 import { ZapperPopover } from "./ZapperPopover";
 import { MainMenu, type SidebarMode } from "./MainMenu";
@@ -220,6 +222,8 @@ export function Toolbar({
   const [splitOpen, setSplitOpen] = useState(false);
   const [zapperOpen, setZapperOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  /** Adres çubuğu odakta mı? (dahili sayfa önerileri buna bağlı) */
+  const [addressFocused, setAddressFocused] = useState(false);
   const [extensionsOpen, setExtensionsOpen] = useState(false);
   const splitRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -312,6 +316,12 @@ export function Toolbar({
 
   const offline = isVaultUrl(tab.url);
   const secure = isHttps(tab.url);
+  /**
+   * Dahili adres önerileri: kullanıcı `cracknostu://` veya `chrome://` yazmaya
+   * başladığında eşleşen sayfalar (Ctrl+L ile de görünür).
+   */
+  const internalSuggestions = internalHints(tab.draft, 6);
+  const showSuggestions = addressFocused && !offline && internalSuggestions.length > 0;
   const hint = offline || tab.draft.trim() === (tab.url ?? "") ? "" : hintFor(tab.draft, engine);
   const activeExtensionCount = extensions.filter((item) => item.enabled).length;
   const blocked = shield?.total ?? 0;
@@ -377,7 +387,11 @@ export function Toolbar({
             ref={inputRef}
             defaultValue={tab.url ?? ""}
             onChange={(event) => onDraftChange(event.target.value)}
-            onFocus={(event) => event.currentTarget.select()}
+            onFocus={(event) => {
+              event.currentTarget.select();
+              setAddressFocused(true);
+            }}
+            onBlur={() => window.setTimeout(() => setAddressFocused(false), 120)}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.currentTarget.value = tab.url ?? "";
@@ -439,6 +453,50 @@ export function Toolbar({
           </button>
           )}
         </form>
+
+        {/* Dahili adres önerileri (cracknostu:// & chrome://) */}
+        {showSuggestions && (
+          <div
+            role="listbox"
+            aria-label="Dahili sayfa önerileri"
+            data-internal-suggestions
+            className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <p className="px-2 pb-1 pt-0.5 text-[calc(9px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted/60">
+              Dahili sayfalar
+            </p>
+            {internalSuggestions.map((page) => (
+              <button
+                key={page.id}
+                type="button"
+                role="option"
+                aria-selected={false}
+                data-internal-suggestion={page.id}
+                onClick={() => {
+                  setAddressFocused(false);
+                  onSubmit(page.url);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/10"
+              >
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-accent/12 text-accent">
+                  <Globe2 size={12} strokeWidth={1.5} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
+                    {page.title}
+                  </span>
+                  <span className="block truncate text-[calc(9.5px*var(--cn-text))] text-inkmuted/75">
+                    {page.description}
+                  </span>
+                </span>
+                <kbd className="shrink-0 rounded bg-ink/8 px-1.5 py-0.5 font-mono text-[calc(9px*var(--cn-text))] text-inkmuted">
+                  {page.url}
+                </kbd>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Sabitlenmiş Chrome uzantıları: adres çubuğunun hemen sağı */}
         <div className={cn("flex shrink-0 items-center", isMobileShell && "hidden")}>

@@ -361,7 +361,11 @@ function CrxGroup({
                   className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-accent/25 to-accent/10 text-[calc(11px*var(--cn-text))] font-bold text-accent"
                   aria-label={`${item.name} simgesi`}
                 >
-                  {crxInitial(item.name)}
+                  {item.icon ? (
+                    <img src={item.icon} alt="" className="h-5 w-5 object-contain" />
+                  ) : (
+                    crxInitial(item.name)
+                  )}
                 </button>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1">

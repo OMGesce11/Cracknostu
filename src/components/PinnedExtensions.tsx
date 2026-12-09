@@ -54,21 +54,34 @@ export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
         <button
           key={item.id}
           type="button"
-          onClick={() => {
+          onClick={(event) => {
             setOpening(item.id);
-            void openCrxPopup(item.id).finally(() => setOpening(null));
+            // Popup ikonun **hemen altında** açılsın: dikdörtgen ana sürece gider.
+            const rect = event.currentTarget.getBoundingClientRect();
+            void openCrxPopup(item.id, {
+              x: rect.left,
+              y: rect.top,
+              width: rect.width,
+              height: rect.height,
+            }).finally(() => setOpening(null));
           }}
           title={item.name}
           aria-label={`${item.name} uzantısını aç`}
           data-pinned-extension={item.id}
           className={cn(
-            "relative grid h-7 w-7 place-items-center rounded-lg text-[calc(10.5px*var(--cn-text))] font-bold",
+            "relative grid h-7 w-7 place-items-center overflow-hidden rounded-lg text-[calc(10.5px*var(--cn-text))] font-bold",
             "text-accent transition-colors hover:bg-accent/10 active:scale-95",
             !item.hasPopup && "opacity-60",
             opening === item.id && "bg-accent/15",
           )}
         >
-          {item.hasPopup ? crxInitial(item.name) : <Puzzle size={13} strokeWidth={1.5} />}
+          {item.icon ? (
+            <img src={item.icon} alt="" className="h-5 w-5 object-contain" />
+          ) : item.hasPopup ? (
+            crxInitial(item.name)
+          ) : (
+            <Puzzle size={13} strokeWidth={1.5} />
+          )}
         </button>
       ))}
       <span className="mx-0.5 h-4 w-px bg-ink/10" aria-hidden />
