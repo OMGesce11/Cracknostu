@@ -449,6 +449,8 @@ function decryptFails(seal, collection, code) {
     "crx_popup",
     "crx_popup_close",
     "crx_url_for",
+    // Ortak Tarayıcı Oturumu: canlı sekme karesi (ekran izni gerekmez).
+    "tab_frame",
   ]);
   const extra = implemented.filter((name) => !commands.includes(name) && !electronOnly.has(name));
   check("komut yüzeyi: fazladan komut yok", extra.length === 0, `fazla: ${extra.join(", ")}`);
@@ -463,6 +465,7 @@ function decryptFails(seal, collection, code) {
     "editor_save",
     "zapper_poll",
     "co_cursor_push",
+    "tab_frame",
     "background_asset_allow",
     "pdf_save",
     "doh_probe",

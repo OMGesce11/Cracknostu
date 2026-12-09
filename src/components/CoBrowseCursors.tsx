@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import type { Cursor } from "../lib/coBrowse";
 import { cn } from "../lib/utils";
 import type { RemoteStream } from "../hooks/useCoBrowse";
@@ -151,5 +151,67 @@ export function CoBrowseMedia({ streams, names = {} }: CoBrowseMediaProps) {
         </div>
       )}
     </>
+  );
+}
+
+type CoBrowseStageProps = {
+  /** Konuk tarafında: oda sahibinin son karesi (JPEG data URL). */
+  frame: string | null;
+  /** Oda sahibinin adı (etiket). */
+  name?: string;
+  /** Kapatma düğmesi (doğrudan bağlantıyı kapatır). */
+  onClose?: () => void;
+};
+
+/**
+ * **Canlı sekme görüntüsü** (konuk tarafı).
+ *
+ * Oda sahibinin aktif sekmesi `capturePage()` ile kare kare yakalanır ve
+ * WebRTC veri kanalından JPEG olarak gelir; burada `<img>` olarak gösterilir.
+ *
+ * `getDisplayMedia`/ekran izni **gerekmez** — ekransız sanal makinelerde de
+ * çalışır. Sağ altta yüzer, büyütülüp küçültülebilir.
+ */
+export function CoBrowseStage({ frame, name = "Oda sahibi", onClose }: CoBrowseStageProps) {
+  const [expanded, setExpanded] = useState(false);
+  if (!frame) return null;
+
+  return (
+    <div
+      data-cobrowse-stage
+      className={cn(
+        "pointer-events-auto fixed z-40 overflow-hidden rounded-xl bg-black/80 shadow-lift ring-1 ring-white/15 animate-pop",
+        expanded ? "inset-4" : "bottom-3 right-3 w-[min(420px,42vw)]",
+      )}
+    >
+      <img
+        src={frame}
+        alt={`${name} · canlı sekme`}
+        data-cobrowse-stage-frame
+        className={cn("w-full object-contain", expanded ? "h-[calc(100%-22px)]" : "")}
+      />
+      <div className="flex items-center gap-1.5 bg-black/60 px-2 py-1 text-[calc(9.5px*var(--cn-text))] font-semibold text-white/90">
+        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-[#d9534f]" aria-hidden />
+        {name} · canlı sekme
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-label={expanded ? "Görüntüyü küçült" : "Görüntüyü büyüt"}
+          className="ml-auto grid h-5 w-5 place-items-center rounded bg-white/10 transition hover:bg-white/20"
+        >
+          {expanded ? <Minimize2 size={10} strokeWidth={1.5} /> : <Maximize2 size={10} strokeWidth={1.5} />}
+        </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Canlı görüntüyü kapat"
+            className="grid h-5 w-5 place-items-center rounded bg-white/10 transition hover:bg-white/20"
+          >
+            <X size={10} strokeWidth={1.5} />
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

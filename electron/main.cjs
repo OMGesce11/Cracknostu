@@ -883,6 +883,20 @@ const COMMANDS = {
     requireTabs(event).close(String(args?.label || ""));
     return null;
   },
+  /**
+   * Ortak Tarayıcı Oturumu: oda sahibinin aktif sekmesinden **tek kare**.
+   *
+   * Kare `capturePage()` ile üretilir; ekran izni gerekmez (ekransız sanal
+   * makinede de çalışır) ve WebRTC veri kanalından JPEG olarak gider.
+   */
+  tab_frame: async (event, args) => {
+    const label = String(args?.label || "");
+    if (!label) return null;
+    return requireTabs(event).frame(label, {
+      maxWidth: Number(args?.maxWidth) || 960,
+      quality: Number(args?.quality) || 55,
+    });
+  },
   tab_reload: async (event, args) => {
     // `hard: true` → Ctrl+Shift+R (önbelleği atla)
     requireTabs(event).reload(String(args?.label || ""), Boolean(args?.hard));

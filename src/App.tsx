@@ -1,7 +1,7 @@
 import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiSidebar } from "./components/AiSidebar";
-import { CoBrowseCursors, CoBrowseMedia } from "./components/CoBrowseCursors";
+import { CoBrowseCursors, CoBrowseMedia, CoBrowseStage } from "./components/CoBrowseCursors";
 import { CoBrowsePanel } from "./components/CoBrowsePanel";
 import { HomePage } from "./components/HomePage";
 import { ExtensionBridgeStrip } from "./components/ExtensionBridgeStrip";
@@ -2513,9 +2513,16 @@ export default function App() {
         </main>
 
         {/* Canlı çoklu imleç + uzak ses/ekran katmanları */}
-        {coBrowse.state.status === "live" && (
+        {(coBrowse.state.status === "live" || coBrowse.direct.state === "ready") && (
           <>
             <CoBrowseCursors cursors={coBrowse.cursors} selfId={coBrowse.state.selfId} />
+            {coBrowse.direct.role === "guest" && (
+              <CoBrowseStage
+                frame={coBrowse.direct.frame}
+                name={coBrowse.direct.peerName || "Oda sahibi"}
+                onClose={coBrowse.leaveDirect}
+              />
+            )}
             <CoBrowseMedia
               streams={coBrowse.remoteStreams}
               names={Object.fromEntries(

@@ -208,7 +208,9 @@ check(
 );
 check(
   "menü: ana süreç `capturePage()` ile son kareyi alır",
-  tabsCjs.includes("capturePage()") && tabsCjs.includes("toJPEG(72)"),
+  tabsCjs.includes("capturePage()") &&
+    tabsCjs.includes("toJPEG(quality)") &&
+    tabsCjs.includes("|| 72"),
 );
 check(
   "menü: kare JPEG data URL'e çevrilir",

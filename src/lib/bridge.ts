@@ -127,6 +127,29 @@ export async function syncTab(request: TabSyncRequest): Promise<void> {
   }
 }
 
+/**
+ * Ortak Tarayıcı Oturumu için **canlı kare** (oda sahibinin aktif sekmesi).
+ *
+ * Kare ana süreçte `capturePage()` ile alınır (ekran izni gerekmez) ve WebRTC
+ * veri kanalından JPEG data URL olarak konuklara gönderilir.
+ */
+export async function captureTabFrame(
+  label: string,
+  options: { maxWidth?: number; quality?: number } = {},
+): Promise<string | null> {
+  if (!isTauriRuntime || !label) return null;
+  try {
+    return await invoke<string | null>("tab_frame", {
+      label,
+      maxWidth: options.maxWidth ?? 960,
+      quality: options.quality ?? 55,
+    });
+  } catch (error) {
+    warn("tab_frame", error);
+    return null;
+  }
+}
+
 /** Bu pencerenin kimliğini ve (varsa) başlangıç sekmesini döndürür. */
 export async function windowBoot(): Promise<WindowBoot | null> {
   if (!isTauriRuntime) return null;
