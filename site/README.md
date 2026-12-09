@@ -37,8 +37,9 @@ site/
   paleti) `style.css` içinde saf CSS olarak yazıldı. Tek satırla Tailwind Play
   CDN eklemek isterseniz `<head>`e `cdn.tailwindcss.com` betiğini ekleyebilirsiniz;
   mevcut sınıflar çakışmaz.
-- Fontlar hem Google Fonts bağlantısıyla hem yerel `@font-face` ile gelir;
-  böylece CDN kapalıyken de pikselli tipografi korunur.
+- Google Fonts başlıklarda Space Grotesk, gövde metninde Inter, kodlarda JetBrains
+  Mono ve kısa piksel vurgularında Silkscreen yükler; Silkscreen'in yerel
+  `@font-face` yedeği sayesinde CDN kapalıyken de piksel ayrıntıları korunur.
 - İndirme sayacı `api.github.com` üzerinden tüm sürümlerin
   `assets[].download_count` toplamını okur. API limiti/CORS hatasında son
   bilinen değeri gösterir, o da yoksa zarif bir “—” durumuna düşer.

@@ -44,6 +44,40 @@ test("tema: gece paleti tokenları birebir", () => {
   }
 });
 
+test("tipografi: Space Grotesk başlıklarda, Inter gövdede, kısa kodlar mono/piksel", () => {
+  assert.match(html, /family=Inter:wght@400;500;600;700/);
+  assert.match(html, /family=JetBrains\+Mono:wght@400;500;600;700/);
+  assert.match(html, /family=Silkscreen:wght@400;700/);
+  assert.match(html, /family=Space\+Grotesk:wght@600;700/);
+  assert.match(css, /--font-display: "Space Grotesk"/);
+  assert.match(css, /--font-body: "Inter"/);
+  assert.match(css, /--font-mono: "JetBrains Mono"/);
+  assert.match(css, /h1,\s*h2,\s*h3 \{[\s\S]*?font-family: var\(--font-display\)/);
+  assert.match(css, /h1,\s*h2,\s*h3 \{[\s\S]*?background-image: linear-gradient\(112deg, #f8fbff 0%, #e4f1ff 56%, #9bc9ff 100%\)/);
+  assert.match(css, /body \{[\s\S]*?font-family: var\(--font-body\)[\s\S]*?line-height: 1\.65/);
+  assert.match(css, /button,\s*input,\s*select,\s*textarea \{\s*font: inherit;/);
+  assert.match(css, /\.feature-index \{[\s\S]*?font-family: var\(--font-pixel\)/);
+  assert.match(css, /\.typewriter \{[\s\S]*?font-family: var\(--font-pixel\)/);
+  assert.match(css, /\.cb-code \{[\s\S]*?font-family: var\(--font-mono\)/);
+  assert.match(css, /\.scene-btn \{[\s\S]*?font-family: var\(--font-body\)/);
+  assert.match(css, /\.dl-primary \{[\s\S]*?font-family: var\(--font-body\)/);
+});
+
+test("polish: browser cards and CTA use restrained light and layered depth", () => {
+  assert.match(css, /\.browser \{[\s\S]*?inset 0 1px 0 rgba\(219, 234, 254, 0\.06\)/);
+  assert.match(css, /\.browser::before \{[\s\S]*?linear-gradient\(/);
+  assert.match(css, /\.cta-inner \{[\s\S]*?radial-gradient\(115% 145% at 0% 0%/);
+  assert.match(css, /\.cb-card::before \{[\s\S]*?rgba\(191, 219, 254, 0\.24\)/);
+});
+
+test("responsive: navigation and media grids fit narrow viewports", () => {
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.nav-inner \{[\s\S]*?width: calc\(100% - 24px\)/);
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.nav-links \{[\s\S]*?gap: clamp\(5px, 1\.8vw, 8px\)/);
+  assert.match(css, /@media \(max-width: 780px\) \{[\s\S]*?\.hero-scenes \{[\s\S]*?flex-wrap: wrap/);
+  assert.match(css, /@media \(max-width: 480px\) \{[\s\S]*?\.hero \{[\s\S]*?padding-bottom: 104px/);
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.dl-grid,[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+});
+
 test("tema: açık zemin artıkları kalmadı", () => {
   for (const light of ["#cfe6fa", "#eaf5ff", "#eef8ff", "#b6d5f4", "#ddf0ff", "#fff6e4", "#f7c566"]) {
     assert.equal(css.includes(light), false, `açık renk kaldı: ${light}`);
@@ -136,10 +170,10 @@ test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v5 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=5"\s*\/>/);
+test("cache: yerel stil ve betikler v6 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=6"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=5" defer></script>`), `${file} v5 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=6" defer></script>`), `${file} v6 bağlantısı eksik`);
   }
 });
 
@@ -163,7 +197,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=5" defer><\/script>\s*<script src="app\.js\?v=5" defer><\/script>\s*<script src="cobrowse\.js\?v=5" defer>/,
+    /<script src="scenes\.js\?v=6" defer><\/script>\s*<script src="app\.js\?v=6" defer><\/script>\s*<script src="cobrowse\.js\?v=6" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
