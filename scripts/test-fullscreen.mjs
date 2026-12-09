@@ -75,13 +75,17 @@ check("köprü: olay `onEvent` üzerinden dinlenir", /return onEvent<HtmlFullscr
 
 check("App: tam ekran durumu tutulur", app.includes("const [htmlFullscreen, setHtmlFullscreen] = useState(false);"));
 check("App: olay aboneliği var", app.includes("onHtmlFullscreen((event) => {") && app.includes("setHtmlFullscreen(Boolean(event?.fullscreen))"));
-check("App: kenar çubuğu gizlenir", /const sidebarVisible = [^;]*&& !htmlFullscreen;/.test(app));
-check("App: sekme şeridi gizlenir (üst)", app.includes("{tabBarFirst && !htmlFullscreen && tabStrip}"));
-check("App: sekme şeridi gizlenir (alt/yan)", app.includes("{!tabBarFirst && !htmlFullscreen && tabStrip}"));
-check("App: araç çubuğu gizlenir (üst)", app.includes("{toolbarTop && !htmlFullscreen && toolbar}"));
-check("App: araç çubuğu gizlenir (alt)", app.includes("{!toolbarTop && !htmlFullscreen && toolbar}"));
-check("App: dolgu/boşluk sıfırlanır", app.includes('htmlFullscreen ? "gap-0 p-0" : "gap-2 p-2"'));
-check("App: köşe yuvarlaması kalkar", app.includes('htmlFullscreen ? "rounded-none" : "rounded-2xl"'));
+check("App: kenar çubuğu gizlenir", /const sidebarVisible =\s*[^;]*&& !htmlFullscreen && !compact;/.test(app));
+check("App: sekme şeridi gizlenir (üst)", app.includes("{tabBarFirst && !htmlFullscreen && !compact && tabStrip}"));
+check("App: sekme şeridi gizlenir (alt/yan)", app.includes("{!tabBarFirst && !htmlFullscreen && !compact && tabStrip}"));
+check("App: araç çubuğu gizlenir (üst)", app.includes("{(toolbarTop || compact) && !htmlFullscreen && toolbar}"));
+check("App: araç çubuğu gizlenir (alt)", app.includes("{!toolbarTop && !compact && !htmlFullscreen && toolbar}"));
+check("App: mobil gezinti çubuğu da gizlenir", app.includes("{compact && !htmlFullscreen && mobileNav}"));
+check(
+  "App: dolgu/boşluk sıfırlanır",
+  app.includes('htmlFullscreen ? "gap-0 p-0" : compact ? "gap-0 p-0" : "gap-2 p-2"'),
+);
+check("App: köşe yuvarlaması kalkar", app.includes('htmlFullscreen || compact ? "rounded-none" : "rounded-2xl"'));
 check("App: yan paneller gizlenir", app.includes("{coBrowseOpen && !htmlFullscreen &&") && app.includes("{aiOpen && !htmlFullscreen && !isMobileShell &&"));
 check("App: AI paneli alt webview olarak yerleştirilmez", app.includes("if (stage.panel && !htmlFullscreen)"));
 check(
@@ -101,8 +105,8 @@ check(
 );
 check(
   "App: sekme şeridi ve araç çubuğu yalnızca iki yerde basılır",
-  (app.match(/&& !htmlFullscreen && tabStrip\}/g) || []).length === 2 &&
-    (app.match(/&& !htmlFullscreen && toolbar\}/g) || []).length === 2,
+  (app.match(/!htmlFullscreen && !compact && tabStrip\}/g) || []).length === 2 &&
+    (app.match(/!htmlFullscreen && toolbar\}/g) || []).length === 2,
 );
 
 /* ------------------------------------------------------------------ */

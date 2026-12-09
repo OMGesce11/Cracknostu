@@ -28,7 +28,7 @@
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session && npm run test:site && npm run test:turbo && npm run test:location && npm run test:memory && npm run test:sites && npm run test:perf && npm run test:media && npm run test:assets && npm run test:downloads && npm run test:fullscreen && npm run test:crx && npm run test:electron && npm run test:internal",
+    "test": "npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session && npm run test:site && npm run test:turbo && npm run test:location && npm run test:memory && npm run test:sites && npm run test:perf && npm run test:media && npm run test:assets && npm run test:downloads && npm run test:fullscreen && npm run test:crx && npm run test:electron && npm run test:internal && npm run test:mobile",
     "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
     "test:ext": "node scripts/test-extensions.mjs",
     "test:panel": "node scripts/test-store-panel.mjs",
@@ -52,7 +52,8 @@
     "test:assets": "node scripts/test-assets.mjs",
     "test:downloads": "node scripts/test-downloads.mjs",
     "test:fullscreen": "node scripts/test-fullscreen.mjs",
-    "test:internal": "node scripts/test-internal.mjs"
+    "test:internal": "node scripts/test-internal.mjs",
+    "test:mobile": "node scripts/test-mobile-layout.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

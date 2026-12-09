@@ -17,6 +17,8 @@ import { WebStage } from "./components/WebStage";
 import { ClearDataDialog, type ClearTargets } from "./components/ClearDataDialog";
 import { FindBar } from "./components/FindBar";
 import { LibraryPanel, type LibraryTab } from "./components/LibraryPanel";
+import { MainMenu } from "./components/MainMenu";
+import { MobileNav } from "./components/MobileNav";
 import { LockScreen } from "./components/LockScreen";
 import type { SidebarMode } from "./components/MainMenu";
 import {
@@ -45,6 +47,7 @@ import { bridgeKey, bridgeTarget, pickBestHit, type PopularCard } from "./lib/ex
 import { useBrowser, type Orientation } from "./hooks/useBrowser";
 import { readContentRect, useContentRect } from "./hooks/useContentRect";
 import { useCoBrowse } from "./hooks/useCoBrowse";
+import { useCompactLayout } from "./hooks/useCompactLayout";
 import { useShieldStats } from "./hooks/useShieldStats";
 import { useTurbo } from "./hooks/useTurbo";
 import {
@@ -169,6 +172,11 @@ export default function App() {
     updateDoh,
   } = usePreferences();
   const browser = useBrowser(preferences.engine);
+  /**
+   * Kompakt (telefon) düzen: Android kabuğu ya da 768 px altı pencere.
+   * Tek sütun, üstte yalnız adres çubuğu, altta mobil gezinti çubuğu.
+   */
+  const compact = useCompactLayout();
   // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
     "cracknostu.sidebar.collapsed",
@@ -2106,6 +2114,7 @@ export default function App() {
       onStage={setHomeStage}
       background={homeBackground}
       onBackground={updateBackground}
+      compact={compact}
     />
   );
 
@@ -2167,7 +2176,8 @@ export default function App() {
 
   /* ---------- Yerleşim ---------- */
   const verticalTabs = isVerticalTabBar(layout.tabBar);
-  const sidebarVisible = layout.sidebar !== "hidden" && sidebarMode !== "off" && !htmlFullscreen;
+  const sidebarVisible =
+    layout.sidebar !== "hidden" && sidebarMode !== "off" && !htmlFullscreen && !compact;
   const sidebarSide = layout.sidebar === "right" ? "right" : "left";
   const tabBarFirst = layout.tabBar === "top" || layout.tabBar === "left";
   const toolbarTop = layout.toolbar === "top";
@@ -2191,6 +2201,7 @@ export default function App() {
 
   const toolbar = (
     <Toolbar
+      compact={compact}
       tab={activeTab}
       engine={preferences.engine}
       canGoBack={browser.canGoBack}
@@ -2277,17 +2288,90 @@ export default function App() {
     />
   );
 
+
+  /* ---------- Mobil gezinti çubuğu ---------- */
+  /**
+   * Telefonda masaüstü sekme şeridi ve kenar çubuğu yerine kullanılan alt
+   * çubuk: Geri · İleri · Ana Sayfa · Sekmeler · Menü. Menü içeriği
+   * masaüstündeki `MainMenu` ile aynıdır, ama alt sayfa (bottom sheet) olarak
+   * açılır ve sayfayı örtmez.
+   */
+  const mobileMenu = (close: () => void) => (
+    <MainMenu
+      onClose={close}
+      privateWindow={false}
+      mobile
+      sheet
+      onReload={handleReload}
+      onCopyAddress={() => void handleCopyAddress()}
+      onNewTab={() => handleNewTab()}
+      onNewWindow={() => void handleNewWindow(false)}
+      onNewPrivateWindow={() => void handleNewWindow(true)}
+      sidebarMode={sidebarMode}
+      onSidebarMode={changeSidebarMode}
+      onBookmarks={() => setLibraryTab("bookmarks")}
+      onHistory={() => setLibraryTab("history")}
+      onDownloads={() => setLibraryTab("downloads")}
+      onPasswords={() => setLibraryTab("passwords")}
+      onClearData={() => setClearOpen(true)}
+      zoom={zoom}
+      onZoom={zoomBy}
+      fullscreen={fullscreen}
+      onFullscreen={() => void toggleFullscreen()}
+      onFind={openFind}
+      onPrint={() => void handleCleanPdf()}
+      onSavePage={() => void handleSavePage()}
+      canSave={Boolean(activeUrl) && !offline && !vaultOpen && !saving}
+      saving={saving}
+      printing={savingPdf}
+      onSettings={() => openInternal("settings")}
+      onQuit={() => void handleQuit()}
+    />
+  );
+
+  const mobileNav = (
+    <MobileNav
+      canGoBack={browser.canGoBack}
+      canGoForward={browser.canGoForward}
+      onBack={handleBack}
+      onForward={handleForward}
+      onHome={handleHome}
+      tabs={browser.tabs.map((tab) => ({
+        id: tab.id,
+        title: tab.title ?? "",
+        url: tab.url ?? "",
+      }))}
+      activeId={browser.activeId}
+      onSelectTab={handleSelectTab}
+      onCloseTab={handleCloseTab}
+      onNewTab={() => handleNewTab()}
+      renderMenu={mobileMenu}
+    />
+  );
+
   return (
     <div
+      data-mobile-layout={compact ? "true" : undefined}
+      style={{
+        flexDirection: sidebarSide === "right" ? "row-reverse" : "row",
+        // Android durum çubuğu (saat/pil) ve gezinme tuşlarıyla çakışma yok:
+        // üstte en az 28 px, altta en az 20 px güvenli boşluk.
+        ...(compact && !htmlFullscreen
+          ? {
+              paddingTop: "max(env(safe-area-inset-top), 28px)",
+              paddingBottom: "max(env(safe-area-inset-bottom), 20px)",
+            }
+          : null),
+      }}
       className={cn(
         "flex h-full w-full select-none",
-        htmlFullscreen ? "gap-0 p-0" : "gap-2 p-2",
+        htmlFullscreen ? "gap-0 p-0" : compact ? "gap-0 p-0" : "gap-2 p-2",
       )}
-      style={{ flexDirection: sidebarSide === "right" ? "row-reverse" : "row" }}
     >
       {sidebarVisible && (
         <div
-          className="flex h-full shrink-0"
+          // Telefonda kenar çubuğu yok; gezinme alta taşındı.
+          className="hidden h-full shrink-0 md:flex"
           onPointerEnter={() => setSidebarHover(true)}
           onPointerLeave={() => setSidebarHover(false)}
           data-sidebar-shell={sidebarMode}
@@ -2308,10 +2392,11 @@ export default function App() {
       )}
 
       <div
-        className="flex min-h-0 min-w-0 flex-1 gap-2"
-        style={{ flexDirection: verticalTabs ? "row" : "column" }}
+        className={cn("flex min-h-0 min-w-0 flex-1 gap-2", compact && "gap-0")}
+        style={{ flexDirection: compact ? "column" : verticalTabs ? "row" : "column" }}
       >
-        {tabBarFirst && !htmlFullscreen && tabStrip}
+        {/* Telefonda sekme şeridi gizli: sekmeler alt çubuktaki [n] ile açılır. */}
+        {tabBarFirst && !htmlFullscreen && !compact && tabStrip}
 
         {/* `relative isolate`: kabuk katmanları (araç çubuğu/sekme şeridi z-40)
             içerikteki arka plan katmanından (z-0) her zaman üstte kalır. */}
@@ -2320,10 +2405,11 @@ export default function App() {
           data-page-anim={appearance.pageTransition}
           className={cn(
             "relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-content",
-            htmlFullscreen ? "rounded-none" : "rounded-2xl",
+            htmlFullscreen || compact ? "rounded-none" : "rounded-2xl",
           )}
         >
-          {toolbarTop && !htmlFullscreen && toolbar}
+          {/* Telefonda adres çubuğu **her zaman** üstte, tek satır. */}
+          {(toolbarTop || compact) && !htmlFullscreen && toolbar}
 
           {offline && (
             <OfflineStrip
@@ -2509,8 +2595,11 @@ export default function App() {
             <CoBrowsePanel api={coBrowse} onClose={() => setCoBrowseOpen(false)} />
           )}
 
-          {!toolbarTop && !htmlFullscreen && toolbar}
+          {!toolbarTop && !compact && !htmlFullscreen && toolbar}
         </main>
+
+        {/* Mobil alt gezinti: Geri · İleri · Ana Sayfa · Sekmeler · Menü */}
+        {compact && !htmlFullscreen && mobileNav}
 
         {/* Canlı çoklu imleç + uzak ses/ekran katmanları */}
         {(coBrowse.state.status === "live" || coBrowse.direct.state === "ready") && (
@@ -2532,7 +2621,7 @@ export default function App() {
           </>
         )}
 
-        {!tabBarFirst && !htmlFullscreen && tabStrip}
+        {!tabBarFirst && !htmlFullscreen && !compact && tabStrip}
       </div>
 
       {section && (

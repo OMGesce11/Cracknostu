@@ -44,6 +44,11 @@ import { ZapperPopover } from "./ZapperPopover";
 import { MainMenu, type SidebarMode } from "./MainMenu";
 
 type ToolbarProps = {
+  /**
+   * Kompakt (telefon) düzen: yalnız **tek satır kompakt adres çubuğu** kalır.
+   * Geri/ileri, menü ve diğer düğmeler alt gezinti çubuğundadır.
+   */
+  compact?: boolean;
   tab: Tab;
   engine: SearchEngineId;
   canGoBack: boolean;
@@ -215,7 +220,11 @@ export function Toolbar({
   extensionBridge = null,
   onInstallExtensionFromPage,
   onQuickInstallExtension,
+  compact,
 }: ToolbarProps) {
+  // Kompakt düzen: telefonda ya da 768 px altı pencerede. Varsayılan olarak
+  // kabuk algılaması (`isMobileShell`) kullanılır.
+  const mobile = compact ?? isMobileShell;
   const inputRef = useRef<HTMLInputElement>(null);
   const [shieldOpen, setShieldOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
@@ -333,16 +342,17 @@ export function Toolbar({
     <div className="relative z-40" data-toolbar data-layer="toolbar">
       <div
         data-compactable
+        data-mobile-compact={mobile ? "true" : undefined}
         className={cn(
           "flex items-center gap-1 px-2.5 py-2",
-          // Telefonda adres çubuğu kendi satırına iner, tam genişlik kullanır.
-          isMobileShell && "flex-wrap gap-y-1.5",
+          // Telefon: **tek satır**, yalnız kompakt adres çubuğu (düğmeler altta).
+          mobile && "flex-nowrap gap-1 px-2 py-1.5",
         )}
       >
-        <div data-toolbar-icons className="flex items-center gap-0.5">
+        <div data-toolbar-icons className={cn("flex items-center gap-0.5", mobile && "hidden")}>
           <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
           <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
-          {!isMobileShell && (
+          {!mobile && (
             <IconButton
               icon={RotateCw}
               label="Yenile (Ctrl+R)"
@@ -358,7 +368,8 @@ export function Toolbar({
           className={cn(
             "group relative z-40 flex min-w-0 flex-1 items-center gap-2.5 rounded-full px-3.5",
             "transition-colors duration-150 focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/25",
-            isMobileShell && "order-last basis-full",
+            // Telefonda tam genişlik, tek satır; sekme/geri-ileri altta.
+            mobile && "px-3",
           )}
           onSubmit={(event) => {
             event.preventDefault();
@@ -432,7 +443,7 @@ export function Toolbar({
             </span>
           )}
 
-          {!isMobileShell && (
+          {!mobile && (
           <button
             type="button"
             onClick={onSavePage}
@@ -499,16 +510,16 @@ export function Toolbar({
         )}
 
         {/* Sabitlenmiş Chrome uzantıları: adres çubuğunun hemen sağı */}
-        <div className={cn("flex shrink-0 items-center", isMobileShell && "hidden")}>
+        <div className={cn("flex shrink-0 items-center", mobile && "hidden")}>
           <PinnedExtensions />
         </div>
 
         {/* Tarih: yüzen saatin üstünden kaldırıldı; araç çubuğunda,
             pencere başlığıyla çakışmayan sağ hizada bir etiket. */}
-        <ToolbarDate className="mr-1" />
+        {!mobile && <ToolbarDate className="mr-1" />}
 
         {/* Adres çubuğu menüsü */}
-        <div className={cn("relative", isMobileShell && "ml-auto")} ref={menuRef}>
+        <div className={cn("relative", mobile && "hidden")} ref={menuRef}>
           <button
             type="button"
             onClick={() => setMenuOpen((value) => !value)}
@@ -550,7 +561,7 @@ export function Toolbar({
               saving={saving}
               onSettings={onSettings}
               onQuit={onQuit}
-              mobile={isMobileShell}
+              mobile={mobile}
               onReload={onReload}
               onCopyAddress={onCopyAddress}
               printing={savingPdf}
@@ -559,7 +570,7 @@ export function Toolbar({
         </div>
 
         {/* Bölünmüş ekran (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")} ref={splitRef}>
+        <div className={cn("relative", mobile && "hidden")} ref={splitRef}>
           <button
             type="button"
             onClick={() => setSplitOpen((value) => !value)}
@@ -624,7 +635,7 @@ export function Toolbar({
         </div>
 
         {/* Gizlilik kalkanı (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")}>
+        <div className={cn("relative", mobile && "hidden")}>
           <button
             type="button"
             onClick={() => setShieldOpen((value) => !value)}
@@ -671,7 +682,7 @@ export function Toolbar({
         </div>
 
         {/* Element zapper (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")}>
+        <div className={cn("relative", mobile && "hidden")}>
           <button
             type="button"
             onClick={() => setZapperOpen((value) => !value)}
@@ -731,7 +742,7 @@ export function Toolbar({
           }
           className={cn(
             "h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
-            isMobileShell ? "hidden" : "grid",
+            mobile ? "hidden" : "grid",
             editorActive
               ? "bg-accent/12 text-accent"
               : "text-inkmuted hover:bg-ink/8 hover:text-ink",
@@ -746,7 +757,7 @@ export function Toolbar({
         </button>
 
         {/* Düzen (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")}>
+        <div className={cn("relative", mobile && "hidden")}>
           <button
             type="button"
             onClick={() => setLayoutOpen((value) => !value)}
@@ -776,7 +787,7 @@ export function Toolbar({
         </div>
 
         {/* Eklentiler (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")} ref={extensionsRef}>
+        <div className={cn("relative", mobile && "hidden")} ref={extensionsRef}>
           <button
             type="button"
             onClick={() => setExtensionsOpen((value) => !value)}
@@ -828,7 +839,7 @@ export function Toolbar({
         </div>
 
         {/* Ortak oturum: imleç + ses + ekran paylaşımı (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")}>
+        <div className={cn("relative", mobile && "hidden")}>
           <button
             type="button"
             onClick={onToggleCoBrowse}
@@ -859,7 +870,7 @@ export function Toolbar({
         </div>
 
         {/* Yapay zekâ yan paneli (mobilde yok) */}
-        <div className={cn("relative", isMobileShell && "hidden")}>
+        <div className={cn("relative", mobile && "hidden")}>
           <button
             type="button"
             onClick={onToggleAi}
