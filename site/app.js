@@ -521,59 +521,59 @@
       window.setInterval(apply, 2400);
     },
 
-    vault(frame) {
-      const plain = $("[data-vault-plain]", frame);
-      const status = $("[data-vault-status]", frame);
-      const code = $("[data-vault-code]", frame);
-      if (!plain || !code) return;
+    cipher(frame) {
+      const panel = $("[data-cipher-panel]", frame);
+      const symbols = $("[data-cipher-symbols]", frame);
+      const status = $("[data-cipher-status]", frame);
+      if (!panel || !symbols || !status) return;
 
-      const message = "gizli not: yarın 09:00 toplantı";
-      const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
-      const randomCode = (len) =>
-        Array.from({ length: len }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+      const symbolFrames = [
+        "◈ · · · ·",
+        "◈ ᚦ · · ·",
+        "◈ ᚦ ⟁ · ·",
+        "◈ ᚦ ⟁ ⋇ ·",
+        "◈ ᚦ ⟁ ⋇ ⟡",
+        "◈ ᚦ ⟁ ⋇ ⟡ ᚦ",
+      ];
+
+      if (reduceMotion) {
+        symbols.textContent = symbolFrames[symbolFrames.length - 1];
+        panel.dataset.cipherStage = "sealed";
+        status.textContent = "Blok mühürlendi";
+        return;
+      }
 
       let timer = 0;
-      let typed = 0;
-
-      const reset = () => {
-        window.clearTimeout(timer);
-        typed = 0;
-        plain.textContent = "";
-        code.textContent = "";
-        if (status) status.textContent = "düz metin · cihazda";
-        typePlain();
+      const showPlain = () => {
+        panel.dataset.cipherStage = "plain";
+        symbols.textContent = symbolFrames[0];
+        status.textContent = "Düz not · bu cihazda";
+        timer = window.setTimeout(showSymbols, 900);
       };
 
-      const typePlain = () => {
-        if (typed <= message.length) {
-          plain.textContent = message.slice(0, typed);
-          typed += 1;
-          timer = window.setTimeout(typePlain, 55);
-          return;
-        }
-        timer = window.setTimeout(encrypt, 720);
-      };
-
-      const encrypt = () => {
-        if (status) status.textContent = "AES-256-GCM + zeroize · 64+ karakter";
-        let filled = 0;
-        const step = () => {
-          filled = Math.min(64, filled + 8);
-          code.textContent = randomCode(filled);
-          if (filled < 64) {
-            timer = window.setTimeout(step, 70);
+      const showSymbols = () => {
+        panel.dataset.cipherStage = "encoding";
+        status.textContent = "Cihaza özgü semboller";
+        let frameIndex = 0;
+        const revealNext = () => {
+          symbols.textContent = symbolFrames[frameIndex];
+          frameIndex += 1;
+          if (frameIndex < symbolFrames.length) {
+            timer = window.setTimeout(revealNext, 150);
           } else {
-            timer = window.setTimeout(() => {
-              code.textContent = "";
-              plain.textContent = "";
-              reset();
-            }, 2600);
+            timer = window.setTimeout(showSealed, 420);
           }
         };
-        step();
+        revealNext();
       };
 
-      reset();
+      const showSealed = () => {
+        panel.dataset.cipherStage = "sealed";
+        status.textContent = "Blok mühürlendi";
+        timer = window.setTimeout(showPlain, 1800);
+      };
+
+      showPlain();
     },
 
     offline(frame) {

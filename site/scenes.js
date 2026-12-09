@@ -252,6 +252,7 @@
     const splashes = [];
     let roofEdge = 0;
     let deckY = 0;
+    let faceGlow = { x: 0, y: 0, w: 0, h: 0 };
 
     return {
       id: "rain",
@@ -440,6 +441,12 @@
         const headX = Math.round(deskLeft + deskWidth * 0.2);
         const headY = deskY - Math.round(headR * 3.4);
         const seatY = deckY - Math.round(P * 1.5);
+        faceGlow = {
+          x: headX + headR - Math.round(P * 0.8),
+          y: headY + Math.round(P * 0.4),
+          w: Math.max(2, Math.round(P * 1.5)),
+          h: Math.max(2, Math.round(P * 1.4)),
+        };
 
         /* Sandalye arkalığı (arkada, koyu ahşap) */
         fill(
@@ -567,13 +574,12 @@
         ctx.fillStyle = `rgba(245, 158, 11, ${lamp.toFixed(3)})`;
         ctx.fillRect(Math.round(W * 0.6), Math.round(H * 0.32), Math.round(W * 0.16), Math.round(H * 0.1));
 
-        /* Zemindeki yağmur halkaları */
-        for (let i = 0; i < 5; i += 1) {
-          const t = (time * 0.65 + i * 0.23) % 1;
-          const rx = Math.round(t * P * 7);
-          ctx.fillStyle = `rgba(96, 165, 250, ${(0.22 * (1 - t)).toFixed(3)})`;
-          ctx.fillRect(Math.round((0.22 + i * 0.14) * W) - rx, Math.round(H * 0.915), Math.max(1, rx * 2), 1);
-        }
+        /* Monitörün soğuk ışığı yüzün ekrana dönük kenarında titreşir. */
+        const facePulse = 0.28 + Math.abs(Math.sin(time * 4.8)) * 0.18;
+        ctx.fillStyle = `rgba(96, 165, 250, ${(facePulse * 0.52).toFixed(3)})`;
+        ctx.fillRect(faceGlow.x - 1, faceGlow.y - 1, faceGlow.w + 2, faceGlow.h + 2);
+        ctx.fillStyle = `rgba(219, 242, 255, ${facePulse.toFixed(3)})`;
+        ctx.fillRect(faceGlow.x, faceGlow.y + 1, Math.max(1, Math.round(faceGlow.w * 0.7)), Math.max(1, Math.round(P * 0.7)));
       },
     };
   }
@@ -587,6 +593,9 @@
     const steam = [];
     let glass = { x: 0, y: 0, w: 0, h: 0 };
     let lampPos = { x: 0, y: 0 };
+    let mug = { x: 0, y: 0, w: 0, h: 0 };
+    let screen = { x: 0, y: 0, w: 0, h: 0 };
+    let faceGlow = { x: 0, y: 0, w: 0, h: 0 };
 
     return {
       id: "snow",
@@ -628,23 +637,54 @@
         disc(ctx, glass.x + Math.round(glass.w * 0.74), glass.y + Math.round(glass.h * 0.22), Math.max(3, Math.round(P * 3.4)), "#E8F2FF");
         disc(ctx, glass.x + Math.round(glass.w * 0.74) + Math.round(P * 1.6), glass.y + Math.round(glass.h * 0.22) - Math.round(P * 0.6), Math.max(2, Math.round(P * 3)), "#0A1424");
 
-        /* Uzak şehir: görünür binalar + pencere ışıkları + kar örtüsü */
-        const cityY = glass.y + Math.round(glass.h * 0.66);
-        for (let i = 0; i < 9; i += 1) {
-          const bw = Math.round(glass.w * (0.09 + rnd() * 0.06));
-          const bx = glass.x + Math.round((i / 9) * glass.w);
-          const bh = Math.round(glass.h * (0.16 + rnd() * 0.22));
-          const by = cityY - bh;
-          fill(ctx, bx, by, bw, bh + Math.round(glass.h * 0.34), i % 2 ? "#13233D" : "#162A47");
-          /* kar örtüsü */
-          fill(ctx, bx, by, bw, Math.max(1, Math.round(P * 0.9)), "#DBEAFE");
-          /* pencere ışıkları */
-          for (let wy = by + Math.round(P * 2); wy < cityY + Math.round(glass.h * 0.16); wy += Math.round(P * 3.4)) {
-            for (let wx = bx + Math.round(P * 1.4); wx < bx + bw - P * 2; wx += Math.round(P * 2.6)) {
-              if (rnd() > 0.55) fill(ctx, wx, wy, Math.max(1, Math.round(P * 0.8)), Math.max(1, Math.round(P * 0.8)), rnd() > 0.4 ? "#FCD34D" : "#93C5FD");
+        /* Uzak karlı sırt: koyu çamlar ve katmanlı kar örtüsü */
+        const forestBase = glass.y + Math.round(glass.h * 0.91);
+        fill(ctx, glass.x, forestBase, glass.w, glass.y + glass.h - forestBase, "#C8D8E8");
+        fill(ctx, glass.x, forestBase, glass.w, Math.max(1, Math.round(P * 1.2)), "#F1F7FC");
+        fill(ctx, glass.x, forestBase + Math.round(P * 3), glass.w, 1, "#AFC3D8");
+
+        const pines = [
+          { x: 0.02, height: 0.34, width: 0.13, shade: "#183451" },
+          { x: 0.15, height: 0.45, width: 0.17, shade: "#1B3858" },
+          { x: 0.32, height: 0.36, width: 0.14, shade: "#173250" },
+          { x: 0.5, height: 0.5, width: 0.19, shade: "#1B3858" },
+          { x: 0.69, height: 0.38, width: 0.15, shade: "#172F4B" },
+          { x: 0.85, height: 0.47, width: 0.18, shade: "#1A3654" },
+          { x: 0.98, height: 0.33, width: 0.13, shade: "#183451" },
+        ].sort((a, b) => a.height - b.height);
+
+        pines.forEach((pine, index) => {
+          const cx = glass.x + Math.round(glass.w * pine.x);
+          const height = Math.round(glass.h * pine.height);
+          const width = Math.round(glass.w * pine.width);
+          const top = forestBase - height;
+          const step = Math.max(1, Math.round(P));
+
+          // Basamaklı konik siluet; aralıklı beyaz kenarlar karda kalan bough'ları verir.
+          for (let row = 0; row < height; row += step) {
+            const progress = (row + step) / height;
+            const half = Math.max(1, Math.round((width / 2) * progress));
+            const y = top + row;
+            const rowHeight = Math.min(step, height - row);
+            const shade = Math.round(row / (P * 3)) % 2 === 0 ? pine.shade : "#203E5E";
+            fill(ctx, cx - half, y, half * 2 + 1, rowHeight, shade);
+            if (Math.round(row / step) % 3 === 1) {
+              fill(ctx, cx - half, y, Math.max(1, Math.round(P * 0.75)), rowHeight, "#EAF3FC");
+              fill(ctx, cx + half - Math.max(1, Math.round(P * 0.75)), y, Math.max(1, Math.round(P * 0.75)), rowHeight, "#D8E7F5");
             }
           }
-        }
+
+          // Üç yatay kar saçağı ışığı, her biri daha geniş bir dal katmanına oturur.
+          for (let tier = 1; tier <= 3; tier += 1) {
+            const row = Math.round((height * tier) / 4);
+            const half = Math.max(2, Math.round((width / 2) * (row / height)));
+            const snowY = top + row;
+            fill(ctx, cx - half + 1, snowY, Math.max(2, half * 2 - 2), Math.max(1, Math.round(P * 0.75)), "#F0F6FC");
+            fill(ctx, cx - half + Math.round(P * 1.2), snowY + 1, Math.max(1, half * 2 - Math.round(P * 2.4)), 1, "#C9DBED");
+          }
+
+          fill(ctx, cx - 1, forestBase - Math.round(P * 2.5), 2, Math.round(P * 2.5), index % 2 ? "#39485A" : "#303F51");
+        });
         /* Camda soğuk yansıma */
         ctx.fillStyle = "rgba(96, 165, 250, 0.05)";
         ctx.fillRect(glass.x, glass.y, glass.w, glass.h);
@@ -665,6 +705,22 @@
           const pileH = Math.round(P * (1 + rnd() * 1.8));
           fill(ctx, x, glass.y + glass.h - pileH, Math.round(P * 2), pileH, rnd() > 0.55 ? "#F8FAFC" : "#DBEAFE");
         }
+
+        /* Sıcak kupa, kar tutmuş pencere pervazında durur. */
+        mug = {
+          x: glass.x + Math.round(glass.w * 0.7),
+          y: glass.y + glass.h + frame,
+          w: Math.max(10, Math.round(P * 5)),
+          h: Math.max(10, Math.round(P * 5)),
+        };
+        const mugTop = mug.y - mug.h;
+        fill(ctx, mug.x - 1, mug.y - 1, mug.w + 2, Math.max(1, Math.round(P * 0.7)), "#2B2018");
+        fill(ctx, mug.x, mugTop, mug.w, mug.h, "#985637");
+        fill(ctx, mug.x + 1, mugTop, mug.w - 2, Math.max(1, Math.round(P * 0.65)), "#F2DFC3");
+        fill(ctx, mug.x + Math.round(P * 0.8), mugTop + Math.round(P * 0.9), mug.w - Math.round(P * 1.6), 1, "#4D3428");
+        fill(ctx, mug.x + Math.round(P * 0.8), mugTop + Math.round(P * 2), Math.max(1, Math.round(P * 0.7)), mug.h - Math.round(P * 2.4), "#C37A50");
+        fill(ctx, mug.x + mug.w - 1, mugTop + Math.round(P * 1.2), Math.round(P * 1.6), Math.round(P * 1.8), "#E0CFB5");
+        fill(ctx, mug.x + mug.w, mugTop + Math.round(P * 1.6), Math.max(1, Math.round(P * 0.7)), Math.max(1, Math.round(P * 0.7)), "#4D3428");
 
         /* ---- Lamba (sağ üst, içeride) ---- */
         lampPos = { x: W - Math.round(W * 0.11), y: Math.round(H * 0.12) };
@@ -730,6 +786,7 @@
         const monH = Math.round(monW * 0.64);
         const monX = Math.round(W * 0.56);
         const monY = deskY - monH - Math.round(P * 3);
+        screen = { x: monX, y: monY, w: monW, h: monH };
 
         /* Işık: monitörün arkasında kademeli sıcak bloom (dikdörtgen katmanlar) */
         const monCx = monX + Math.round(monW / 2);
@@ -759,6 +816,14 @@
         fill(ctx, monX, monY, monW, monH, "#0B0F14");
         fill(ctx, monX + Math.round(P), monY + Math.round(P), monW - Math.round(P * 2), monH - Math.round(P * 2), "#151B22");
         fill(ctx, monX + Math.round(P * 1.4), monY + Math.round(P * 1.4), Math.round(monW * 0.3), Math.round(P * 1.2), "#1C232D");
+        const screenLines = [0.66, 0.43, 0.75, 0.54, 0.36];
+        const screenColors = ["#7DD3FC", "#60A5FA", "#38BDF8", "#93C5FD", "#67E8F9"];
+        screenLines.forEach((length, i) => {
+          const lineY = monY + Math.round(P * 3.2) + i * Math.round(P * 2.2);
+          const lineW = Math.round((monW - P * 4) * length);
+          fill(ctx, monX + Math.round(P * 2), lineY, lineW, Math.max(1, Math.round(P * 0.65)), screenColors[i]);
+        });
+        fill(ctx, monX + Math.round(P * 2), monY + monH - Math.round(P * 3), Math.max(1, Math.round(P * 0.7)), Math.max(1, Math.round(P)), "#E0F2FE");
         /* Ekranın kenarından sızan soğuk ışık şeridi */
         fill(ctx, monX + monW - Math.round(P * 1.6), monY + Math.round(P * 2.2), 1, monH - Math.round(P * 3.4), "#3B5C7A");
         /* Monitör ayağı */
@@ -772,7 +837,7 @@
           "#0A0E13",
         );
 
-        /* Klavye + kupa */
+        /* Klavye */
         fill(
           ctx,
           monX - Math.round(P * 6),
@@ -784,8 +849,6 @@
         for (let i = 0; i < 5; i += 1) {
           fill(ctx, monX - Math.round(P * 5.6) + i * Math.round(P * 0.9), deskY - Math.round(P * 1.2), 1, 1, "#334155");
         }
-        fill(ctx, monX + monW + Math.round(P * 4), deskY - Math.round(P * 2.8), Math.round(P * 1.8), Math.round(P * 2.8), "#334155");
-        fill(ctx, monX + monW + Math.round(P * 4), deskY - Math.round(P * 2.8), Math.round(P * 1.8), Math.round(P * 0.5), "#475569");
 
         /* Masanın sağında kitap yığını */
         const bookX = W - Math.round(P * 11);
@@ -806,6 +869,12 @@
         const headX = monX - Math.round(headR * 3.2);
         const headY = deskY - Math.round(headR * 4);
         const seatY = H - Math.round(P * 1.5);
+        faceGlow = {
+          x: headX + headR - Math.round(P * 0.8),
+          y: headY + Math.round(P * 0.4),
+          w: Math.max(2, Math.round(P * 1.5)),
+          h: Math.max(2, Math.round(P * 1.4)),
+        };
 
         /* Sandalye arkalığı */
         fill(
@@ -891,13 +960,13 @@
             alpha: 0.4 + rnd() * 0.55,
           });
         }
-        /* ---- Kupa buharı ---- */
-        for (let i = 0; i < 7; i += 1) {
+        /* ---- Pervazdaki sıcak kupa buharı ---- */
+        for (let i = 0; i < 9; i += 1) {
           steam.push({
             phase: rnd() * Math.PI * 2,
             offset: rnd(),
-            x: monX + monW + Math.round(P * 4.9),
-            baseY: deskY - Math.round(P * 2.8),
+            x: mug.x + Math.round(mug.w * 0.45) + (i % 3 - 1) * Math.round(P * 0.65),
+            baseY: mug.y - mug.h,
           });
         }
       },
@@ -920,13 +989,25 @@
 
         /* Kupa buharı */
         steam.forEach((puff) => {
-          const t = (time * 0.3 + puff.offset) % 1;
-          const alpha = 0.2 * (1 - t);
+          const t = (time * 0.38 + puff.offset) % 1;
+          const alpha = 0.42 * (1 - t);
           const x = puff.x + Math.sin(t * 6 + puff.phase) * P * 1.4;
-          const y = puff.baseY - Math.round(t * P * 10);
+          const y = puff.baseY - Math.round(t * P * 11);
           ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(3)})`;
           ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(P * 0.8)), Math.max(1, Math.round(P * 0.8)));
         });
+        for (let wisp = 0; wisp < 2; wisp += 1) {
+          const phase = (time * 0.3 + wisp * 0.45) % 1;
+          const rise = Math.round(P * (5 + phase * 3));
+          const step = Math.max(1, Math.round(P * 1.2));
+          for (let segment = 0; segment < rise; segment += step) {
+            const progress = segment / rise;
+            const x = mug.x + mug.w * 0.36 + wisp * P + Math.sin(time * 2.4 + wisp + progress * 5) * P;
+            const y = mug.y - mug.h - segment;
+            ctx.fillStyle = `rgba(248, 250, 252, ${(0.58 * (1 - progress)).toFixed(3)})`;
+            ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(P * 0.8)), Math.max(1, Math.round(P * 0.8)));
+          }
+        }
 
         /* Lamba ve monitör ışığı nefesi */
         const breath = 0.03 + Math.abs(Math.sin(time * 1.1)) * 0.03;
@@ -934,95 +1015,141 @@
         ctx.fillRect(0, Math.round(H * 0.62), W, Math.round(H * 0.18));
         ctx.fillStyle = `rgba(245, 158, 11, ${(breath * 1.4).toFixed(3)})`;
         ctx.fillRect(lampPos.x - Math.round(P * 6), lampPos.y - Math.round(P * 4), Math.round(P * 16), Math.round(P * 18));
+
+        const screenPulse = 0.08 + Math.abs(Math.sin(time * 3.4)) * 0.06;
+        ctx.fillStyle = `rgba(96, 165, 250, ${screenPulse.toFixed(3)})`;
+        ctx.fillRect(screen.x + P, screen.y + P, screen.w - P * 2, screen.h - P * 2);
+        ctx.fillStyle = `rgba(147, 197, 253, ${(screenPulse * 2.2).toFixed(3)})`;
+        ctx.fillRect(faceGlow.x, faceGlow.y, faceGlow.w, faceGlow.h);
       },
     };
   }
 
 
   // Ekstra piksel-sanat derinlik ve detay katmanları
-  const origSunsetFrame = sunset.frame;
-  sunset.frame = function (ctx, W, H, t) {
-    origSunsetFrame(ctx, W, H, t);
-    // Yavaşça süzülen pikselli bulutlar
-    ctx.fillStyle = "rgba(255, 196, 150, 0.22)";
-    for (let i = 0; i < 4; i++) {
-      const cx = Math.floor(((t * (3 + i) + i * 70) % (W + 40)) - 20);
-      const cy = 18 + i * 9;
-      ctx.fillRect(cx, cy, 18 + i * 4, 3);
-      ctx.fillRect(cx + 4, cy - 2, 10 + i * 2, 2);
-    }
-    // Deniz üzerinde titreşen yakamozlar
-    for (let i = 0; i < 14; i++) {
-      const rx = Math.floor(W * 0.35 + ((i * 19 + Math.sin(t * 2 + i) * 6) % (W * 0.3)));
-      const ry = Math.floor(H * 0.68 + (i % 5) * 4);
-      const alpha = 0.25 + 0.25 * Math.sin(t * 3.5 + i * 1.3);
-      ctx.fillStyle = `rgba(255, 210, 130, ${alpha.toFixed(2)})`;
-      ctx.fillRect(rx, ry, 4 + (i % 3), 1);
-    }
-    // Uzaktan geçen pikselli martı silüetleri
-    ctx.fillStyle = "rgba(25, 18, 35, 0.75)";
-    for (let b = 0; b < 3; b++) {
-      const bx = Math.floor(((t * 8 + b * 45) % (W + 20)) - 10);
-      const by = 26 + b * 7 + Math.round(Math.sin(t * 4 + b) * 1.5);
-      const flap = Math.sin(t * 7 + b) > 0 ? -1 : 1;
-      ctx.fillRect(bx, by, 1, 1);
-      ctx.fillRect(bx - 2, by + flap, 2, 1);
-      ctx.fillRect(bx + 1, by + flap, 2, 1);
-    }
-  };
+  function enhanceSunset(scene) {
+    const origSunsetFrame = scene.frame;
+    scene.frame = function (ctx, W, H, t) {
+      origSunsetFrame(ctx, W, H, t);
 
-  const origRainFrame = rainPavilion.frame;
-  rainPavilion.frame = function (ctx, W, H, t) {
-    origRainFrame(ctx, W, H, t);
-    // Çardak çatısından süzülen su damlaları & su birikintisi halkaları
-    for (let i = 0; i < 6; i++) {
-      const dx = Math.floor(W * 0.24 + i * 26);
-      const dy = Math.floor((t * 36 + i * 17) % (H * 0.55)) + Math.floor(H * 0.32);
-      ctx.fillStyle = "rgba(165, 215, 255, 0.45)";
-      ctx.fillRect(dx, dy, 1, 2);
-      const ring = Math.floor((t * 6 + i * 0.7) % 4);
-      ctx.fillStyle = `rgba(165, 215, 255, ${(0.32 - ring * 0.07).toFixed(2)})`;
-      ctx.fillRect(dx - ring, Math.floor(H * 0.88), ring * 2 + 1, 1);
-    }
-    // Rüzgârla sallanan sarmaşık yaprakları
-    const sway = Math.round(Math.sin(t * 2.2) * 1.5);
-    ctx.fillStyle = "rgba(42, 92, 62, 0.85)";
-    for (let l = 0; l < 5; l++) {
-      ctx.fillRect(Math.floor(W * 0.22) + l * 4 + sway, Math.floor(H * 0.28) + (l % 2) * 3, 2, 2);
-    }
-    // Ekran ışığının masa ve yüze vuran canlı parıltısı
-    const glow = 0.08 + 0.05 * Math.sin(t * 5.2);
-    ctx.fillStyle = `rgba(120, 210, 255, ${glow.toFixed(2)})`;
-    ctx.fillRect(Math.floor(W * 0.44), Math.floor(H * 0.56), 22, 10);
-  };
+      // Yüksek bulutlar ufuk boyunca farklı hızlarla süzülür.
+      const scale = W / 480;
+      const clouds = [
+        { y: 0.07, width: 28, speed: 5.2, offset: 18 },
+        { y: 0.14, width: 38, speed: 3.7, offset: 126 },
+        { y: 0.22, width: 30, speed: 4.6, offset: 252 },
+        { y: 0.29, width: 44, speed: 2.8, offset: 354 },
+      ];
+      clouds.forEach((cloud) => {
+        const width = Math.round(cloud.width * scale);
+        const span = W + width * 2;
+        const x = Math.floor(((t * cloud.speed * scale + cloud.offset * scale) % span) - width);
+        const y = Math.round(H * cloud.y);
+        ctx.fillStyle = "rgba(94, 55, 76, 0.62)";
+        ctx.fillRect(x, y + 2, width, Math.max(1, Math.round(3 * scale)));
+        ctx.fillRect(x + Math.round(width * 0.14), y, Math.round(width * 0.7), Math.max(1, Math.round(3 * scale)));
+        ctx.fillRect(x + Math.round(width * 0.34), y - Math.max(1, Math.round(2 * scale)), Math.round(width * 0.38), Math.max(1, Math.round(2 * scale)));
+        ctx.fillStyle = "rgba(255, 203, 145, 0.62)";
+        ctx.fillRect(x + Math.round(width * 0.22), y - 1, Math.round(width * 0.38), Math.max(1, Math.round(scale)));
+      });
 
-  const origSnowFrame = snowWindow.frame;
-  snowWindow.frame = function (ctx, W, H, t) {
-    origSnowFrame(ctx, W, H, t);
-    // Pencere pervazında dumanı tüten sıcak kupa
-    const mx = Math.floor(W * 0.32);
-    const my = Math.floor(H * 0.64);
-    ctx.fillStyle = "#d9c3b0";
-    ctx.fillRect(mx, my, 5, 5);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
-    for (let s = 0; s < 3; s++) {
-      const sy = my - 2 - Math.floor((t * 5 + s * 2) % 7);
-      const sx = mx + 1 + Math.round(Math.sin(t * 3 + s) * 1);
-      ctx.fillRect(sx, sy, 1, 1);
-    }
-    // Rüzgârla savrulan farklı boyutlarda kar taneleri
-    ctx.fillStyle = "rgba(240, 248, 255, 0.72)";
-    for (let f = 0; f < 10; f++) {
-      const fx = Math.floor((f * 23 + t * 11 + Math.sin(t + f) * 5) % (W * 0.45)) + Math.floor(W * 0.14);
-      const fy = Math.floor((f * 13 + t * 14) % (H * 0.46)) + Math.floor(H * 0.16);
-      ctx.fillRect(fx, fy, f % 3 === 0 ? 2 : 1, f % 3 === 0 ? 2 : 1);
-    }
-  };
+      // Güneşin yansıması denizde titreşerek genişler ve daralır.
+      for (let i = 0; i < 20; i += 1) {
+        const phase = t * 1.6 + i * 1.17;
+        const drift = Math.sin(phase) * W * 0.14;
+        const x = Math.round(W * 0.5 + drift + ((i % 5) - 2) * scale * 2);
+        const y = Math.round(H * (0.52 + (i % 7) * 0.062) + Math.sin(phase * 0.7) * scale * 2);
+        const alpha = 0.14 + 0.22 * (0.5 + 0.5 * Math.sin(phase * 1.3));
+        ctx.fillStyle = `rgba(255, 210, 130, ${alpha.toFixed(3)})`;
+        ctx.fillRect(x, y, Math.round((3 + (i % 4)) * scale), Math.max(1, Math.round(scale)));
+      }
+
+      // Uzak martılar küçük, koyu V biçimli silüetlerle ufuk üstünde süzülür.
+      ctx.fillStyle = "rgba(35, 20, 39, 0.92)";
+      for (let b = 0; b < 4; b += 1) {
+        const span = W + Math.round(18 * scale);
+        const bx = Math.floor(((t * (6 + b * 0.7) * scale + b * W * 0.24) % span) - 9 * scale);
+        const by = Math.round(H * (0.14 + b * 0.045) + Math.sin(t * 3.8 + b) * scale * 1.5);
+        const wingY = Math.sin(t * 6.5 + b) > 0 ? -1 : 1;
+        const wingSpan = Math.round((4 + (b % 2)) * scale);
+        ctx.fillRect(bx, by, Math.max(2, Math.round(2 * scale)), Math.max(1, Math.round(scale)));
+        ctx.fillRect(bx - wingSpan, by + wingY, wingSpan, Math.max(1, Math.round(scale)));
+        ctx.fillRect(bx + Math.round(2 * scale), by + wingY, wingSpan, Math.max(1, Math.round(scale)));
+      }
+    };
+    return scene;
+  }
+
+  function enhanceRain(scene) {
+    const origRainFrame = scene.frame;
+    scene.frame = function (ctx, W, H, t) {
+      origRainFrame(ctx, W, H, t);
+      const P = unit(W, H);
+
+      // Çatı saçağından damlalar kopar; bazıları zemine ulaşarak küçük sıçramalar bırakır.
+      for (let i = 0; i < 6; i += 1) {
+        const dx = Math.floor(W * 0.24 + i * 26);
+        const dy = Math.floor((t * 36 + i * 17) % (H * 0.55)) + Math.floor(H * 0.32);
+        ctx.fillStyle = "rgba(165, 215, 255, 0.48)";
+        ctx.fillRect(dx, dy, 1, 2);
+      }
+
+      // Tahta zeminde farklı derinliklerde büyüyüp sönen pikselli su halkaları.
+      const puddles = [
+        { x: 0.1, y: 0.92, phase: 0.04 },
+        { x: 0.27, y: 0.89, phase: 0.31 },
+        { x: 0.44, y: 0.95, phase: 0.57 },
+        { x: 0.67, y: 0.91, phase: 0.76 },
+        { x: 0.88, y: 0.94, phase: 0.18 },
+      ];
+      puddles.forEach((puddle) => {
+        const phase = (t * 0.62 + puddle.phase) % 1;
+        const radius = Math.max(P, Math.round(P * (1.2 + phase * 3.4)));
+        const cx = Math.round(W * puddle.x);
+        const cy = Math.round(H * puddle.y);
+        ctx.fillStyle = `rgba(165, 215, 255, ${(0.24 * (1 - phase)).toFixed(3)})`;
+        ctx.fillRect(cx - radius, cy, radius * 2 + 1, 1);
+        if (radius > P) {
+          ctx.fillRect(cx - radius + P, cy - 1, Math.max(1, radius * 2 - P * 2), 1);
+          ctx.fillRect(cx - radius, cy + 1, P, 1);
+          ctx.fillRect(cx + radius - P, cy + 1, P, 1);
+        }
+      });
+
+      // Rüzgârla sallanan sarmaşık yaprakları.
+      const sway = Math.round(Math.sin(t * 2.2) * 1.5);
+      ctx.fillStyle = "rgba(42, 92, 62, 0.85)";
+      for (let l = 0; l < 5; l += 1) {
+        ctx.fillRect(Math.floor(W * 0.22) + l * 4 + sway, Math.floor(H * 0.28) + (l % 2) * 3, 2, 2);
+      }
+
+    };
+    return scene;
+  }
+
+  function enhanceSnow(scene) {
+    const origSnowFrame = scene.frame;
+    scene.frame = function (ctx, W, H, t) {
+      origSnowFrame(ctx, W, H, t);
+      // Rüzgârla savrulan parlak taneler, camın dışındaki kış manzarasını güçlendirir.
+      ctx.fillStyle = "rgba(240, 248, 255, 0.72)";
+      for (let f = 0; f < 12; f += 1) {
+        const fx = Math.floor((f * 23 + t * 11 + Math.sin(t + f) * 5) % (W * 0.42)) + Math.floor(W * 0.1);
+        const fy = Math.floor((f * 13 + t * 14) % (H * 0.46)) + Math.floor(H * 0.12);
+        ctx.fillRect(fx, fy, f % 3 === 0 ? 2 : 1, f % 3 === 0 ? 2 : 1);
+      }
+    };
+    return scene;
+  }
+
+  const createSunset = () => enhanceSunset(sunset());
+  const createRain = () => enhanceRain(rainPavilion());
+  const createSnow = () => enhanceSnow(snowWindow());
 
   return {
-    sunset: sunset,
-    rain: rainPavilion,
-    snow: snowWindow,
+    sunset: createSunset,
+    rain: createRain,
+    snow: createSnow,
     /** Sahne sırası ve etiketleri (arayüz düğmeleri buradan üretilir). */
     list: [
       { id: "sunset", label: "Gün Batımı" },
@@ -1030,9 +1157,9 @@
       { id: "snow", label: "Karlı Oda" },
     ],
     create(id) {
-      if (id === "rain") return rainPavilion();
-      if (id === "snow") return snowWindow();
-      return sunset();
+      if (id === "rain") return createRain();
+      if (id === "snow") return createSnow();
+      return createSunset();
     },
   };
 });

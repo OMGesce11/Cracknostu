@@ -130,10 +130,41 @@ test("kimlik: site istemcisinde oda/PeerJS kodu kalmadı", () => {
   assert.match(cobrowse, /exportRecoveryKey/);
 });
 
+test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür", () => {
+  const indexes = [...html.matchAll(/<p class="feature-index">(\d{2})/g)].map((match) => match[1]);
+  assert.deepEqual(indexes, ["01", "02", "03", "04", "05", "06", "07"]);
+  assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
+});
+
+test("cache: yerel stil ve betikler v5 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=5"\s*\/>/);
+  for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
+    assert.ok(html.includes(`<script src="${file}?v=5" defer></script>`), `${file} v5 bağlantısı eksik`);
+  }
+});
+
+test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez görünür", () => {
+  assert.equal((html.match(/data-demo="cipher"/g) || []).length, 1);
+  assert.match(html, /cracknostu:\/\/sifre-kasasi/);
+  assert.match(html, /“Gizli notum: 1453”/);
+  assert.match(html, /data-cipher-symbols/);
+  assert.match(html, /AES-256-GCM/);
+  for (const name of ["GitHub Hesabı", "Kişisel Notlar", "Yerel Kimlik Anahtarı"]) {
+    assert.equal((html.match(new RegExp(name, "g")) || []).length, 1, `${name} yinelenmemeli`);
+  }
+  assert.match(html, /Mühürlü 🔒/);
+  assert.equal((html.match(/Çözüldü ✓/g) || []).length, 2);
+  assert.match(app, /cipher\(frame\)/);
+  assert.match(css, /\.cipher-live-panel\[data-cipher-stage="sealed"\]/);
+});
+
 /* ------------------------------------------------------------- 4. sahneler */
 
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
-  assert.match(html, /<script src="scenes\.js" defer><\/script>\s*<script src="app\.js" defer>/);
+  assert.match(
+    html,
+    /<script src="scenes\.js\?v=5" defer><\/script>\s*<script src="app\.js\?v=5" defer><\/script>\s*<script src="cobrowse\.js\?v=5" defer>/,
+  );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
   const labels = ["Gün Batımı", "Yağmurlu Çardak", "Karlı Oda"];
@@ -161,6 +192,11 @@ test("sahneler: modül üç sahneyi de build/frame ile sunar", async () => {
   }
   assert.match(scenesSource, /function rainPavilion/, "yağmur sahnesi eksik");
   assert.match(scenesSource, /function snowWindow/, "kar sahnesi eksik");
+  assert.match(scenesSource, /Uzak martılar/);
+  assert.match(scenesSource, /const puddles = \[/);
+  assert.match(scenesSource, /const pines = \[/);
+  assert.match(scenesSource, /Sıcak kupa, kar tutmuş pencere pervazında/);
+  assert.match(scenesSource, /facePulse/);
 });
 
 /* ---------------------------------------------------------------- 5. metin */
