@@ -190,12 +190,271 @@ export type AppearanceCursor = {
   cursorUrl: string;
 };
 
+/**
+ * **Gelişmiş kişiselleştirme (ince ayar)**: ölçü, yüzey, tipografi, etkileşim
+ * ve arka plan filtreleri. Her alan bir CSS değişkenine (`--cn-…`) yazılır;
+ * `ADVANCED_SPECS` tek kaynaktır (aralık, varsayılan, etiket).
+ *
+ * Toplam kişiselleştirme sayısı bu grupla **100'ün üzerine** çıkar; hepsi
+ * gerçekten arayüzü değiştirir, süs değildir.
+ */
+export type AppearanceAdvanced = {
+  /* Buton, kart, giriş ve panel şekilleri */
+  buttonRadius: number;
+  buttonHeight: number;
+  buttonPadding: number;
+  cardRadius: number;
+  inputRadius: number;
+  panelRadius: number;
+  tabRadius: number;
+  tabGap: number;
+  tabPadding: number;
+  toolbarGap: number;
+  sidebarRadius: number;
+  /* Yüzey ve gölge */
+  dividerOpacity: number;
+  borderOpacity: number;
+  surfaceSaturation: number;
+  hoverLift: number;
+  activeScale: number;
+  popoverShadowBlur: number;
+  popoverShadowOpacity: number;
+  panelBlur: number;
+  menuBlur: number;
+  sidebarOpacity: number;
+  tabbarOpacity: number;
+  toolbarOpacity: number;
+  /* Tipografi */
+  headingWeight: number;
+  headingTracking: number;
+  paragraphSpacing: number;
+  listSpacing: number;
+  /* Etkileşim */
+  selectionOpacity: number;
+  linkUnderline: boolean;
+  scrollbarRadius: number;
+  scrollbarOpacity: number;
+  cursorTrail: number;
+  cursorBlinkRate: number;
+  transitionEasing: string;
+  glowSpread: number;
+  /* Arka plan filtreleri */
+  vignette: number;
+  noiseOpacity: number;
+  /* Kabuk arka plan görselleri (kenar çubuğu + sekme çubuğu) */
+  chromeSidebarImage: string;
+  chromeSidebarFit: string;
+  chromeSidebarOpacity: number;
+  chromeTabbarImage: string;
+  chromeTabbarFit: string;
+  chromeTabbarOpacity: number;
+  chromeTabbarDim: number;
+};
+
+
+/* ------------------------------------------------------------------ *
+ * Gelişmiş seçenek kayıt defteri (tek kaynak)
+ * ------------------------------------------------------------------ */
+
+/** Görsel yerleşim kipleri (kenar çubuğu/sekme çubuğu görseli). */
+export const IMAGE_FITS: { id: string; label: string; size: string; repeat: string }[] = [
+  { id: "cover", label: "Kapla", size: "cover", repeat: "no-repeat" },
+  { id: "contain", label: "Sığdır", size: "contain", repeat: "no-repeat" },
+  { id: "tile", label: "Döşe", size: "auto", repeat: "repeat" },
+  { id: "stretch", label: "Yatay ger", size: "100% 100%", repeat: "no-repeat" },
+];
+
+/** Geçiş eğrileri. */
+export const EASING_OPTIONS: { id: string; label: string; css: string }[] = [
+  { id: "ease-out", label: "Yumuşak çıkış", css: "ease-out" },
+  { id: "ease-in-out", label: "Dengeli", css: "ease-in-out" },
+  { id: "linear", label: "Doğrusal", css: "linear" },
+  { id: "spring", label: "Yay", css: "cubic-bezier(0.34, 1.56, 0.64, 1)" },
+  { id: "snap", label: "Keskin", css: "cubic-bezier(0.2, 0.9, 0.1, 1)" },
+];
+
+export type AdvancedSpec =
+  | { kind: "number"; min: number; max: number; step: number; unit?: string; default: number; label: string; tab: AppearanceTabId }
+  | { kind: "boolean"; default: boolean; label: string; tab: AppearanceTabId }
+  | { kind: "enum"; options: { id: string; label: string }[]; default: string; label: string; tab: AppearanceTabId }
+  | { kind: "text"; default: string; max: number; label: string; tab: AppearanceTabId; placeholder?: string };
+
+const num = (
+  label: string,
+  min: number,
+  max: number,
+  step: number,
+  value: number,
+  tab: AppearanceTabId,
+  unit?: string,
+): AdvancedSpec => ({ kind: "number", label, min, max, step, default: value, tab, unit });
+
+const fit = (label: string, value: string, tab: AppearanceTabId): AdvancedSpec => ({
+  kind: "enum",
+  label,
+  options: IMAGE_FITS.map((item) => ({ id: item.id, label: item.label })),
+  default: value,
+  tab,
+});
+
+/**
+ * 45 gelişmiş seçeneğin tamamı: aralık, varsayılan ve sekme bilgisi.
+ * Arayüz bu kayıttan üretilir; testler eksiksizliği buradan doğrular.
+ */
+export const ADVANCED_SPECS: Record<keyof AppearanceAdvanced, AdvancedSpec> = {
+  buttonRadius: num("Buton köşeleri", 0, 26, 1, 8, "ui", "px"),
+  buttonHeight: num("Buton yüksekliği", 28, 48, 1, 36, "ui", "px"),
+  buttonPadding: num("Buton iç boşluğu", 4, 20, 1, 10, "ui", "px"),
+  cardRadius: num("Kart köşeleri", 0, 30, 1, 16, "ui", "px"),
+  inputRadius: num("Giriş köşeleri", 0, 26, 1, 12, "ui", "px"),
+  panelRadius: num("Panel köşeleri", 0, 30, 1, 16, "ui", "px"),
+  tabRadius: num("Sekme köşeleri", 0, 26, 1, 10, "ui", "px"),
+  tabGap: num("Sekme aralığı", 0, 12, 1, 4, "ui", "px"),
+  tabPadding: num("Sekme iç boşluğu", 4, 18, 1, 10, "ui", "px"),
+  toolbarGap: num("Araç çubuğu aralığı", 0, 18, 1, 4, "ui", "px"),
+  sidebarRadius: num("Kenar çubuğu köşeleri", 0, 30, 1, 16, "ui", "px"),
+
+  dividerOpacity: num("Ayırıcı saydamlığı", 0, 1, 0.05, 1, "ui"),
+  borderOpacity: num("Kenarlık saydamlığı", 0.1, 1, 0.05, 1, "ui"),
+  surfaceSaturation: num("Yüzey doygunluğu", 0, 200, 5, 100, "ui", "%"),
+  hoverLift: num("Fare kalkışı", 0, 8, 1, 2, "ui", "px"),
+  activeScale: num("Basılı küçülme", 0.92, 1, 0.01, 0.99, "ui"),
+  popoverShadowBlur: num("Popover gölge bulanıklığı", 0, 80, 2, 34, "ui", "px"),
+  popoverShadowOpacity: num("Popover gölge yoğunluğu", 0, 1, 0.05, 0.55, "ui"),
+  panelBlur: num("Panel cam bulanıklığı", 0, 40, 1, 0, "ui", "px"),
+  menuBlur: num("Menü cam bulanıklığı", 0, 40, 1, 0, "ui", "px"),
+  sidebarOpacity: num("Kenar çubuğu saydamlığı", 0.3, 1, 0.05, 1, "ui"),
+  tabbarOpacity: num("Sekme çubuğu saydamlığı", 0.3, 1, 0.05, 1, "ui"),
+  toolbarOpacity: num("Araç çubuğu saydamlığı", 0.3, 1, 0.05, 1, "ui"),
+
+  headingWeight: num("Başlık kalınlığı", 400, 800, 50, 500, "type"),
+  headingTracking: num("Başlık harf aralığı", -0.06, 0.12, 0.005, -0.03, "type", "em"),
+  paragraphSpacing: num("Paragraf aralığı", 0.6, 2.2, 0.1, 1, "type", "×"),
+  listSpacing: num("Liste aralığı", 0, 1.4, 0.1, 0.4, "type", "×"),
+
+  selectionOpacity: num("Seçim vurgusu", 0, 1, 0.05, 0.18, "ui"),
+  linkUnderline: { kind: "boolean", label: "Bağlantı alt çizgisi", default: false, tab: "ui" },
+  scrollbarRadius: num("Kaydırma köşeleri", 0, 999, 1, 999, "ui", "px"),
+  scrollbarOpacity: num("Kaydırma yoğunluğu", 0.2, 1, 0.05, 0.55, "ui"),
+  cursorTrail: num("İmleç izi", 0, 8, 1, 0, "ui", "px"),
+  cursorBlinkRate: num("İmleç yanıp sönme", 0.5, 3, 0.1, 1.6, "ui", "s"),
+  transitionEasing: {
+    kind: "enum",
+    label: "Geçiş eğrisi",
+    options: EASING_OPTIONS.map((item) => ({ id: item.id, label: item.label })),
+    default: "ease-out",
+    tab: "ui",
+  },
+  glowSpread: num("Parlama yayılımı", 0, 40, 1, 12, "ui", "px"),
+
+  vignette: num("Köşe karartması", 0, 0.85, 0.05, 0, "background"),
+  noiseOpacity: num("Film greni", 0, 0.4, 0.02, 0, "background"),
+
+  chromeSidebarImage: {
+    kind: "text",
+    label: "Kenar çubuğu görseli (URL veya dosya)",
+    default: "",
+    max: 400000,
+    tab: "background",
+    placeholder: "https://…/foto.jpg",
+  },
+  chromeSidebarFit: fit("Kenar çubuğu yerleşimi", "cover", "background"),
+  chromeSidebarOpacity: num("Kenar çubuğu görsel saydamlığı", 0, 1, 0.05, 1, "background"),
+  chromeTabbarImage: {
+    kind: "text",
+    label: "Sekme çubuğu görseli (URL veya dosya)",
+    default: "",
+    max: 400000,
+    tab: "background",
+    placeholder: "https://…/bant.gif",
+  },
+  chromeTabbarFit: fit("Sekme çubuğu yerleşimi", "cover", "background"),
+  chromeTabbarOpacity: num("Sekme çubuğu görsel saydamlığı", 0, 1, 0.05, 1, "background"),
+  chromeTabbarDim: num("Sekme çubuğu karartması", 0, 0.8, 0.05, 0, "background"),
+};
+
+/** Gelişmiş varsayılanlar (kayıttan türetilir). */
+export const ADVANCED_DEFAULTS: AppearanceAdvanced = Object.fromEntries(
+  Object.entries(ADVANCED_SPECS).map(([id, spec]) => [id, spec.default]),
+) as AppearanceAdvanced;
+
+/** Kimlik → CSS değişkeni (`buttonRadius` → `--cn-button-radius`). */
+export function advancedVarName(id: string): string {
+  return `--cn-${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+}
+
+/** Görsel adresini güvenli `url(...)` değerine çevirir. */
+function imageValue(raw: unknown): string {
+  const text = String(raw ?? "").trim();
+  if (!text) return "none";
+  // Tırnak ve parantezler CSS'i bozmasın.
+  return `url("${text.replace(/["\\]/g, "").replace(/[()]/g, "%28").slice(0, 2000)}")`;
+}
+
+/** Gelişmiş ayarları CSS değişkenlerine çevirir. */
+export function advancedVars(settings: AppearanceAdvanced): Record<string, string> {
+  const out: Record<string, string> = {};
+  const read = (id: string, fallback: unknown) =>
+    (settings as unknown as Record<string, unknown>)[id] ?? fallback;
+
+  for (const [id, spec] of Object.entries(ADVANCED_SPECS)) {
+    const value = read(id, spec.default);
+    const variable = advancedVarName(id);
+    if (spec.kind === "number") out[variable] = `${value}${spec.unit ?? ""}`;
+    else if (spec.kind === "boolean") out[variable] = value ? "underline" : "none";
+    else if (spec.kind === "enum") {
+      // Geçiş eğrisi kimliği doğrudan CSS eğrisine çevrilir.
+      if (id === "transitionEasing") {
+        out[variable] = EASING_OPTIONS.find((item) => item.id === value)?.css ?? "ease-out";
+      } else {
+        out[variable] = String(value ?? spec.default);
+      }
+    } else if (id.endsWith("Image")) {
+      out[variable] = imageValue(value);
+    } else out[variable] = String(value ?? "");
+  }
+
+  // Görsel yerleşimi: boyut + tekrar (kenar çubuğu ve sekme çubuğu ayrı).
+  for (const [field, prefix] of [
+    ["chromeSidebarFit", "sidebar"],
+    ["chromeTabbarFit", "tabbar"],
+  ] as const) {
+    const selected = IMAGE_FITS.find((item) => item.id === read(field, "cover")) ?? IMAGE_FITS[0];
+    out[`--cn-chrome-${prefix}-image-size`] = selected.size;
+    out[`--cn-chrome-${prefix}-image-repeat`] = selected.repeat;
+  }
+  return out;
+}
+
+/** Bozuk kayıtları güvenli varsayılana tamamlar. */
+export function normalizeAdvanced(input: unknown): AppearanceAdvanced {
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const out = { ...ADVANCED_DEFAULTS } as AppearanceAdvanced;
+  const target = out as unknown as Record<string, unknown>;
+
+  for (const [id, spec] of Object.entries(ADVANCED_SPECS)) {
+    const value = raw[id];
+    if (spec.kind === "number") {
+      target[id] = pickNumber(value, spec.default, [spec.min, spec.max]);
+    } else if (spec.kind === "boolean") {
+      target[id] = typeof value === "boolean" ? value : spec.default;
+    } else if (spec.kind === "enum") {
+      const allowed = spec.options.map((option) => option.id);
+      target[id] = typeof value === "string" && allowed.includes(value) ? value : spec.default;
+    } else {
+      target[id] = typeof value === "string" ? value.slice(0, spec.max) : spec.default;
+    }
+  }
+  return out;
+}
+
 export type AppearanceSettings = AppearanceColors &
   AppearanceTypography &
   AppearanceShape &
   AppearanceBackground &
   AppearanceMotion &
-  AppearanceCursor & {
+  AppearanceCursor &
+  AppearanceAdvanced & {
     /** Seçili tema paketinin kimliği. */
     themeId: string;
   };
@@ -444,6 +703,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   cursorStyle: "default",
   cursorSize: 18,
   cursorUrl: "",
+  ...ADVANCED_DEFAULTS,
 };
 
 /** Sayısal aralıklar: normalizasyonda ve arayüzde kaydırıcı sınırı olarak kullanılır. */
@@ -516,6 +776,7 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
     typeof value === "string" ? value.slice(0, maxLength) : fallback;
 
   return {
+    ...normalizeAdvanced(raw),
     themeId: THEME_PACKS.some((pack) => pack.id === raw.themeId) ? String(raw.themeId) : base.themeId,
     colorWindow: pickColor(raw.colorWindow, base.colorWindow),
     colorContent: pickColor(raw.colorContent, base.colorContent),
@@ -719,6 +980,8 @@ export function appearanceVars(settings: AppearanceSettings): Record<string, str
     "--cn-bg-angle": `${settings.backgroundAngle}deg`,
     "--cn-bg-pattern-size": `${settings.backgroundPatternScale}px`,
     "--cn-bg-pattern-opacity": String(settings.backgroundPatternOpacity),
+    // Gelişmiş ince ayarlar (45 seçenek) — hepsi CSS değişkeni.
+    ...advancedVars(settings),
     "--cn-bg-pattern-color": settings.backgroundPatternColor,
     "--cn-bg-texture-opacity": String(settings.backgroundTextureOpacity),
     "--cn-bg-dim": String(settings.backgroundDim),
@@ -824,6 +1087,37 @@ export function appearanceExtraCss(settings: AppearanceSettings): string {
     // Geçiş hızı tüm geçişlere uygulanır
     `[data-glass] { --cn-transition: ${settings.transitionSpeed}s; }`,
     TRANSITION_KEYFRAMES,
+    // Gelişmiş ince ayarlar (hepsi CSS değişkenlerinden okunur).
+    `button, [role="button"] { border-radius: var(--cn-button-radius, 8px); padding-left: max(var(--cn-button-padding, 10px), 0.5rem); padding-right: max(var(--cn-button-padding, 10px), 0.5rem); }`,
+    `[data-address-bar], input, textarea, select { border-radius: var(--cn-input-radius, 12px); }`,
+    `[data-tab] { border-radius: var(--cn-tab-radius, 10px); padding-left: var(--cn-tab-padding, 10px); padding-right: var(--cn-tab-padding, 10px); }`,
+    `[data-tab-bar] { gap: var(--cn-tab-gap, 4px); }`,
+    `[data-toolbar] [data-toolbar-icons] { gap: var(--cn-toolbar-gap, 4px); }`,
+    `[data-glass] { border-radius: var(--cn-panel-radius, 16px); }`,
+    `[data-sidebar-shell] { border-radius: var(--cn-sidebar-radius, 16px); overflow: hidden; opacity: var(--cn-sidebar-opacity, 1); }`,
+    `[data-tab-bar] { opacity: var(--cn-tabbar-opacity, 1); }`,
+    `[data-toolbar] { opacity: var(--cn-toolbar-opacity, 1); }`,
+    `button:hover:not(:disabled) { transform: translateY(calc(-1 * var(--cn-hover-lift, 2px))); }`,
+    `button:active:not(:disabled) { transform: scale(var(--cn-active-scale, 0.99)); }`,
+    `[data-main-menu], [data-cobrowse-panel], [data-mobile-sheet] > div { box-shadow: 0 calc(var(--cn-popover-shadow-blur, 34px) * 0.5) var(--cn-popover-shadow-blur, 34px) rgba(11, 32, 51, var(--cn-popover-shadow-opacity, 0.55)); }`,
+    `main[data-glass] { backdrop-filter: blur(calc(var(--cn-blur, 0px) + var(--cn-panel-blur, 0px))); -webkit-backdrop-filter: blur(calc(var(--cn-blur, 0px) + var(--cn-panel-blur, 0px))); }`,
+    `[data-main-menu] { backdrop-filter: blur(var(--cn-menu-blur, 0px)); -webkit-backdrop-filter: blur(var(--cn-menu-blur, 0px)); }`,
+    `[data-heading], h1, h2, h3 { font-weight: var(--cn-heading-weight, 500); letter-spacing: var(--cn-heading-tracking, -0.03em); }`,
+    `p { margin-block: calc((var(--cn-paragraph-spacing, 1) - 1) * 0.5em); }`,
+    `[data-participant], li { padding-block: calc((var(--cn-list-spacing, 0.4) - 0.4) * 0.25rem); }`,
+    `::selection { background: var(--color-accent); opacity: var(--cn-selection-opacity, 0.18); }`,
+    `a { text-decoration: var(--cn-link-underline, none); text-underline-offset: 2px; }`,
+    `[data-tab-bar]::-webkit-scrollbar-thumb, .scroll-quiet::-webkit-scrollbar-thumb { border-radius: var(--cn-scrollbar-radius, 999px); }`,
+    `main[data-page-anim] { animation-timing-function: var(--cn-transition-easing, ease-out); }`,
+    `html { --cn-glow: var(--cn-glow-spread, 12px); --cn-cursor-blink: var(--cn-cursor-blink-rate, 1.6s); }`,
+    ...[
+      settings.vignette > 0
+        ? `body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(4, 14, 26, ${settings.vignette}) 100%); }`
+        : "",
+      settings.noiseOpacity > 0
+        ? `body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: ${settings.noiseOpacity}; background-image: repeating-conic-gradient(#0b2033 0% 25%, #6f8ba6 0% 50%); background-size: 3px 3px; mix-blend-mode: overlay; }`
+        : "",
+    ].filter(Boolean),
   ];
   if (settings.customCss.trim()) lines.push(`/* kullanıcı CSS */\n${settings.customCss.trim()}`);
   return lines.join("\n");
@@ -1082,6 +1376,13 @@ export const APPEARANCE_CATALOGUE: AppearanceOption[] = [
   { id: "ui:cursorUrl", label: "Özel imleç adresi", tab: "ui" },
   ...UI_SLIDERS.map<AppearanceOption>((item) => ({ id: `ui:${item.id}`, label: item.label, tab: "ui" })),
   { id: "ui:customCss", label: "Özel CSS", tab: "ui" },
+
+  // Gelişmiş ince ayarlar (45 seçenek) — kayıttan üretilir.
+  ...Object.entries(ADVANCED_SPECS).map<AppearanceOption>(([id, spec]) => ({
+    id: `adv:${id}`,
+    label: spec.label,
+    tab: spec.tab,
+  })),
 ];
 
 /** Sekme başına seçenek sayısı. */

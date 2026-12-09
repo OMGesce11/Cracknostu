@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { resolvePopIndex, shouldReplaceDraft } from "../lib/location";
 import { hostOf } from "../lib/utils";
 import { isVaultUrl } from "../lib/vault";
@@ -26,6 +26,16 @@ export type Tab = {
 };
 
 export type Orientation = "vertical" | "horizontal";
+
+/**
+ * Yükleme göstergesi için **son çare** süresi.
+ *
+ * Ana süreç `did-stop-loading` / `did-finish-load` / `did-navigate-in-page`
+ * olaylarında spinner'ı kapatır; yine de bir olay kaybolursa (askıda kalan
+ * istek, askıya alınmış alt çerçeve) sekme 8 saniye sonra "yükleniyor"
+ * görünmeyi bırakır — ikon sonsuza kadar dönmez.
+ */
+export const LOADING_TIMEOUT_MS = 8000;
 
 type BrowserState = {
   tabs: Tab[];
@@ -344,6 +354,19 @@ function initialState(): BrowserState {
 export function useBrowser(engine: SearchEngineId) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const { tabs, activeId, panes, orientation, ratio, rowRatio } = state;
+
+  // 8 sn güvenlik ağı: her yükleme başlangıcı için tek sayaç.
+  const loadingKey = tabs
+    .filter((tab) => tab.loading)
+    .map((tab) => tab.id)
+    .join(",");
+  useEffect(() => {
+    if (!loadingKey) return;
+    const timers = loadingKey
+      .split(",")
+      .map((id) => setTimeout(() => dispatch({ type: "loading", id, loading: false }), LOADING_TIMEOUT_MS));
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, [loadingKey]);
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeId) ?? tabs[0],

@@ -1,6 +1,7 @@
-import { Palette, RotateCcw, Shapes, Sparkles, Type, Wallpaper } from "lucide-react";
+import { ImagePlus, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Wallpaper } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import {
+  ADVANCED_SPECS,
   APPEARANCE_OPTION_COUNT,
   APPEARANCE_TABS,
   APPEARANCE_TAB_COUNTS,
@@ -14,6 +15,7 @@ import {
   TEXTURE_OPTIONS,
   THEME_PACKS,
   packColors,
+  type AdvancedSpec,
   type AppearanceSettings,
   type AppearanceTabId,
   type FontId,
@@ -441,6 +443,24 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
             unit="%"
             onChange={(value) => onChange({ backgroundSaturation: value })}
           />
+
+          <SubTitle icon={ImagePlus} text="Kabuk arka planı (kenar çubuğu + sekme çubuğu)" />
+          <p className="text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/70">
+            Kendi fotoğrafınızı veya GIF'inizi kenar çubuğunun ya da sekme çubuğunun arkasına
+            koyun. Sekme çubuğu yatay olduğu için <span className="font-medium">Kapla</span> kipi
+            taşmayı kırpar; <span className="font-medium">Döşe</span> kipi bandı tekrar eder.
+          </p>
+          <div data-advanced-options="background" className="grid grid-cols-1 gap-1.5">
+            {advancedIds("background").map(([id, spec]) => (
+              <AdvancedOption
+                key={id}
+                id={id}
+                spec={spec}
+                value={(appearance as unknown as Record<string, unknown>)[id]}
+                onChange={(value) => onChange({ [id]: value } as Partial<AppearanceSettings>)}
+              />
+            ))}
+          </div>
         </div>
       </Panel>
 
@@ -658,6 +678,19 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
             multiline
             onChange={(value) => onChange({ customCss: value })}
           />
+
+          <SubTitle icon={SlidersHorizontal} text={`Gelişmiş ince ayarlar (${advancedIds("ui").length})`} />
+          <div data-advanced-options="ui" className="grid grid-cols-1 gap-1.5">
+            {advancedIds("ui").map(([id, spec]) => (
+              <AdvancedOption
+                key={id}
+                id={id}
+                spec={spec}
+                value={(appearance as unknown as Record<string, unknown>)[id]}
+                onChange={(value) => onChange({ [id]: value } as Partial<AppearanceSettings>)}
+              />
+            ))}
+          </div>
         </div>
       </Panel>
 
@@ -665,6 +698,166 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
         Tüm ayarlar anında uygulanır ve bu cihazda saklanır. Varsayılan tema orta gökyüzü
         mavisidir ({DEFAULT_APPEARANCE.colorWindow}); hiçbir yüzey beyaz değildir.
       </p>
+    </div>
+  );
+}
+
+/** Verilen sekmeye ait gelişmiş seçenekler (kimlik + kayıt). */
+function advancedIds(tab: AppearanceTabId): [string, AdvancedSpec][] {
+  return Object.entries(ADVANCED_SPECS).filter(([, spec]) => spec.tab === tab) as [
+    string,
+    AdvancedSpec,
+  ][];
+}
+
+/**
+ * Gelişmiş seçenek satırı: sayı → kaydırıcı, seçenek → segment, metin → giriş.
+ *
+ * Görsel alanlarında ayrıca **dosyadan seç** düğmesi vardır: fotoğraf/GIF
+ * `data:` adresine çevrilip aynı ayara yazılır (en çok ~300 KB).
+ */
+function AdvancedOption({
+  id,
+  spec,
+  value,
+  onChange,
+}: {
+  id: string;
+  spec: AdvancedSpec;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  if (spec.kind === "number") {
+    const numeric = typeof value === "number" ? value : spec.default;
+    return (
+      <div data-advanced={id} className="flex flex-col gap-1 rounded-lg bg-ink/4 px-2 py-1.5">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="truncate text-[calc(10.5px*var(--cn-text))] text-ink">{spec.label}</span>
+          <span className="shrink-0 text-[calc(10px*var(--cn-text))] font-medium tabular-nums text-inkmuted">
+            {numeric}
+            {spec.unit ?? ""}
+          </span>
+        </span>
+        <input
+          type="range"
+          min={spec.min}
+          max={spec.max}
+          step={spec.step}
+          value={numeric}
+          aria-label={spec.label}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-ink/15 accent-[var(--color-accent)]"
+        />
+      </div>
+    );
+  }
+
+  if (spec.kind === "boolean") {
+    const enabled = typeof value === "boolean" ? value : spec.default;
+    return (
+      <div data-advanced={id} className="flex items-center gap-2 rounded-lg bg-ink/4 px-2 py-1.5">
+        <span className="min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] text-ink">
+          {spec.label}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={spec.label}
+          onClick={() => onChange(!enabled)}
+          className={cn(
+            "relative h-4 w-8 shrink-0 rounded-full transition-colors",
+            enabled ? "bg-accent" : "bg-ink/20",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 h-3 w-3 rounded-full bg-surface transition-all",
+              enabled ? "left-4" : "left-0.5",
+            )}
+          />
+        </button>
+      </div>
+    );
+  }
+
+  if (spec.kind === "enum") {
+    const selected = typeof value === "string" ? value : spec.default;
+    return (
+      <div data-advanced={id} className="flex flex-col gap-1 rounded-lg bg-ink/4 px-2 py-1.5">
+        <span className="truncate text-[calc(10.5px*var(--cn-text))] text-ink">{spec.label}</span>
+        <div className="flex flex-wrap gap-1">
+          {spec.options.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => onChange(option.id)}
+              aria-pressed={selected === option.id}
+              className={cn(
+                "rounded-md px-1.5 py-0.5 text-[calc(9.5px*var(--cn-text))] font-medium transition-colors",
+                selected === option.id
+                  ? "bg-accent/15 text-accent ring-1 ring-accent/30"
+                  : "bg-ink/6 text-inkmuted hover:text-ink",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Metin: görsel adresi veya serbest değer + dosyadan seç.
+  const text = typeof value === "string" ? value : spec.default;
+  const isImage = id.endsWith("Image");
+  return (
+    <div data-advanced={id} className="flex flex-col gap-1 rounded-lg bg-ink/4 px-2 py-1.5">
+      <span className="truncate text-[calc(10.5px*var(--cn-text))] text-ink">{spec.label}</span>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={text}
+          placeholder={spec.placeholder}
+          aria-label={spec.label}
+          spellCheck={false}
+          onChange={(event) => onChange(event.target.value.slice(0, spec.max))}
+          className="h-7 min-w-0 flex-1 rounded-md bg-panel px-2 text-[calc(10px*var(--cn-text))] text-ink outline-none ring-1 ring-ink/10 focus:ring-accent/40"
+        />
+        {isImage && (
+          <label
+            title="Dosyadan seç (fotoğraf/GIF)"
+            className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md bg-accent/12 text-accent transition hover:bg-accent/20"
+          >
+            <ImagePlus size={12} strokeWidth={1.5} />
+            <input
+              type="file"
+              accept="image/*,.gif"
+              className="hidden"
+              aria-label={`${spec.label} dosyadan seç`}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                if (file.size > 320 * 1024) {
+                  // localStorage şişmesin: 320 KB üstü kabul edilmez.
+                  onChange("");
+                  return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => {
+                  const result = String(reader.result ?? "");
+                  if (result.startsWith("data:image/")) onChange(result.slice(0, spec.max));
+                };
+                reader.readAsDataURL(file);
+              }}
+            />
+          </label>
+        )}
+      </div>
+      {text.startsWith("data:image/") && (
+        <img src={text} alt="" className="mt-1 h-10 w-full rounded-md object-cover ring-1 ring-ink/10" />
+      )}
     </div>
   );
 }

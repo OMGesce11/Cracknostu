@@ -12,6 +12,12 @@ import { Sidebar } from "./components/Sidebar";
 import { SplitStage } from "./components/SplitStage";
 import { TabStrip } from "./components/TabStrip";
 import { Toolbar } from "./components/Toolbar";
+import { WelcomeSplash } from "./components/WelcomeSplash";
+import { VideoExitDialog } from "./components/VideoExitDialog";
+import { SplitPickerModal } from "./components/SplitPickerModal";
+import { PasswordSavePrompt } from "./components/PasswordSavePrompt";
+import { FloatingTabBubble } from "./components/FloatingTabBubble";
+import { saveCredential } from "./lib/passwordVault";
 import { VaultPage } from "./components/VaultPage";
 import { WebStage } from "./components/WebStage";
 import { ClearDataDialog, type ClearTargets } from "./components/ClearDataDialog";
@@ -130,6 +136,10 @@ import {
   type PaneRect,
 } from "./lib/split";
 import { applyAppearance } from "./lib/appearance";
+import {
+  normalizeCustomShortcuts,
+  type CustomShortcut,
+} from "./lib/customShortcuts";
 import { versionInfo } from "./lib/version";
 import { internalUrl, pageForUrl, type InternalPageId } from "./lib/internal";
 import {
@@ -208,6 +218,11 @@ export default function App() {
   const [snapshotRects, setSnapshotRects] = useState<TabSnapshotRect[]>([]);
   const [seal, setSeal] = useState<SealStatus | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [videoExitPending, setVideoExitPending] = useState<{ label: string; run: () => void; newTabUrl?: string } | null>(null);
+  const [splitPickerOpen, setSplitPickerOpen] = useState(false);
+  const [pendingPassword, setPendingPassword] = useState<{ origin: string; username: string; password: string } | null>(null);
+  const [floatingTab, setFloatingTab] = useState<{ id: string; title: string; url: string } | null>(null);
   const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
   const [sidebarHover, setSidebarHover] = useState(false);
 
@@ -226,6 +241,13 @@ export default function App() {
     // Donma koruması: 2 MB üstü / base64 gömülü kayıt açılışta silinir.
     { accepts: acceptsStoredBackground },
   );
+  /* ---------- Yeni Sekme: kullanıcı kısayolları (5 hazır + özel) ---------- */
+  const [customShortcuts, setCustomShortcuts] = usePersistentJson<CustomShortcut[]>(
+    "cracknostu.home.shortcuts.v1",
+    [],
+    normalizeCustomShortcuts,
+  );
+
   const updateBackground = useCallback(
     (patch: Partial<typeof homeBackground>) =>
       setHomeBackground((current) => normalizeBackground({ ...current, ...patch })),
@@ -2115,6 +2137,8 @@ export default function App() {
       background={homeBackground}
       onBackground={updateBackground}
       compact={compact}
+      customShortcuts={customShortcuts}
+      onShortcuts={setCustomShortcuts}
     />
   );
 
@@ -2368,6 +2392,58 @@ export default function App() {
         htmlFullscreen ? "gap-0 p-0" : compact ? "gap-0 p-0" : "gap-2 p-2",
       )}
     >
+      {welcomeOpen && <WelcomeSplash onDone={() => setWelcomeOpen(false)} />}
+      <FloatingTabBubble
+        tab={floatingTab}
+        onRestore={(id) => {
+          browser.activate(id);
+          setFloatingTab(null);
+        }}
+        onClose={() => setFloatingTab(null)}
+      />
+      <PasswordSavePrompt
+        open={pendingPassword !== null}
+        origin={pendingPassword?.origin ?? ""}
+        username={pendingPassword?.username ?? ""}
+        onDismiss={() => setPendingPassword(null)}
+        onSave={() => {
+          if (pendingPassword) {
+            void saveCredential(pendingPassword.origin, pendingPassword.username, pendingPassword.password);
+          }
+          setPendingPassword(null);
+        }}
+      />
+      <SplitPickerModal
+        open={splitPickerOpen}
+        tabs={browser.tabs.map((t) => ({ id: t.id, title: t.title, url: t.url ?? "" }))}
+        onClose={() => setSplitPickerOpen(false)}
+        onSplitAll={() => {
+          browser.splitGrid();
+        }}
+        onSplitSelected={(ids) => {
+          if (ids.length >= 2) {
+            browser.splitWith(ids[0], "vertical");
+          }
+        }}
+      />
+      <VideoExitDialog
+        open={videoExitPending !== null}
+        onCancel={() => setVideoExitPending(null)}
+        onConfirmLeave={() => {
+          const action = videoExitPending;
+          setVideoExitPending(null);
+          action?.run();
+        }}
+        onOpenNewTab={() => {
+          const action = videoExitPending;
+          setVideoExitPending(null);
+          if (action?.newTabUrl) {
+            void newTab(action.newTabUrl);
+          } else {
+            action?.run();
+          }
+        }}
+      />
       {sidebarVisible && (
         <div
           // Telefonda kenar çubuğu yok; gezinme alta taşındı.

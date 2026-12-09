@@ -91,6 +91,50 @@ function createTabManager({
     return entry ? entry.view.webContents : null;
   }
 
+  /**
+   * Yükleme göstergesini **kesin** olarak kapatır.
+   *
+   * `did-stop-loading`, `did-finish-load` ve `did-navigate-in-page` olayları
+   * aynı yardımcıyı kullanır; SPA geçişlerinde (YouTube Shorts kaydırma,
+   * History API) `did-finish-load` bir daha tetiklenmediği için spinner
+   * sonsuza dönüyordu. Ayrıca 8 sn'lik güvenlik ağı vardır.
+   */
+  function settle(label, entry, url, title) {
+    if (entry.watchdog) {
+      clearTimeout(entry.watchdog);
+      entry.watchdog = null;
+    }
+    if (!entry.loading) {
+      // Zaten durmuşsa yalnız adres/başlık güncellenir (gereksiz yayın yok).
+      if (url && url !== entry.url) {
+        entry.url = url;
+        safeSend(label, "loaded", url, title || entry.title);
+      }
+      return;
+    }
+    entry.loading = false;
+    entry.url = url || entry.url;
+    safeSend(label, "loaded", entry.url, title || entry.title);
+  }
+
+  /** Yükleme başladı: önceki sayaç sıfırlanır, 8 sn'lik güvenlik ağı kurulur. */
+  function markLoading(label, entry, url, title) {
+    if (entry.watchdog) clearTimeout(entry.watchdog);
+    // Güvenlik ağı: ağ askıda kalsa/sayfa olay yaymasa da spinner durur.
+    entry.watchdog = setTimeout(() => {
+      const current = views.get(label);
+      if (!current || !current.loading) return;
+      settle(label, current, current.url, current.title);
+      try {
+        current.view.webContents.stop?.();
+      } catch {
+        /* yoksay */
+      }
+    }, 8000);
+    entry.loading = true;
+    safeSend(label, "loading", url, title);
+  }
+
   function safeSend(label, kind, url, title) {
     emit("tab-event", {
       label,
@@ -219,16 +263,13 @@ function createTabManager({
         entry.url = address;
         safeSend(label, "navigate", address, entry.title);
       }
-      entry.loading = true;
       // Yeni sayfa: eski kare artık yanlış içerik gösterirdi.
       snapshots.delete(label);
-      safeSend(label, "loading", url, entry.title);
+      markLoading(label, entry, url, entry.title);
     });
 
     webContents.on("did-finish-load", () => {
-      entry.loading = false;
-      entry.url = webContents.getURL();
-      safeSend(label, "loaded", entry.url, entry.title);
+      settle(label, entry, webContents.getURL(), entry.title);
 
       // Uykudan dönen sekme: kaydırma konumu geri yüklenir.
       const stored = sleeping.get(label);
@@ -241,6 +282,26 @@ function createTabManager({
       scheduleSnapshot(label);
     });
 
+    // Ağ durdu: yükleme **kesin** biter (çerçeve/alt kaynak olsa da).
+    webContents.on("did-stop-loading", () => {
+      const address = hooks.addressFor(webContents.getURL(), lastAddress.get(label));
+      if (address) lastAddress.set(label, address);
+      settle(label, entry, address || entry.url, webContents.getTitle?.() || entry.title);
+      scheduleSnapshot(label);
+    });
+
+    // SPA geçişi (YouTube Shorts kaydırma, History API): yeni belge yüklenmez
+    // ama sekme "yükleniyor" görünmemeli.
+    webContents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+      if (!isMainFrame) return;
+      const address = hooks.addressFor(url, lastAddress.get(label));
+      if (address) {
+        lastAddress.set(label, address);
+        safeSend(label, "navigate", address, entry.title);
+      }
+      settle(label, entry, address || entry.url, entry.title);
+    });
+
     webContents.on("page-title-updated", (_event, title) => {
       entry.title = title;
       safeSend(label, "title", entry.url, title);
@@ -249,6 +310,7 @@ function createTabManager({
     webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
       if (!isMainFrame) return;
       if (errorCode === -3) return; // ERR_ABORTED: kullanıcı gezinmeyi kendi iptal etti.
+      settle(label, entry, entry.url, entry.title);
       entry.loading = false;
 
       const settings = autoRecoverFor() || {};
