@@ -120,13 +120,13 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
       {/* Arkadaşlarım: kalıcı liste + tek tıkla sesli arama, ortak oturum, P2P dosya */}
       <FriendsPanel
         onVoiceCall={() => {
-          if (state.status === "idle") void onStart();
+          if (state.status === "idle") void api.startHost();
         }}
         onCoBrowseInvite={() => {
-          if (state.status === "idle") void onStart();
+          if (state.status === "idle") void api.startHost();
         }}
         onSendFile={() => {
-          if (state.status === "idle") void onStart();
+          if (state.status === "idle") void api.startHost();
         }}
       />
 
