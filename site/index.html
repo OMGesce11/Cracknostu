@@ -51,7 +51,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=3" />
+    <link rel="stylesheet" href="style.css?v=4" />
   </head>
 
   <body id="top">
@@ -791,85 +791,33 @@
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                   <span class="browser-addr">cracknostu://sifre-kasasi</span>
                 </div>
-                <div class="browser-body" style="padding: 18px; font-family: ui-monospace, monospace; font-size: 12px; color: #94a3b8;">
-                  <div>🔐 <strong style="color: #e2e8f0;">AES-256-GCM</strong> · Cihaza Özgü Anahtar</div>
-                  <div style="margin-top: 6px; color: #38bdf8;">iv: 9f4a2c… → mühürlü: 7b1e9d04c8a2…</div>
+                <div class="browser-body" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
+                  <div style="padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.25);">
+                    <div style="display: flex; justify-content: space-between; color: #94a3b8; font-size: 11px; margin-bottom: 4px;">
+                      <span>Canlı Gizli Dil Dönüşümü</span>
+                      <span style="color: #38bdf8;">AES-256-GCM</span>
+                    </div>
+                    <div style="font-family: ui-monospace, monospace; color: #e2e8f0;">
+                      "Gizli notum: 1453" → <span style="color: #38bdf8;">◈ 7b1e·9d04·c8a2·f109</span>
+                    </div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.65); color: #e2e8f0;">
+                      <span>GitHub Hesabı · ••••••••</span>
+                      <span style="font-size: 11px; color: #4ade80; background: rgba(74, 222, 128, 0.14); padding: 2px 8px; border-radius: 999px;">Çözüldü ✓</span>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.65); color: #e2e8f0;">
+                      <span>Kişisel Notlar [Mühürlü]</span>
+                      <span style="font-size: 11px; color: #38bdf8; background: rgba(56, 189, 248, 0.14); padding: 2px 8px; border-radius: 999px;">Mühürlü 🔒</span>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.65); color: #e2e8f0;">
+                      <span>Özel Anahtar [Yerel Cihaz]</span>
+                      <span style="font-size: 11px; color: #4ade80; background: rgba(74, 222, 128, 0.14); padding: 2px 8px; border-radius: 999px;">Çözüldü ✓</span>
+                    </div>
+                  </div>
                 </div>
               </div>
               <figcaption>AES-256-GCM · Yalnızca senin cihazında çözülür</figcaption>
-            </figure>
-          </article>
-
-
-          <!-- 5. satır: Sol yazı / Sağ ortak oturum -->
-          <article class="feature">
-            <div class="feature-copy" data-reveal>
-              <p class="feature-index">05 · Ortak tarayıcı</p>
-              <h3>Sunucusuz Kimlik ve Çok Kişili Ortak Tarayıcı</h3>
-              <p>
-                Arkadaşların senin sekmelerini canlı izlesin, imleçlerini görsün, sesli sohbete
-                katılsın. Oda kodu tek tıkla kopyalanır; katılımcı sınırı yok. İzlerken mi
-                kalacaklar, tıklayacaklar mı — kararı sen veriyorsun.
-              </p>
-              <ul class="feature-list">
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg>
-                  Web Crypto ECDSA kimlik: <b>CRK-XXXX-XXXX</b>, kurtarma anahtarı iki yönlü.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-cursor" /></svg>
-                  Her katılımcıya renkli, isimli canlı imleç (0–1 oran, DTLS ile).
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-voice" /></svg>
-                  “Sadece İzle” ↔ “Ortak Kullanım” (tıklama &amp; kaydırma izni).
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-lock-open" /></svg>
-                  Ses <b>uçtan uca şifreli</b> (DTLS-SRTP) ve hiçbir sunucuda kaydedilmiyor.
-                </li>
-              </ul>
-              <button class="session-inline" type="button" data-cb-open>
-                Hem uygulamada hem bu sayfada dene
-              </button>
-            </div>
-
-            <figure class="feature-media" data-reveal>
-              <div class="browser" data-demo="session">
-                <div class="browser-bar">
-                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-url">CRK-8Q2M-7T · ortak oturum</span>
-                  <span class="browser-tag">canlı</span>
-                </div>
-                <div class="browser-body cb-mock">
-                  <div class="cb-mock-toolbar" aria-hidden="true">
-                    <span class="cb-mock-pill">Sadece İzle · İmleç Göster</span>
-                    <span class="cb-mock-avatars">
-                      <i style="--c: #d9534f">A</i>
-                      <i style="--c: #1f5ea8">M</i>
-                      <i style="--c: #2e8b57">Z</i>
-                    </span>
-                  </div>
-                  <div class="cb-mock-page" aria-hidden="true">
-                    <span class="cb-mock-line"></span>
-                    <span class="cb-mock-line cb-mock-line--wide"></span>
-                    <span class="cb-mock-line"></span>
-                    <span class="cb-mock-cursor" style="--c: #d9534f; left: 26%; top: 34%">
-                      <svg viewBox="0 0 16 22"><path d="M1 1 L1 18 L5.2 13.9 L8.2 20.4 L11.2 19 L8.2 12.6 L14 12.6 Z" /></svg>
-                      <b>Ada</b>
-                    </span>
-                    <span class="cb-mock-cursor" style="--c: #2e8b57; left: 62%; top: 58%">
-                      <svg viewBox="0 0 16 22"><path d="M1 1 L1 18 L5.2 13.9 L8.2 20.4 L11.2 19 L8.2 12.6 L14 12.6 Z" /></svg>
-                      <b>Zeynep</b>
-                    </span>
-                    <span class="cb-mock-sound" title="uçtan uca şifreli ses">
-                      <svg class="ico" aria-hidden="true"><use href="#i-voice" /></svg>
-                      ses açık · P2P
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <figcaption>Ortak oturum · canlı imleçler, oda kodu, sesli sohbet (uygulamada)</figcaption>
             </figure>
           </article>
         </div>
@@ -1075,8 +1023,8 @@
       </div>
     </div>
 
-    <script src="scenes.js?v=3" defer></script>
-    <script src="app.js?v=3" defer></script>
+    <script src="scenes.js?v=4" defer></script>
+    <script src="app.js?v=4" defer></script>
     <script src="cobrowse.js" defer></script>
   </body>
 </html>
