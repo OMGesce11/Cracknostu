@@ -51,7 +51,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
   </head>
 
   <body id="top">
@@ -335,12 +335,12 @@
       <section class="features" id="ozellikler" aria-labelledby="features-title">
         <div class="container">
           <header class="section-head" data-reveal>
-            <p class="eyebrow">Beş süper güç</p>
+            <p class="eyebrow">Yedi süper güç</p>
             <h2 id="features-title">Tarayıcı değil, senin alanın.</h2>
             <p class="section-lead">
               Cracknostu'nun her parçası tek bir soruyla yazıldı: bu, kullanıcıya ne kazandırıyor?
-              İşte seni bekleyen beş güç — stüdyo, kasa, bölünmüş ekran ve
-              <b>sunucusuz kimlik</b>. Ortak tarayıcı odası ve şifreli ses uygulamada seni bekliyor.
+              İşte seni bekleyen yedi güç — canlı web stüdyosu, gizli dil şifrelemesi,
+              çevrimdışı kasa, bölünmüş ekran, P2P dosya aktarımı, ortak tarayıcı ve gerçek Chrome uzantıları.
             </p>
           </header>
 
@@ -418,12 +418,12 @@
           <!-- 2. satır: Sol video / Sağ yazı -->
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
-              <p class="feature-index">02 · Gizlilik</p>
-              <h3>Cihaza Özgü Gizli Dil ve Tam Gizlilik</h3>
+              <p class="feature-index">02 · Gizli dil şifrelemesi</p>
+              <h3>Cihaza Özgü Gizli Dil Şifrelemesi</h3>
               <p>
-                Hesap açma zorunluluğu ve bulut takibi yok. Geçmişin, şifrelerin ve çevrimdışı
-                kasan; ilk kurulumda sadece senin cihazına özel üretilen benzersiz gizli dille
-                (AES-256-GCM + Zeroize) 64+ karakterlik dinamik kodlara dönüştürülerek korunur.
+                Geçmişin, parolaların ve notların yalnızca kendi cihazında çözülebilen özel sembol
+                diline dönüştürülür; her kayıt <code>AES-256-GCM</code> ile mühürlenir. Anahtar
+                kullanımı bittiğinde bellekten sıfırlanır (<code>Zeroize</code>); hiçbir anahtar buluta çıkmaz.
               </p>
               <ul class="feature-list">
                 <li>
@@ -442,11 +442,11 @@
             </div>
 
             <figure class="feature-media" data-reveal>
-              <div class="browser" data-demo="vault">
+              <div class="browser" data-demo="cipher">
                 <div class="browser-bar">
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-url">cracknostu://kasa</span>
-                  <span class="browser-tag">demo</span>
+                  <span class="browser-addr">cracknostu://sifre-kasasi</span>
+                  <span class="browser-tag">yerel kasa</span>
                 </div>
                 <div class="browser-body">
                   <video
@@ -458,29 +458,74 @@
                     muted
                     playsinline
                     preload="metadata"
-                    aria-label="Şifreli kasa demosu"
+                    aria-label="Gizli dil şifreleme demosu"
                   ></video>
 
-                  <div class="demo-fallback demo-vault" aria-hidden="true">
-                    <div class="terminal">
-                      <div class="terminal-head">
-                        <span class="terminal-title">kasa · aes-256-gcm</span>
-                        <span class="terminal-lock"><svg class="ico"><use href="#i-lock" /></svg></span>
+                  <div class="demo-fallback demo-cipher">
+                    <section
+                      class="cipher-live-panel"
+                      data-cipher-panel
+                      data-cipher-stage="plain"
+                      aria-label="Canlı şifreleme örneği"
+                    >
+                      <div class="cipher-live-head">
+                        <span class="cipher-live-title">
+                          <i class="cipher-live-dot" aria-hidden="true"></i>
+                          Canlı şifreleme
+                        </span>
+                        <span class="cipher-device-label">BU CİHAZ</span>
                       </div>
-                      <div class="terminal-body">
-                        <p class="term-line"><span class="term-prompt">&gt;</span> <span data-vault-plain>bağlantı kuruluyor…</span></p>
-                        <p class="term-line term-muted" data-vault-status>cihaza özgü anahtar bekleniyor</p>
-                        <p class="term-code" data-vault-code></p>
+
+                      <div class="cipher-flow">
+                        <div class="cipher-value cipher-value--plain">
+                          <span class="cipher-label">DÜZ NOT</span>
+                          <span class="cipher-plain" data-cipher-plain>“Gizli notum: 1453”</span>
+                        </div>
+                        <span class="cipher-arrow" aria-hidden="true">→</span>
+                        <div class="cipher-value cipher-value--symbols">
+                          <span class="cipher-label">CİHAZA ÖZGÜ GİZLİ DİL</span>
+                          <span class="cipher-symbols" data-cipher-symbols aria-live="off">◈ ᚦ ⟁ ⋇ ⟡</span>
+                        </div>
                       </div>
-                      <div class="terminal-foot">
-                        <span class="pill">64+ karakter</span>
-                        <span class="pill pill--ghost">nonce: tek kullanım</span>
+
+                      <div class="cipher-seal">
+                        <span class="cipher-lock-mark" aria-hidden="true">🔒</span>
+                        <span class="cipher-seal-copy">
+                          <strong>AES-256-GCM</strong>
+                          <small>Mühürlü şifreli blok</small>
+                        </span>
+                        <span class="cipher-seal-block" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                        <span class="cipher-seal-status" data-cipher-status>Metin hazır</span>
                       </div>
-                    </div>
+                    </section>
+
+                    <section class="cipher-records" aria-label="Şifreli kayıtlar">
+                      <div class="cipher-records-head">
+                        <span>YEREL KAYITLAR</span>
+                        <span>3 KAYIT · BU CİHAZDA</span>
+                      </div>
+                      <div class="cipher-record-list">
+                        <div class="cipher-record">
+                          <span class="cipher-record-icon" aria-hidden="true">◈</span>
+                          <span class="cipher-record-name">GitHub Hesabı <span class="cipher-mask">••••••••</span></span>
+                          <span class="cipher-badge cipher-badge--open">Çözüldü ✓</span>
+                        </div>
+                        <div class="cipher-record">
+                          <span class="cipher-record-icon" aria-hidden="true">◈</span>
+                          <span class="cipher-record-name">Kişisel Notlar <span class="cipher-record-note">[Mühürlü]</span></span>
+                          <span class="cipher-badge cipher-badge--sealed">Mühürlü 🔒</span>
+                        </div>
+                        <div class="cipher-record">
+                          <span class="cipher-record-icon" aria-hidden="true">◈</span>
+                          <span class="cipher-record-name">Yerel Kimlik Anahtarı</span>
+                          <span class="cipher-badge cipher-badge--open">Çözüldü ✓</span>
+                        </div>
+                      </div>
+                    </section>
                   </div>
                 </div>
               </div>
-              <figcaption>Yerel kasa · AES-256-GCM + Zeroize</figcaption>
+              <figcaption>Gizli dil kasası · AES-256-GCM + Zeroize</figcaption>
             </figure>
           </article>
 
@@ -759,67 +804,6 @@
             </figure>
           </article>
 
-          <!-- 8. satır: Sol vitrin / Sağ yazı -->
-          <article class="feature feature--reverse">
-            <div class="feature-copy" data-reveal>
-              <p class="feature-index">08 · Gizli dil şifrelemesi</p>
-              <h3>Cihaza Özgü Gizli Dil Şifrelemesi</h3>
-              <p>
-                Şifrelerini ve çevrimdışı sayfalarını yalnızca senin cihazında çözülebilen özel
-                şifreli dil (<code>AES-256-GCM</code>) ile sakla. Buluta veya üçüncü taraflara
-                hiçbir anahtar çıkmaz.
-              </p>
-              <ul class="feature-list">
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  256-bit AES-GCM donanım destekli yerel şifreleme.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  Otomatik şifre algılama ve kasaya kaydetme.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  Yalnızca bu cihazda çözülebilen mühürlü kayıtlar.
-                </li>
-              </ul>
-            </div>
-
-            <figure class="feature-media" data-reveal>
-              <div class="browser" data-demo="cipher">
-                <div class="browser-bar">
-                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-addr">cracknostu://sifre-kasasi</span>
-                </div>
-                <div class="browser-body" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
-                  <div style="padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.25);">
-                    <div style="display: flex; justify-content: space-between; color: #94a3b8; font-size: 11px; margin-bottom: 4px;">
-                      <span>Canlı Gizli Dil Dönüşümü</span>
-                      <span style="color: #38bdf8;">AES-256-GCM</span>
-                    </div>
-                    <div style="font-family: ui-monospace, monospace; color: #e2e8f0;">
-                      "Gizli notum: 1453" → <span style="color: #38bdf8;">◈ 7b1e·9d04·c8a2·f109</span>
-                    </div>
-                  </div>
-                  <div style="display: flex; flex-direction: column; gap: 6px;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.65); color: #e2e8f0;">
-                      <span>GitHub Hesabı · ••••••••</span>
-                      <span style="font-size: 11px; color: #4ade80; background: rgba(74, 222, 128, 0.14); padding: 2px 8px; border-radius: 999px;">Çözüldü ✓</span>
-                    </div>
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.65); color: #e2e8f0;">
-                      <span>Kişisel Notlar [Mühürlü]</span>
-                      <span style="font-size: 11px; color: #38bdf8; background: rgba(56, 189, 248, 0.14); padding: 2px 8px; border-radius: 999px;">Mühürlü 🔒</span>
-                    </div>
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.65); color: #e2e8f0;">
-                      <span>Özel Anahtar [Yerel Cihaz]</span>
-                      <span style="font-size: 11px; color: #4ade80; background: rgba(74, 222, 128, 0.14); padding: 2px 8px; border-radius: 999px;">Çözüldü ✓</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <figcaption>AES-256-GCM · Yalnızca senin cihazında çözülür</figcaption>
-            </figure>
-          </article>
         </div>
       </section>
 
@@ -1023,8 +1007,8 @@
       </div>
     </div>
 
-    <script src="scenes.js?v=4" defer></script>
-    <script src="app.js?v=4" defer></script>
-    <script src="cobrowse.js" defer></script>
+    <script src="scenes.js?v=5" defer></script>
+    <script src="app.js?v=5" defer></script>
+    <script src="cobrowse.js?v=5" defer></script>
   </body>
 </html>

@@ -133,6 +133,24 @@ test("dom: sayfa hatasız kurulur, köprü ve sahneler hazır", () => {
   assert.ok(calls.fillRect.length > 0, "sahne hiç çizilmedi");
 });
 
+test("dom: gizli dil önizlemesi düz nottan sembollere, mühürlü bloğa geçer", async () => {
+  const panel = doc.querySelector("[data-cipher-panel]");
+  const symbols = doc.querySelector("[data-cipher-symbols]");
+  const status = doc.querySelector("[data-cipher-status]");
+  assert.ok(panel && symbols && status, "canlı şifreleme paneli eksik");
+  assert.equal(panel.dataset.cipherStage, "plain");
+  assert.match(doc.querySelector("[data-cipher-plain]").textContent, /Gizli notum: 1453/);
+
+  await wait(950);
+  assert.equal(panel.dataset.cipherStage, "encoding");
+  assert.equal(status.textContent, "Cihaza özgü semboller");
+
+  await wait(1200);
+  assert.equal(panel.dataset.cipherStage, "sealed");
+  assert.equal(status.textContent, "Blok mühürlendi");
+  assert.match(symbols.textContent, /⟡/);
+});
+
 test("dom: hero gün batımı sahnesiyle açılır ve kareler akar", async () => {
   const canvas = doc.querySelector("#sunset");
   assert.equal(canvas.dataset.scene, "sunset");
