@@ -2222,7 +2222,13 @@ export default function App() {
         onClose={handleCloseTab}
         onNewTab={() => handleNewTab()}
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
+        onDetachBar={() => void invoke("chrome_detach", { kind: "tabbar" })}
+        onFloatTab={(id) => {
+          const t = browser.tabs.find((x) => x.id === id);
+          if (t) setFloatingTab({ id: t.id, title: t.title, url: t.url ?? "" });
+        }}
       />
+      )}
     </div>
   );
 
@@ -2477,7 +2483,9 @@ export default function App() {
             homeActive={!activeUrl && !vaultOpen}
             vaultActive={vaultOpen}
             vaultCount={vaultEntries.length}
+            onDetach={() => void invoke("chrome_detach", { kind: "sidebar" })}
           />
+          )}
         </div>
       )}
 
