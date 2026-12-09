@@ -187,6 +187,30 @@ export function TabStrip({
         <Plus size={16} strokeWidth={1.5} />
       </button>
 
+      {detachedMode && onAttachBar ? (
+        <button
+          type="button"
+          data-tabbar-attach
+          onClick={onAttachBar}
+          title="Sekme çubuğunu ana pencereye geri yerleştir"
+          aria-label="Sekme çubuğunu geri yerleştir"
+          className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md bg-accent/15 text-accent transition-colors hover:bg-accent/25"
+        >
+          <ArrowDownLeft size={13} strokeWidth={1.7} />
+        </button>
+      ) : onDetachBar ? (
+        <button
+          type="button"
+          data-tabbar-detach
+          onClick={onDetachBar}
+          title="Sekme çubuğunu ayır"
+          aria-label="Sekme çubuğunu ayır"
+          className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
+        >
+          <PictureInPicture2 size={13} strokeWidth={1.6} />
+        </button>
+      ) : null}
+
       {menu && onMenuAction && (
         <TabContextMenu
           state={menu}
