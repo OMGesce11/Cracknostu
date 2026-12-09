@@ -85,6 +85,7 @@ import {
   zapperPoll,
   type EditorStatus,
   type ZapRule,
+  callCommand,
 } from "./lib/bridge";
 import {
   addExtension,
@@ -2222,7 +2223,10 @@ export default function App() {
         onClose={handleCloseTab}
         onNewTab={() => handleNewTab()}
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
-        onDetachBar={() => void invoke("chrome_detach", { kind: "tabbar" })}
+        onDetachBar={() => {
+          setDetachedTabbar(true);
+          void callCommand("chrome_detach", { kind: "tabbar" });
+        }}
         onFloatTab={(id) => {
           const t = browser.tabs.find((x) => x.id === id);
           if (t) setFloatingTab({ id: t.id, title: t.title, url: t.url ?? "" });
@@ -2384,9 +2388,9 @@ export default function App() {
 
 
   useEffect(() => {
-    void invoke("chrome_sync_state", {
+    void callCommand("chrome_sync_state", {
       state: {
-        tabs: browser.tabs.map((t) => ({ id: t.id, title: t.title, url: t.url ?? "", loading: t.isLoading })),
+        tabs: browser.tabs.map((t) => ({ id: t.id, title: t.title, url: t.url ?? "", loading: t.loading })),
         activeId: browser.activeId,
       },
     }).catch(() => {});
@@ -2483,7 +2487,10 @@ export default function App() {
             homeActive={!activeUrl && !vaultOpen}
             vaultActive={vaultOpen}
             vaultCount={vaultEntries.length}
-            onDetach={() => void invoke("chrome_detach", { kind: "sidebar" })}
+            onDetach={() => {
+              setDetachedSidebar(true);
+              void callCommand("chrome_detach", { kind: "sidebar" });
+            }}
           />
           )}
         </div>
