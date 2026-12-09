@@ -71,6 +71,14 @@ function createTabManager({
   /** Sekme başına son adres (adres çubuğu filtresi için). */
   const lastAddress = new Map();
   let lastRequest = null;
+  /** Arayüze donmuş görüntü gönderildi mi? (görünür olunca temizlenir) */
+  let snapshotShown = false;
+  /**
+   * Sekme başına **hazır** son kare: `label → { dataUrl, x, y, width, height }`.
+   * Sayfa yüklendiğinde arka planda tazelenir; menü açılınca beklemeden
+   * gösterilir (ekranda boş kare oluşmaz).
+   */
+  const snapshots = new Map();
 
   /* ---------------- yardımcılar ---------------- */
 
@@ -212,6 +220,8 @@ function createTabManager({
         safeSend(label, "navigate", address, entry.title);
       }
       entry.loading = true;
+      // Yeni sayfa: eski kare artık yanlış içerik gösterirdi.
+      snapshots.delete(label);
       safeSend(label, "loading", url, entry.title);
     });
 
@@ -228,6 +238,7 @@ function createTabManager({
           .catch(() => {});
       }
       sleeping.delete(label);
+      scheduleSnapshot(label);
     });
 
     webContents.on("page-title-updated", (_event, title) => {
@@ -331,6 +342,7 @@ function createTabManager({
 
     const entry = {
       view,
+      label,
       url: url.toString(),
       title: "",
       loading: true,
@@ -382,6 +394,7 @@ function createTabManager({
   }
 
   function destroy(label, { keepMeta = false } = {}) {
+    snapshots.delete(label);
     const entry = views.get(label);
     if (!entry) return;
     // Tam ekran video açıkken sekme kapanırsa pencere tam ekranda kalmasın.
@@ -412,13 +425,111 @@ function createTabManager({
    *
    * @param {{panes: object[], visible: boolean, focus: string|null, topInset: number}} request
    */
-  function sync(request) {
-    const panes = Array.isArray(request?.panes) ? request.panes : [];
-    const visible = request?.visible !== false;
-    const topInset = Number(request?.topInset);
-    lastRequest = { panes, visible, topInset: Number.isFinite(topInset) ? topInset : 0 };
+  /**
+   * Görünür panellerin **ekran görüntüsünü** alır (menü açılmadan hemen önce).
+   *
+   * `WebContentsView` katmanı menü/popover açılınca gizlenmek zorunda (native
+   * katman HTML'in üstüne çizilir). Sayfa boş kalmasın diye son kare JPEG
+   * olarak arayüze gönderilir ve menü kapanana kadar arka planda gösterilir.
+   *
+   * - En geniş kenar 1280 px'e ölçeklenir, JPEG kalite 72 → tipik 60–150 KB.
+   * - Yakalama başarısız olursa `null` döner (arayüz katmanı hiç çizilmez).
+   */
+  /**
+   * Sayfa yüklendikten kısa süre sonra kareyi yakalar ve önbelleğe alır.
+   *
+   * `capturePage()` ilk boyamadan önce boş dönebildiği için 300 ms beklenir;
+   * uyuyan/gizli sekmelerde yakalama yapılmaz.
+   */
+  function scheduleSnapshot(label, delay = 300) {
+    setTimeout(() => {
+      const entry = views.get(label);
+      if (!entry || entry.loading) return;
+      try {
+        if (typeof entry.view.getVisible === "function" && !entry.view.getVisible()) return;
+      } catch {
+        return;
+      }
+      refreshSnapshot(entry);
+    }, delay);
+  }
 
-    if (!visible) {
+  /** Kareyi yakalar, hata olursa önbellek temizlenir. */
+  function refreshSnapshot(entry) {
+    try {
+      // Gizli görünüm yakalanırsa **boş** kare gelir: önbelleği bozmasın.
+      if (typeof entry.view.getVisible === "function" && !entry.view.getVisible()) return;
+      if (entry.view.webContents?.isDestroyed?.()) return;
+      const bounds = entry.view.getBounds();
+      const image = captureSnapshot(entry);
+      Promise.resolve(image)
+        .then((frame) => {
+          const dataUrl = toSnapshotUrl(frame, bounds);
+          if (!dataUrl || !bounds || bounds.width < 2 || bounds.height < 2) {
+            snapshots.delete(entry.label);
+            return;
+          }
+          snapshots.set(entry.label, {
+            label: entry.label,
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+            dataUrl,
+          });
+        })
+        .catch(() => snapshots.delete(entry.label));
+    } catch {
+      snapshots.delete(entry.label);
+    }
+  }
+
+  function captureSnapshot(entry) {
+    try {
+      const wc = entry?.view?.webContents;
+      if (!wc || wc.isDestroyed()) return null;
+      const image = wc.capturePage();
+      return image;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Yakalamayı JPEG data URL'e çevirir (senkron ya da Promise kabul eder). */
+  function toSnapshotUrl(image, size) {
+    if (!image || (typeof image.isEmpty === "function" && image.isEmpty())) return null;
+    try {
+      const actual = typeof image.getSize === "function" ? image.getSize() : size;
+      const maxWidth = 1280;
+      const scaled =
+        actual && actual.width > maxWidth && typeof image.resize === "function"
+          ? image.resize({ width: maxWidth, quality: "good" })
+          : image;
+      const buffer = scaled.toJPEG(72);
+      return buffer && buffer.length ? `data:image/jpeg;base64,${buffer.toString("base64")}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Tüm görünür panelleri gizler; istenirse **önce** ekran görüntüsü alır.
+   *
+   * Gizleme, yakalama tamamlandıktan (ya da 600 ms zaman aşımından) sonra
+   * yapılır: böylece menü açılırken sayfa bir kare bile boş görünmez.
+   */
+  function hideAll({ snapshot = false, ticket = 0 } = {}) {
+    const visibleEntries = [];
+    for (const entry of views.values()) {
+      try {
+        const bounds = entry.view.getBounds();
+        if (bounds && bounds.width > 0 && bounds.height > 0) visibleEntries.push(entry);
+      } catch {
+        /* görünürlük okunamadı: gizlemeden devam */
+      }
+    }
+
+    const hide = () => {
       for (const entry of views.values()) {
         try {
           entry.view.setVisible(false);
@@ -426,7 +537,116 @@ function createTabManager({
           /* yok sayılır */
         }
       }
+    };
+
+    if (!snapshot || visibleEntries.length === 0) {
+      hide();
       return;
+    }
+
+    // 1) **Hazır kare** varsa beklemeden göster ve gizle: menü açılırken ekranda
+    //    tek bir boş kare bile oluşmaz. Geometri güncel sınırlardan alınır.
+    const cached = [];
+    for (const entry of visibleEntries) {
+      const frame = snapshots.get(entry.label);
+      if (!frame || !frame.dataUrl) continue;
+      let bounds = null;
+      try {
+        bounds = entry.view.getBounds();
+      } catch {
+        bounds = null;
+      }
+      if (!bounds) continue;
+      cached.push({ ...frame, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
+    }
+
+    if (ticket && ticket !== syncTicket) return;
+
+    if (cached.length > 0) {
+      snapshotShown = true;
+      try {
+        emit("tab-snapshot", { rects: cached });
+      } catch {
+        /* arayüz yoksa yok sayılır */
+      }
+      hide();
+      return;
+    }
+
+    const frameOf = async (entry) => {
+      let bounds = null;
+      try {
+        bounds = entry.view.getBounds();
+      } catch {
+        return null;
+      }
+      let image = null;
+      try {
+        image = await Promise.resolve(captureSnapshot(entry));
+      } catch {
+        image = null;
+      }
+      const dataUrl = toSnapshotUrl(image, bounds);
+      if (!dataUrl || !bounds) return null;
+      return {
+        label: entry.label,
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        dataUrl,
+      };
+    };
+
+    const captured = Promise.all(visibleEntries.map(frameOf)).then((frames) =>
+      frames.filter((frame) => frame && frame.dataUrl),
+    );
+
+    // Yakalama takılırsa gizlemeyi engellemesin.
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 600));
+
+    Promise.race([captured, timeout])
+      .then((frames) => {
+        // Bu arada sayfa yeniden görünür olduysa gizlemeyi/karesi boşuna yapma.
+        if (ticket && ticket !== syncTicket) return;
+        if (Array.isArray(frames) && frames.length > 0) {
+          snapshotShown = true;
+          try {
+            emit("tab-snapshot", { rects: frames });
+          } catch {
+            /* arayüz yoksa yok sayılır */
+          }
+        }
+      })
+      .finally(() => {
+        if (!ticket || ticket === syncTicket) hide();
+      });
+  }
+
+  let lastSnapshotAt = 0;
+  /** Her `sync` çağrısında artar: gecikmiş yakalama eski isteği ezmesin. */
+  let syncTicket = 0;
+
+  function sync(request) {
+    const panes = Array.isArray(request?.panes) ? request.panes : [];
+    const visible = request?.visible !== false;
+    const topInset = Number(request?.topInset);
+    lastRequest = { panes, visible, topInset: Number.isFinite(topInset) ? topInset : 0 };
+    const ticket = ++syncTicket;
+
+    if (!visible) {
+      hideAll({ snapshot: request?.snapshot === true, ticket });
+      return;
+    }
+
+    // Sayfa yeniden görünür: arayüzdeki donmuş görüntü katmanı temizlenir.
+    if (snapshotShown) {
+      snapshotShown = false;
+      try {
+        emit("tab-snapshot", { rects: [] });
+      } catch {
+        /* yok sayılır */
+      }
     }
 
     const bounds = win.isDestroyed() ? { width: 0, height: 0 } : win.getContentBounds();
@@ -487,6 +707,17 @@ function createTabManager({
         entry.view.setVisible(false);
       } catch {
         /* yok sayılır */
+      }
+    }
+
+    // Menü açılmadan önce hazır kare bulunsun: görünür paneller 2 sn'de bir
+    // tazelenir (yakalama yalnızca görünür ve yüklemesi bitmiş panellerde).
+    const now = Date.now();
+    if (now - lastSnapshotAt > 2000) {
+      lastSnapshotAt = now;
+      for (const label of keep) {
+        const entry = views.get(label);
+        if (entry) refreshSnapshot(entry);
       }
     }
 

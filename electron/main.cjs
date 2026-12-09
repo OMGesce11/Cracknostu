@@ -213,6 +213,21 @@ const crxStore = createCrxStore({
   },
 });
 
+/**
+ * **Sekmelerin ve uzantıların ortak oturumu.**
+ *
+ * Uzantı `defaultSession`'a yüklenirse sayfalar `persist:cracknostu`
+ * bölümünde açıldığı için content script'ler **hiç çalışmaz** ve
+ * `chrome-extension://<ID>/popup.html` sayfası bulunamaz. Bu yüzden uzantılar
+ * sekmelerle **aynı** oturuma yüklenir (`TAB_PARTITION`).
+ */
+const TAB_PARTITION = "persist:cracknostu";
+
+/** Sekmelerle aynı oturum (uzantılar, popup'lar, izinler burada yaşar). */
+function sharedTabSession() {
+  return session.fromPartition(TAB_PARTITION);
+}
+
 /** Yüklü Chromium uzantılarını bu oturumda izler (id → uzantı adı). */
 const loadedExtensions = new Map();
 
@@ -222,7 +237,7 @@ const loadedExtensions = new Map();
  * Electron 33 `session.loadExtension()`, yeni sürümler
  * `session.extensions.loadExtension()` sunar; ikisi de desteklenir.
  */
-async function loadChromeExtension(id, dirPath, targetSession = session.defaultSession) {
+async function loadChromeExtension(id, dirPath, targetSession = sharedTabSession()) {
   const manager =
     targetSession.extensions && typeof targetSession.extensions.loadExtension === "function"
       ? targetSession.extensions
@@ -240,7 +255,7 @@ async function loadChromeExtension(id, dirPath, targetSession = session.defaultS
 }
 
 /** Uzantıyı oturumdan düşürür (dosyalar silinmeden). */
-function unloadChromeExtension(id, targetSession = session.defaultSession) {
+function unloadChromeExtension(id, targetSession = sharedTabSession()) {
   const manager =
     targetSession.extensions && typeof targetSession.extensions.removeExtension === "function"
       ? targetSession.extensions
@@ -309,8 +324,10 @@ function closeExtensionPopups() {
  * - `frame: false`, `resizable: false`, `skipTaskbar: true`; odak kaybında
  *   (`blur`) Chrome'daki gibi **otomatik kapanır**.
  * - Aynı uzantının popup'ı açıkken ikona yeniden tıklanırsa kapanır.
- * - Sayfa `session.defaultSession` içinde yüklendiği için `chrome.*` API'leri
- *   gerçek uzantı bağlamında çalışır.
+ * - Sayfa, uzantının yüklendiği **sekme oturumunda** (`persist:cracknostu`)
+ *   açıldığı için `chrome-extension://` kaynakları yüklenir ve `chrome.*`
+ *   API'leri gerçek uzantı bağlamında çalışır. `defaultSession` kullanılsaydı
+ *   popup boş/`ERR_FILE_NOT_FOUND` olurdu.
  */
 function openExtensionPopup(id, url, anchor = null) {
   const existing = extensionPopups.get(id);
@@ -360,7 +377,8 @@ function openExtensionPopup(id, url, anchor = null) {
     title: "Uzantı",
     backgroundColor: "#0f1720",
     webPreferences: {
-      session: session.defaultSession,
+      // Uzantı bu oturuma yüklendi: popup aynı bölümde açılmalı.
+      session: sharedTabSession(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -492,7 +510,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     },
   });
 
-  const tabSession = session.fromPartition(isPrivate ? `temp:${finalLabel}` : "persist:cracknostu");
+  const tabSession = session.fromPartition(isPrivate ? `temp:${finalLabel}` : TAB_PARTITION);
   tabSession.setSpellCheckerEnabled(false);
   registerProtocols(tabSession);
 
@@ -1549,7 +1567,7 @@ ipcMain.on("cn:crx-install", (event, payload) => {
 /* ------------------------------------------------------------------ */
 
 app.whenReady().then(() => {
-  const mainSession = session.fromPartition("persist:cracknostu");
+  const mainSession = sharedTabSession();
   registerProtocols(mainSession);
 
   // Kamera/mikrofon (ortak oturum sesi) dışındaki izinler reddedilir.

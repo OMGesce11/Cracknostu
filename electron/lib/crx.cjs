@@ -163,13 +163,99 @@ function idFromSeed(seed) {
   return id;
 }
 
-function displayName(manifest, fallback) {
-  const name = manifest?.name;
-  if (typeof name === "string" && name.trim()) return name.trim().slice(0, 80);
-  if (name && typeof name === "object" && typeof name.message === "string") {
-    return name.message.trim().slice(0, 80);
+/* ------------------------------------------------------------------ */
+/* Yerelleştirme (`__MSG_…__`)                                         */
+/* ------------------------------------------------------------------ */
+
+/** Okunmuş `messages.json` önbelleği: dosya yolu → `{ mtimeMs, value }`. */
+const messageCache = new Map();
+
+/**
+ * Uzantının `_locales` klasöründen okunacak diller, **öncelik sırasıyla**.
+ *
+ * Chrome sırası: `default_locale` → tarayıcı dili → `en`. Bizde arayüz Türkçe
+ * olduğu için `tr` önce denenir; bulunamazsa `en`, `en_US`, `en_GB`.
+ */
+function localeCandidates(manifest) {
+  const list = [];
+  const declared = manifest && typeof manifest.default_locale === "string" ? manifest.default_locale.trim() : "";
+  if (declared) list.push(declared);
+  for (const locale of ["tr", "tr_TR", "en", "en_US", "en_GB"]) list.push(locale);
+  return [...new Set(list)].filter(Boolean);
+}
+
+/**
+ * `_locales/<locale>/messages.json` içeriği (yoksa `null`).
+ *
+ * Önbellek **dosya + değişiklik zamanı** ile anahtarlanır: uzantı yeniden
+ * kurulduğunda ya da klasörü silindiğinde eski ad geri gelmez.
+ */
+function readMessages(dir, locale) {
+  const file = path.join(dir, "_locales", locale, "messages.json");
+  try {
+    const stat = fs.statSync(file);
+    const cached = messageCache.get(file);
+    if (cached && cached.mtimeMs === stat.mtimeMs) return cached.value;
+    const value = JSON.parse(fs.readFileSync(file, "utf8"));
+    const parsed = value && typeof value === "object" ? value : null;
+    messageCache.set(file, { mtimeMs: stat.mtimeMs, value: parsed });
+    return parsed;
+  } catch {
+    messageCache.delete(file);
+    return null;
   }
-  return fallback;
+}
+
+/**
+ * `__MSG_<anahtar>__` yer tutucularını gerçek metne çevirir.
+ *
+ * Anahtar önce `default_locale`, sonra `tr`, sonra `en` sözlüğünde aranır
+ * (büyük/küçük harf duyarsız: Chrome anahtarları genelde `extName` biçimindedir).
+ * Çeviri bulunamazsa yer tutucu **olduğu gibi** kalır; böylece sessizce
+ * bozulmuş bir ad göstermek yerine sorun görünür olur.
+ */
+function localizeMessage(dir, manifest, raw) {
+  const text = typeof raw === "string" ? raw : "";
+  if (!text.includes("__MSG_")) return text;
+  if (!dir) return text;
+
+  const dictionaries = localeCandidates(manifest)
+    .map((locale) => readMessages(dir, locale))
+    .filter(Boolean);
+  if (dictionaries.length === 0) return text;
+
+  return text.replace(/__MSG_([A-Za-z0-9_@.]+?)__/g, (whole, key) => {
+    const wanted = key.toLowerCase();
+    for (const dictionary of dictionaries) {
+      const entry =
+        dictionary[key] ??
+        Object.entries(dictionary).find(([name]) => String(name).toLowerCase() === wanted)?.[1];
+      if (entry && typeof entry.message === "string" && entry.message.trim()) return entry.message;
+    }
+    return whole;
+  });
+}
+
+/**
+ * Görünen ad: manifestteki `name` (metin ya da `{ message }`) → `__MSG__`
+ * çözümü → kırpma. `dir` verilmezse yerelleştirme atlanır.
+ */
+function displayName(manifest, fallback, dir) {
+  const name = manifest?.name;
+  let raw = "";
+  if (typeof name === "string") raw = name;
+  else if (name && typeof name === "object" && typeof name.message === "string") raw = name.message;
+
+  const localized = localizeMessage(dir, manifest, raw).trim();
+  const usable = localized && !/^__MSG_[^_]*__$/.test(localized) ? localized : "";
+  if (usable) return usable.slice(0, 80);
+
+  // Çeviri yok: kayıt defterindeki eski ad da yer tutucuysa okunur bir ad üret.
+  const fallbackText =
+    typeof fallback === "string" && fallback.trim() && !/^__MSG_[^_]*__$/.test(fallback.trim())
+      ? fallback.trim()
+      : "";
+  return (fallbackText || "Uzantı").slice(0, 80);
 }
 
 function manifestVersion(manifest) {
@@ -253,20 +339,25 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const extensions = readRegistry();
     return Object.values(extensions)
       .filter((item) => item && isValidExtensionId(item.id))
-      .map((item) => ({
-        id: item.id,
-        name: item.name,
-        version: item.version,
-        path: item.path,
-        enabled: item.enabled !== false,
-        pinned: Boolean(item.pinned),
-        access: item.access === "request" ? "request" : "full",
-        installedAt: item.installedAt || "",
-        hasPopup: Boolean(popupPath(readManifest(item.path))),
-        popup: popupPath(readManifest(item.path)),
-        iconPath: iconPath(readManifest(item.path)),
-        loaded: Boolean(item.loaded),
-      }))
+      .map((item) => {
+        const manifest = readManifest(item.path);
+        const popup = popupPath(manifest);
+        return {
+          id: item.id,
+          // `__MSG_extName__` gibi yer tutucular `_locales` sözlüğünden çözülür.
+          name: displayName(manifest, item.name, item.path),
+          version: manifestVersion(manifest) === "0.0.0" ? item.version : manifestVersion(manifest),
+          path: item.path,
+          enabled: item.enabled !== false,
+          pinned: Boolean(item.pinned),
+          access: item.access === "request" ? "request" : "full",
+          installedAt: item.installedAt || "",
+          hasPopup: Boolean(popup),
+          popup,
+          iconPath: iconPath(manifest),
+          loaded: Boolean(item.loaded),
+        };
+      })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name, "tr"));
   }
 
@@ -285,6 +376,9 @@ function createCrxStore({ dir, fetchBuffer = null }) {
       throw new Error("Uzantı paketinde geçerli manifest.json yok");
     }
 
+    // Ad, `_locales` klasörü taşınmadan **önce** çözülür (dosya yolu gerekir).
+    const localizedName = displayName(manifest, extra.name || "Uzantı", staging);
+
     const destination = entryDir(targetId);
     fs.rmSync(destination, { recursive: true, force: true });
     fs.mkdirSync(root, { recursive: true });
@@ -294,7 +388,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const previous = extensions[targetId] || {};
     const item = {
       id: targetId,
-      name: displayName(manifest, targetId),
+      name: localizedName,
       version: manifestVersion(manifest),
       path: destination,
       enabled: true,
@@ -330,7 +424,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const previous = extensions[id] || {};
     const item = {
       id,
-      name: displayName(manifest, id),
+      name: displayName(manifest, id, destination),
       version: manifestVersion(manifest),
       path: destination,
       enabled: true,
@@ -446,6 +540,10 @@ function createCrxStore({ dir, fetchBuffer = null }) {
 
 module.exports = {
   ID_PATTERN,
+  localizeMessage,
+  localeCandidates,
+  readMessages,
+  displayName,
   MAX_CRX_BYTES,
   extensionIdFromUrl,
   isValidExtensionId,

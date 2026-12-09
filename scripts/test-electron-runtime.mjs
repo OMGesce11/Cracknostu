@@ -43,6 +43,19 @@ const windows = [];
 const views = [];
 let storage = {};
 
+/** Arayüze giden mesajlar (`webContents.send`). */
+const sends = [];
+
+/** Sahte `NativeImage`: `capturePage()` sonucu. */
+const fakeImage = {
+  isEmpty: () => false,
+  getSize: () => ({ width: 1360, height: 900 }),
+  resize() {
+    return this;
+  },
+  toJPEG: () => Buffer.from("fakejpeg", "utf8"),
+};
+
 /** Sahte sayfa: kasa yakalama sonucu. */
 const fakeHtml = "<!doctype html><html><head><title>Kayıt</title></head><body>gövde</body></html>";
 const fakePage = {
@@ -71,7 +84,10 @@ function fakeContents(label = "main") {
     },
     loadURL: async () => {},
     loadFile: async () => {},
-    send: () => {},
+    send: (channel, payload) => {
+      sends.push([channel, payload]);
+    },
+    capturePage: async () => fakeImage,
     close: () => {},
     focus: () => {
       base.__focusCalls += 1;
@@ -112,6 +128,14 @@ class FakeWebContentsView {
 
   setVisible(value) {
     this.visible = value;
+  }
+
+  getVisible() {
+    return Boolean(this.visible);
+  }
+
+  getBounds() {
+    return this.bounds;
   }
 
   setBorderRadius() {}
@@ -327,6 +351,53 @@ check(
   JSON.stringify(views[0].bounds),
 );
 check("sekme: panel sol kenardan başlar", views[0].bounds?.x === 0, JSON.stringify(views[0].bounds));
+
+/* Menü açılışı: sayfa gizlenmeden **önce** son kare yakalanır, arayüze gider. */
+await invoke("plugin:event|listen", { event: "tab-snapshot", handler: 1, target: null });
+await new Promise((resolve) => setTimeout(resolve, 20));
+sends.length = 0;
+await invoke("tab_sync", {
+  request: { panes: [], visible: false, focus: null, topInset: 96, snapshot: true },
+});
+/* `emit` olayı `cn:event` zarfıyla yollar: { event, id, payload }. */
+const snapshotRects = sends
+  .filter(([channel, message]) => channel === "cn:event" && message?.event === "tab-snapshot")
+  .map(([, message]) => message.payload?.rects || []);
+const snapshotRect = snapshotRects.find((rects) => rects.length > 0)?.[0];
+check(
+  "menü: donmuş sayfa görüntüsü arayüze gönderildi",
+  Boolean(snapshotRect),
+  `${sends.map(([channel, message]) => `${channel}:${message?.event || ""}`).join(",")}`,
+);
+check(
+  "menü: görüntü JPEG data URL ve doğru dikdörtgende",
+  String(snapshotRect?.dataUrl || "").startsWith("data:image/jpeg;base64,") &&
+    snapshotRect?.width === 1360 &&
+    snapshotRect?.height === 804,
+  JSON.stringify({ w: snapshotRect?.width, h: snapshotRect?.height }),
+);
+check("menü: sayfa gizlendi (mavi ekran yerine donmuş kare)", views[0].visible === false);
+
+sends.length = 0;
+await invoke("tab_sync", {
+  request: {
+    panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
+    visible: true,
+    focus: "a",
+    topInset: 96,
+  },
+});
+check(
+  "menü: kapanınca donmuş katman temizlenir",
+  sends.some(
+    ([channel, message]) =>
+      channel === "cn:event" &&
+      message?.event === "tab-snapshot" &&
+      Array.isArray(message.payload?.rects) &&
+      message.payload.rects.length === 0,
+  ),
+);
+check("menü: sayfa yeniden görünür", views[0].visible === true);
 
 /* Bölünmüş ekran: iki panel yan yana, ikisi de görünür ve taşmaz. */
 await invoke("tab_sync", {

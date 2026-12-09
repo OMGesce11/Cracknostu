@@ -413,6 +413,122 @@ check("mağaza: ilerleme düğmeye yansır", button.textContent.includes("Kuruld
 check("mağaza: düğme kurulumda kilitlenir", button.disabled === true);
 
 /* ------------------------------------------------------------------ */
+/* 6b) `__MSG_…__` yerelleştirme                                        */
+/* ------------------------------------------------------------------ */
+
+/* Chrome mağaza paketleri adı `__MSG_extName__` olarak taşır; gerçek ad
+   `_locales/<dil>/messages.json` içindedir. Bu blok, adın sözlükten
+   çözüldüğünü ve çözülemeyen yer tutucunun kullanıcıya gösterilmediğini
+   doğrular. */
+{
+  const localeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cn-locales-"));
+  const writeLocale = (locale, messages) => {
+    const dir = path.join(localeRoot, "_locales", locale);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "messages.json"), JSON.stringify(messages));
+  };
+  writeLocale("tr", { extName: { message: "Karanlık Okuyucu" }, extDesc: { message: "Gece modu" } });
+  writeLocale("en", { extName: { message: "Dark Reader" }, extDesc: { message: "Night mode" } });
+  fs.writeFileSync(
+    path.join(localeRoot, "manifest.json"),
+    JSON.stringify({ manifest_version: 3, name: "__MSG_extName__", version: "1.0.0", default_locale: "tr" }),
+  );
+
+  const manifest = crx.readManifest(localeRoot);
+  check("yerelleştirme: manifest okundu", Boolean(manifest && manifest.name === "__MSG_extName__"));
+  check(
+    "yerelleştirme: __MSG_extName__ yerel sözlükten çözüldü",
+    crx.displayName(manifest, "yedek", localeRoot) === "Karanlık Okuyucu",
+    crx.displayName(manifest, "yedek", localeRoot),
+  );
+
+  // default_locale yoksa tr → en sırasıyla denenir.
+  fs.writeFileSync(
+    path.join(localeRoot, "manifest.json"),
+    JSON.stringify({ manifest_version: 3, name: "__MSG_extName__", version: "1.0.0" }),
+  );
+  const withoutDefault = crx.readManifest(localeRoot);
+  check(
+    "yerelleştirme: default_locale yoksa tr kullanılır",
+    crx.displayName(withoutDefault, "yedek", localeRoot) === "Karanlık Okuyucu",
+  );
+
+  // Yalnızca `en` varsa ona düşer (tr yok).
+  fs.rmSync(path.join(localeRoot, "_locales", "tr"), { recursive: true, force: true });
+  check(
+    "yerelleştirme: tr yoksa en'e düşer",
+    crx.displayName(withoutDefault, "yedek", localeRoot) === "Dark Reader",
+  );
+
+  // Hiç sözlük yoksa yer tutucu gösterilmez; okunur bir ad üretilir.
+  fs.rmSync(path.join(localeRoot, "_locales"), { recursive: true, force: true });
+  const orphan = crx.displayName(withoutDefault, "__MSG_extName__", localeRoot);
+  check("yerelleştirme: sözlük yoksa yer tutucu gösterilmez", orphan === "Uzantı", orphan);
+
+  // Kurulum akışı: `_locales` klasörü taşınmadan önce ad çözülür.
+  writeLocale("tr", { extName: { message: "Karanlık Okuyucu" } });
+  const localeZip = makeZip({
+    "manifest.json": JSON.stringify({
+      manifest_version: 3,
+      name: "__MSG_extName__",
+      version: "2.1.0",
+      default_locale: "tr",
+    }),
+    "_locales/tr/messages.json": JSON.stringify({ extName: { message: "Karanlık Okuyucu" } }),
+  });
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), "cn-locales-store-"));
+  const localizedStore = crx.createCrxStore({ dir: storeDir });
+  const installed = localizedStore.installFromBuffer(ID, localeZip);
+  check("yerelleştirme: kurulumda ad çözüldü", installed.name === "Karanlık Okuyucu", installed.name);
+  check("yerelleştirme: liste de çözülmüş adı verir", localizedStore.list()[0]?.name === "Karanlık Okuyucu");
+
+  // Eski kayıt defteri `__MSG_extName__` tutsa bile liste gerçek adı gösterir.
+  const registryPath = path.join(storeDir, "registry.json");
+  const registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));
+  registry.extensions[ID].name = "__MSG_extName__";
+  fs.writeFileSync(registryPath, JSON.stringify(registry));
+  check(
+    "yerelleştirme: eski kayıt yer tutucusu düzeltilir",
+    localizedStore.list()[0]?.name === "Karanlık Okuyucu",
+    localizedStore.list()[0]?.name,
+  );
+
+  fs.rmSync(localeRoot, { recursive: true, force: true });
+  fs.rmSync(storeDir, { recursive: true, force: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* 6c) Uzantılar sekmelerle **aynı oturumda** yüklenir                  */
+/* ------------------------------------------------------------------ */
+
+{
+  const mainCjs = fs.readFileSync(path.join(root, "electron", "main.cjs"), "utf8");
+  check(
+    "oturum: uzantı bölümü sekmelerle aynı (persist:cracknostu)",
+    /TAB_PARTITION\s*=\s*"persist:cracknostu"/.test(mainCjs) &&
+      /sharedTabSession\(\)/.test(mainCjs),
+  );
+  check(
+    "oturum: loadChromeExtension varsayılanı ortak oturum",
+    /loadChromeExtension\(id, dirPath, targetSession = sharedTabSession\(\)\)/.test(mainCjs),
+  );
+  check(
+    "oturum: popup penceresi ortak oturumda açılır",
+    /session: sharedTabSession\(\)/.test(mainCjs),
+  );
+  check(
+    "oturum: sekmeler de aynı bölümü kullanır",
+    /isPrivate \? `temp:\$\{finalLabel\}` : TAB_PARTITION/.test(mainCjs),
+  );
+  check(
+    "oturum: eski uyarı notu kaldırıldı",
+    !/motor tarafından çalıştırılamaz/.test(
+      fs.readFileSync(path.join(root, "src", "components", "ExtensionsPanel.tsx"), "utf8"),
+    ),
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* 7) Arayüz                                                           */
 /* ------------------------------------------------------------------ */
 

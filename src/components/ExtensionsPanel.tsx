@@ -612,9 +612,10 @@ export function ExtensionsPanel({
       <p className="flex shrink-0 items-start gap-1.5 border-t border-ink/8 px-3 py-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/65">
         <ShieldCheck size={11} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent/80" />
         <span>
-          Chrome eklentileri (.crx) motor tarafından çalıştırılamaz; Web Store'da gezdiğin
-          eklentinin açık kaynak karşılığı GreasyFork'tan kurulur. Değişiklikler açık sayfaya
-          hemen uygulanır.
+          Chrome uzantıları (.crx) gerçek Chromium motorunda, sayfaların açıldığı oturumda
+          çalışır. Mağaza sayfasındaki <strong className="font-semibold text-ink">⚡
+          Cracknostu'ya İndir</strong> düğmesiyle kurulur; kurulduktan sonra açık sekmeyi
+          yenile (Ctrl+R) yeterli.
         </span>
       </p>
     </div>

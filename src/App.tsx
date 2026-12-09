@@ -55,6 +55,7 @@ import {
   onMergeTabs,
   hibernateTab,
   onEvent,
+  type TabSnapshotRect,
   onHtmlFullscreen,
   onTabEvent,
   reloadTabWebview,
@@ -188,6 +189,15 @@ export default function App() {
    * pencereyi %100 doldurur. `ESC`/çıkış anında ana süreç `false` yayar.
    */
   const [htmlFullscreen, setHtmlFullscreen] = useState(false);
+  /**
+   * Menü/popover açılırken **gizlenen sayfanın son görüntüsü**.
+   *
+   * Native `WebContentsView` katmanı HTML'in üstüne çizildiği için menü
+   * açılınca gizlenmek zorunda; sayfa boş kalmasın diye ana süreç menü
+   * açılmadan hemen önce `capturePage()` alır ve bu katman o donmuş kareyi
+   * gösterir. Menü kapanıp sayfa geri gelince katman temizlenir.
+   */
+  const [snapshotRects, setSnapshotRects] = useState<TabSnapshotRect[]>([]);
   const [seal, setSeal] = useState<SealStatus | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
@@ -1348,6 +1358,8 @@ export default function App() {
         // Menü/popover açıkken sayfa **aşağı kaydırılmaz**, yalnızca gizlenir;
         // menü kapanınca aynı dikdörtgende anında geri gelir.
         visible: !overlay.open && !vaultOpen && !turbo.recovery && !internalActive,
+        // Menü/popover açılıyor: paneller gizlenmeden önce son kare yakalanır.
+        snapshot: overlay.open,
         focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
         topInset,
       };
@@ -2054,6 +2066,30 @@ export default function App() {
     });
   }, [runShortcut]);
 
+  /**
+   * **Donmuş sayfa görüntüsü** olayı (`tab-snapshot`).
+   *
+   * Ana süreç menü açılmadan önce görünür panelleri yakalar; `rects: []` ise
+   * sayfa yeniden göründüğü için katman kaldırılır.
+   */
+  useEffect(() => {
+    return onEvent<{ rects?: TabSnapshotRect[] }>("tab-snapshot", (payload) => {
+      const rects = Array.isArray(payload?.rects) ? payload.rects : [];
+      setSnapshotRects(
+        rects.filter(
+          (item): item is TabSnapshotRect =>
+            Boolean(item) &&
+            typeof item.dataUrl === "string" &&
+            item.dataUrl.startsWith("data:image/") &&
+            Number.isFinite(item.x) &&
+            Number.isFinite(item.y) &&
+            Number(item.width) > 0 &&
+            Number(item.height) > 0,
+        ),
+      );
+    });
+  }, []);
+
   // Dahili sayfa tek panelde tam sayfa çizilir; bölünmüş ekran kapatılır.
   useEffect(() => {
     if (internalActive && browser.panes.length > 1) browser.unsplit();
@@ -2365,6 +2401,36 @@ export default function App() {
                 alt webview bir an için henüz kurulmamışsa bile ekranda renkli
                 bir şerit/kart görünmez. */}
             <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-content">
+            {/* Menü açıkken gizlenen sayfanın **donmuş görüntüsü**: ekran bomboş
+                kalmaz (Chrome'daki popup katmanı gibi). Yalnızca panel açıkken
+                çizilir; sayfa geri gelince ana süreç `rects: []` yollar. */}
+            {overlay.open &&
+              !internalActive &&
+              !vaultOpen &&
+              !turbo.recovery &&
+              snapshotRects.length > 0 && (
+              <div
+                data-tab-snapshot
+                aria-hidden
+                className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-content"
+              >
+                {snapshotRects.map((frame) => (
+                  <img
+                    key={`${frame.label}:${frame.x}:${frame.y}`}
+                    src={frame.dataUrl}
+                    alt=""
+                    draggable={false}
+                    className="absolute select-none"
+                    style={{
+                      left: frame.x - rect.x,
+                      top: frame.y - rect.y,
+                      width: frame.width,
+                      height: frame.height,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             {turbo.recovery ? (
               <RecoveryScreen
                 offer={turbo.recovery.offer}
