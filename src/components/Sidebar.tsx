@@ -1,8 +1,6 @@
 import {
-  ArrowDownLeft,
   House,
   PanelLeftClose,
-  PictureInPicture2,
   PanelLeftOpen,
   Plus,
   Settings,
@@ -26,12 +24,6 @@ type SidebarProps = {
   homeActive: boolean;
   vaultActive: boolean;
   vaultCount: number;
-  /** Kenar çubuğunu bağımsız yüzen pencereye ayır. */
-  onDetach?: () => void;
-  /** Ayrık pencere modunda mı? */
-  detachedMode?: boolean;
-  /** Ayrık pencereyi ana tarayıcıya geri yerleştir. */
-  onAttach?: () => void;
 };
 
 /**
@@ -49,9 +41,6 @@ export function Sidebar({
   homeActive,
   vaultActive,
   vaultCount,
-  onDetach,
-  detachedMode = false,
-  onAttach,
 }: SidebarProps) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
@@ -71,45 +60,6 @@ export function Sidebar({
           collapsed ? "justify-center px-0" : side === "left" ? "px-1" : "flex-row-reverse px-1",
         )}
       >
-        {detachedMode && onAttach ? (
-          <button
-            type="button"
-            data-sidebar-attach
-            onClick={onAttach}
-            title="Ana pencereye geri yerleştir"
-            aria-label="Ana pencereye geri yerleştir"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent/15 text-accent transition-colors hover:bg-accent/25"
-          >
-            <ArrowDownLeft size={14} strokeWidth={1.7} />
-          </button>
-        ) : onDetach ? (
-          <button
-            type="button"
-            data-sidebar-detach
-            onClick={onDetach}
-            onPointerDown={(event) => {
-              const startX = event.clientX;
-              const onMove = (moveEvent: PointerEvent) => {
-                if (Math.abs(moveEvent.clientX - startX) > 48) {
-                  window.removeEventListener("pointermove", onMove);
-                  window.removeEventListener("pointerup", onUp);
-                  onDetach();
-                }
-              };
-              const onUp = () => {
-                window.removeEventListener("pointermove", onMove);
-                window.removeEventListener("pointerup", onUp);
-              };
-              window.addEventListener("pointermove", onMove);
-              window.addEventListener("pointerup", onUp, { once: true });
-            }}
-            title="Kenar çubuğunu ayır (veya dışarı sürükle)"
-            aria-label="Kenar çubuğunu ayır"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
-          >
-            <PictureInPicture2 size={14} strokeWidth={1.6} />
-          </button>
-        ) : null}
         <button
           type="button"
           onClick={onToggle}

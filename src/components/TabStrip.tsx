@@ -1,4 +1,4 @@
-import { ArrowDownLeft, LoaderCircle, Moon, PictureInPicture2, Plus, X } from "lucide-react";
+import { LoaderCircle, Moon, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
 import { cn } from "../lib/utils";
@@ -17,12 +17,6 @@ type TabStripProps = {
   onNewTab: () => void;
   /** Tek sekme yukarı/aşağı sürüklendiğinde yüzen balona çevir. */
   onFloatTab?: (id: string) => void;
-  /** Sekme çubuğunu bağımsız yüzen pencereye ayır. */
-  onDetachBar?: () => void;
-  /** Ayrık pencere modunda mı? */
-  detachedMode?: boolean;
-  /** Ayrık sekme çubuğunu ana pencereye geri yerleştir. */
-  onAttachBar?: () => void;
   onMenuAction?: (action: "split-v" | "split-h" | "grid" | "detach" | "close", id: string) => void;
 };
 
@@ -36,9 +30,6 @@ export function TabStrip({
   onClose,
   onNewTab,
   onFloatTab,
-  onDetachBar,
-  detachedMode = false,
-  onAttachBar,
   onMenuAction,
 }: TabStripProps) {
   const vertical = orientation === "vertical";
@@ -187,29 +178,7 @@ export function TabStrip({
         <Plus size={16} strokeWidth={1.5} />
       </button>
 
-      {detachedMode && onAttachBar ? (
-        <button
-          type="button"
-          data-tabbar-attach
-          onClick={onAttachBar}
-          title="Sekme çubuğunu ana pencereye geri yerleştir"
-          aria-label="Sekme çubuğunu geri yerleştir"
-          className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md bg-accent/15 text-accent transition-colors hover:bg-accent/25"
-        >
-          <ArrowDownLeft size={13} strokeWidth={1.7} />
-        </button>
-      ) : onDetachBar ? (
-        <button
-          type="button"
-          data-tabbar-detach
-          onClick={onDetachBar}
-          title="Sekme çubuğunu ayır"
-          aria-label="Sekme çubuğunu ayır"
-          className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
-        >
-          <PictureInPicture2 size={13} strokeWidth={1.6} />
-        </button>
-      ) : null}
+
 
       {menu && onMenuAction && (
         <TabContextMenu
