@@ -38,6 +38,13 @@
     height: 100%;
   }
 
+  html,
+  body {
+    /* Yatay taşma yok: telefonda sayfa sağa kaymaz (max-width: 100vw). */
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
   body {
     @apply bg-canvas font-sans text-ink antialiased;
     background-color: #9ec5ec;
@@ -89,6 +96,69 @@
     outline: var(--cn-ring, 2px) solid color-mix(in srgb, var(--color-accent) 75%, transparent);
     outline-offset: 2px;
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Kabuk arka plan görselleri (kenar çubuğu + sekme çubuğu)
+ *
+ * Kullanıcı Ayarlar → Görünüm → Arka Plan'dan kendi fotoğraf/GIF adresini
+ * verir. Görsel, kabuğun **arkasına** yerleşen bir katmanda çizilir; böylece
+ * sekmeler, düğmeler ve yazılar okunur kalır. Sekme çubuğu yatay olduğu için
+ * `cover` kipi taşmayı kırpar, `tile` kipi bandı tekrar eder.
+ * ------------------------------------------------------------------ */
+
+[data-sidebar-shell] {
+  position: relative;
+}
+
+[data-sidebar-shell]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--cn-chrome-sidebar-image, none);
+  background-size: var(--cn-chrome-sidebar-image-size, cover);
+  background-repeat: var(--cn-chrome-sidebar-image-repeat, no-repeat);
+  background-position: center;
+  opacity: var(--cn-chrome-sidebar-opacity, 1);
+}
+
+[data-sidebar-shell] > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-tab-bar] {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-tab-bar]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--cn-chrome-tabbar-image, none);
+  background-size: var(--cn-chrome-tabbar-image-size, cover);
+  background-repeat: var(--cn-chrome-tabbar-image-repeat, no-repeat);
+  background-position: center;
+  opacity: var(--cn-chrome-tabbar-opacity, 1);
+}
+
+[data-tab-bar]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: rgba(4, 14, 26, var(--cn-chrome-tabbar-dim, 0));
+}
+
+[data-tab-bar] > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* ------------------------------------------------------------------ *

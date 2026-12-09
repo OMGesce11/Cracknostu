@@ -21,7 +21,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppearanceSettings } from "../lib/appearance";
 import type { LayoutConfig } from "../lib/layout";
 import type { DohProbe, SealStatus, SealTest } from "../lib/seal";
@@ -333,6 +333,11 @@ export function SettingsPage(props: InternalPageProps) {
 
   const [query, setQuery] = useState("");
   const [section, setSection] = useState<SettingsSectionId>(() => sectionFromAnchor(props.anchor));
+  /** Kaydırma kabı ve bölüm çıpaları: sol menü → yumuşak kaydırma. */
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Partial<Record<SettingsSectionId, HTMLDivElement | null>>>({});
+  /** Kullanıcı menüden bir kategori seçtiğinde kaydırma sürüyor mu? */
+  const smoothTarget = useRef<SettingsSectionId | null>(null);
   const result = useMemo(() => searchSettings(query), [query]);
   const searching = result.query.length > 0;
   const matches = result.matches;
@@ -342,11 +347,46 @@ export function SettingsPage(props: InternalPageProps) {
   const visibleSections = SETTINGS_SECTIONS.filter((entry) => showSection(entry.id));
   const activeSection = searching ? (visibleSections[0]?.id ?? section) : section;
 
-  // Arama sırasında kategori listesi eşleşenlerle daralır; tıklama temizler.
-  const pickSection = (id: SettingsSectionId) => {
+  /**
+   * Sol menüden kategori seçimi: ilgili bölüm **yumuşakça** görünür alana
+   * kaydırılır (`scrollIntoView({ behavior: "smooth" })`), kategori anında
+   * vurgulanır. Arama sırasında liste eşleşenlerle daraldığı için sorgu
+   * temizlenir.
+   */
+  const pickSection = useCallback((id: SettingsSectionId) => {
     setSection(id);
     setQuery("");
-  };
+    smoothTarget.current = id;
+    // Önce DOM güncellensin (arama temizlenince bölümler geri gelir).
+    const scroll = () => {
+      const target = sectionRefs.current[id];
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(scroll));
+  }, []);
+
+  /**
+   * Kaydırma konumuna göre **aktif kategori** (scroll-spy).
+   *
+   * Bölümün üst kenarı kabın üstüne en son geçen bölüm etkin sayılır; böylece
+   * menüde hangi bölümde olduğunuz her zaman görünür.
+   */
+  const handleScroll = useCallback(() => {
+    if (searching) return;
+    const container = scrollRef.current;
+    if (!container) return;
+    const top = container.scrollTop;
+    let current: SettingsSectionId = SETTINGS_SECTIONS[0]?.id ?? "start";
+    for (const entry of SETTINGS_SECTIONS) {
+      const node = sectionRefs.current[entry.id];
+      if (!node) continue;
+      // `offsetTop` kapsayıcıya göre; 48 px pay menü vurgusunu erken kaydırır.
+      if (node.offsetTop - top <= 48) current = entry.id;
+    }
+    setSection((previous) => (previous === current ? previous : current));
+  }, [searching]);
 
   return (
     <div data-settings-page className="flex h-full min-h-0 w-full overflow-hidden bg-content">
@@ -439,7 +479,12 @@ export function SettingsPage(props: InternalPageProps) {
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto scroll-quiet px-5 py-4">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          data-settings-scroll
+          className="min-h-0 flex-1 overflow-y-auto scroll-quiet px-5 py-4"
+        >
           {searching && result.count === 0 && (
             <div data-settings-empty className="flex flex-col items-center gap-2 py-16 text-center">
               <Search size={26} strokeWidth={1.25} className="text-inkmuted/50" />
@@ -455,7 +500,13 @@ export function SettingsPage(props: InternalPageProps) {
           <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
             {/* Başlayın */}
             {showSection("start") && (
-              <div className="flex flex-col gap-3" data-settings-section="start">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.start = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="start"
+              >
                 {show("engine") && (
                   <SettingCard
                     id="engine"
@@ -544,7 +595,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Görünüm */}
             {showSection("appearance") && (
-              <div className="flex flex-col gap-3" data-settings-section="appearance">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.appearance = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="appearance"
+              >
                 <SettingCard
                   id="appearance-studio"
                   icon={Palette}
@@ -567,7 +624,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Kalkanlar */}
             {showSection("shields") && (
-              <div className="flex flex-col gap-3" data-settings-section="shields">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.shields = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="shields"
+              >
                 {show("block-trackers") && (
                   <SettingCard
                     id="block-trackers"
@@ -607,7 +670,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Gizlilik */}
             {showSection("privacy") && (
-              <div className="flex flex-col gap-3" data-settings-section="privacy">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.privacy = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="privacy"
+              >
                 {show("seal") && (
                   <SettingCard
                     id="seal"
@@ -661,7 +730,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Arama motoru */}
             {showSection("search") && (
-              <div className="flex flex-col gap-3" data-settings-section="search">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.search = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="search"
+              >
                 {show("search-engine") && (
                   <SettingCard
                     id="search-engine"
@@ -714,7 +789,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Uzantılar */}
             {showSection("extensions") && (
-              <div className="flex flex-col gap-3" data-settings-section="extensions">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.extensions = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="extensions"
+              >
                 {(show("extensions-list") || show("extensions-load")) && (
                   <SettingCard
                     id="extensions-list"
@@ -738,7 +819,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Şifreler & Kasa */}
             {showSection("vault") && (
-              <div className="flex flex-col gap-3" data-settings-section="vault">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.vault = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="vault"
+              >
                 {show("passwords") && (
                   <SettingCard
                     id="passwords"
@@ -778,7 +865,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* İndirilenler */}
             {showSection("downloads") && (
-              <div className="flex flex-col gap-3" data-settings-section="downloads">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.downloads = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="downloads"
+              >
                 {show("downloads-list") && (
                   <SettingCard
                     id="downloads-list"
@@ -817,7 +910,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Sistem */}
             {showSection("system") && (
-              <div className="flex flex-col gap-3" data-settings-section="system">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.system = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="system"
+              >
                 {show("memory-mode") && (
                   <SettingCard
                     id="memory-mode"
@@ -846,7 +945,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Sıfırla */}
             {showSection("reset") && (
-              <div className="flex flex-col gap-3" data-settings-section="reset">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.reset = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="reset"
+              >
                 {show("reset-appearance") && (
                   <SettingCard
                     id="reset-appearance"
@@ -886,7 +991,13 @@ export function SettingsPage(props: InternalPageProps) {
 
             {/* Hakkında */}
             {showSection("about") && (
-              <div className="flex flex-col gap-3" data-settings-section="about">
+              <div
+                ref={(node) => {
+                  sectionRefs.current.about = node;
+                }}
+                className="flex flex-col gap-3"
+                data-settings-section="about"
+              >
                 {show("about-version") && (
                   <SettingCard
                     id="about-version"

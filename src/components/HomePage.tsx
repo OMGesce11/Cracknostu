@@ -1,6 +1,15 @@
-import { ArrowRight, ImagePlus, LoaderCircle, Move, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, ImagePlus, LoaderCircle, Move, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SHORTCUTS } from "../data/shortcuts";
+import {
+  MAX_CUSTOM_SHORTCUTS,
+  MAX_LABEL_LENGTH,
+  addCustomShortcut,
+  combinedShortcuts,
+  removeCustomShortcut,
+  updateCustomShortcut,
+  type CustomShortcut,
+} from "../lib/customShortcuts";
 import type { HomeConfig } from "../lib/layout";
 import {
   BACKGROUND_ACCEPT,
@@ -52,6 +61,9 @@ type HomePageProps = {
   onBackground: (patch: Partial<HomeBackground>) => void;
   /** Kompakt (telefon) düzen: terminal şeridi gizlenir, kısayollar 4 sütun. */
   compact?: boolean;
+  /** Kullanıcının eklediği özel kısayollar (kalıcı). */
+  customShortcuts?: CustomShortcut[];
+  onShortcuts?: (next: CustomShortcut[]) => void;
 };
 
 /**
@@ -76,10 +88,18 @@ export function HomePage({
   background,
   onBackground,
   compact = false,
+  customShortcuts = [],
+  onShortcuts,
 }: HomePageProps) {
   const [value, setValue] = useState("");
   const [editing, setEditing] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  /** Kısayol ekle/düzenle penceresi. */
+  const [shortcutForm, setShortcutForm] = useState<
+    { mode: "add" | "edit"; id?: string; label: string; url: string; error: string | null } | null
+  >(null);
+  /** Özel kısayolun sağ tık / uzun basış menüsü. */
+  const [shortcutMenu, setShortcutMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState<HomeStageItemId | null>(null);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -371,7 +391,10 @@ export function HomePage({
     setPanelOpen(false);
   };
 
-  const shortcuts = useMemo(() => SHORTCUTS.slice(0, 5), []);
+  const shortcuts = useMemo(
+    () => combinedShortcuts(SHORTCUTS.slice(0, 5), customShortcuts),
+    [customShortcuts],
+  );
   const styles = backgroundStyles(background);
   const mediaSource =
     background.source === "url"
@@ -459,19 +482,60 @@ export function HomePage({
           className="grid w-full grid-cols-4 gap-x-3 gap-y-4 md:flex md:flex-wrap md:items-start md:justify-center md:gap-x-9 md:gap-y-5"
         >
           {shortcuts.map((shortcut) => (
-            <button
-              key={shortcut.id}
-              type="button"
-              onClick={() => onNavigate(shortcut.url)}
-              title={shortcut.label}
-              className="group flex min-h-[58px] w-full flex-col items-center justify-start gap-1.5 rounded-xl py-1 transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 md:w-[74px] md:gap-2"
-            >
-              <Favicon domain={shortcut.domain} size={26} />
-              <span className="max-w-full truncate text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors group-hover:text-ink">
-                {shortcut.label}
-              </span>
-            </button>
+            <div key={shortcut.id} className="group relative w-full md:w-[74px]">
+              <button
+                type="button"
+                data-shortcut={shortcut.id}
+                onClick={() => onNavigate(shortcut.url)}
+                onContextMenu={(event) => {
+                  if (!shortcut.custom) return;
+                  event.preventDefault();
+                  setShortcutMenu({ id: shortcut.id, x: event.clientX, y: event.clientY });
+                }}
+                title={shortcut.custom ? `${shortcut.label} · sağ tık: düzenle/sil` : shortcut.label}
+                className="flex min-h-[58px] w-full flex-col items-center justify-start gap-1.5 rounded-xl py-1 transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 md:gap-2"
+              >
+                <Favicon domain={shortcut.domain} size={26} />
+                <span className="max-w-full truncate text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors group-hover:text-ink">
+                  {shortcut.label}
+                </span>
+              </button>
+              {shortcut.custom && (
+                <button
+                  type="button"
+                  aria-label={`${shortcut.label} kısayolunu düzenle veya sil`}
+                  data-shortcut-menu={shortcut.id}
+                  onClick={(event) => {
+                    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                    setShortcutMenu({ id: shortcut.id, x: box.left, y: box.bottom + 4 });
+                  }}
+                  className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-panel text-inkmuted opacity-0 shadow-soft ring-1 ring-ink/10 transition group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                  <Pencil size={9} strokeWidth={1.8} />
+                </button>
+              )}
+            </div>
           ))}
+
+          {/* Her zaman görünür: yeni özel kısayol */}
+          <button
+            type="button"
+            data-add-shortcut
+            aria-label="Kısayol ekle"
+            title="Kısayol ekle"
+            onClick={() =>
+              setShortcutForm({ mode: "add", label: "", url: "", error: null })
+            }
+            disabled={!onShortcuts || customShortcuts.length >= MAX_CUSTOM_SHORTCUTS}
+            className="flex min-h-[58px] w-full flex-col items-center justify-start gap-1.5 rounded-xl py-1 transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:opacity-40 md:w-[74px] md:gap-2"
+          >
+            <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-accent/12 text-accent ring-1 ring-accent/25">
+              <Plus size={14} strokeWidth={2} />
+            </span>
+            <span className="max-w-full truncate text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors hover:text-ink">
+              Kısayol Ekle
+            </span>
+          </button>
         </div>
       ) : null,
   };
@@ -613,6 +677,183 @@ export function HomePage({
           onClick={() => setEditing((open) => !open)}
         />
       </div>
+
+      {/* Özel kısayol menüsü (sağ tık / uzun basış) */}
+      {shortcutMenu && (
+        <>
+          <button
+            type="button"
+            aria-label="Kısayol menüsünü kapat"
+            tabIndex={-1}
+            onClick={() => setShortcutMenu(null)}
+            className="fixed inset-0 z-40 cursor-default"
+          />
+          <div
+            data-shortcut-context-menu
+            role="menu"
+            aria-label="Kısayol seçenekleri"
+            style={{ left: Math.min(shortcutMenu.x, window.innerWidth - 176), top: shortcutMenu.y }}
+            className="fixed z-50 w-[164px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              data-shortcut-edit
+              onClick={() => {
+                const target = customShortcuts.find((item) => item.id === shortcutMenu.id);
+                setShortcutMenu(null);
+                if (!target) return;
+                setShortcutForm({
+                  mode: "edit",
+                  id: target.id,
+                  label: target.label,
+                  url: target.url,
+                  error: null,
+                });
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[calc(11.5px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-accent/12"
+            >
+              <Pencil size={12} strokeWidth={1.5} className="text-inkmuted" />
+              Düzenle
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-shortcut-delete
+              onClick={() => {
+                onShortcuts?.(removeCustomShortcut(customShortcuts, shortcutMenu.id));
+                setShortcutMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[calc(11.5px*var(--cn-text))] font-medium text-[#7a1d24] transition-colors hover:bg-[#f6e2e2]"
+            >
+              <Trash2 size={12} strokeWidth={1.5} />
+              Sil
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Kısayol ekleme / düzenleme penceresi */}
+      {shortcutForm && (
+        <div
+          data-shortcut-dialog={shortcutForm.mode}
+          role="dialog"
+          aria-modal="true"
+          aria-label={shortcutForm.mode === "add" ? "Kısayol ekle" : "Kısayolu düzenle"}
+          className="absolute inset-x-0 top-1/2 z-50 mx-auto w-[min(360px,calc(100%-24px))] -translate-y-1/2 rounded-2xl bg-panel p-3 shadow-lift ring-1 ring-ink/10 animate-pop"
+        >
+          <div className="mb-2 flex items-center gap-2">
+            <Plus size={13} strokeWidth={1.5} className="text-accent" />
+            <span className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">
+              {shortcutForm.mode === "add" ? "Kısayol ekle" : "Kısayolu düzenle"}
+            </span>
+            <button
+              type="button"
+              aria-label="Pencereyi kapat"
+              onClick={() => setShortcutForm(null)}
+              className="ml-auto grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+            >
+              <X size={11} strokeWidth={1.5} />
+            </button>
+          </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[calc(10px*var(--cn-text))] font-medium text-inkmuted">Site adı</span>
+            <input
+              value={shortcutForm.label}
+              onChange={(event) =>
+                setShortcutForm({ ...shortcutForm, label: event.target.value.slice(0, MAX_LABEL_LENGTH) })
+              }
+              placeholder="Örn. Ekşi Sözlük"
+              aria-label="Site adı"
+              data-shortcut-label
+              spellCheck={false}
+              className="h-8 rounded-lg bg-ink/6 px-2 text-[calc(11.5px*var(--cn-text))] text-ink outline-none ring-1 ring-transparent focus:ring-accent/40"
+            />
+          </label>
+
+          <label className="mt-2 flex flex-col gap-1">
+            <span className="text-[calc(10px*var(--cn-text))] font-medium text-inkmuted">Adres</span>
+            <input
+              value={shortcutForm.url}
+              onChange={(event) => setShortcutForm({ ...shortcutForm, url: event.target.value })}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  (event.currentTarget.form ?? event.currentTarget).blur?.();
+                  const save = document.querySelector<HTMLButtonElement>("[data-shortcut-save]");
+                  save?.click();
+                }
+              }}
+              placeholder="https://ornek.com"
+              aria-label="Kısayol adresi"
+              data-shortcut-url
+              spellCheck={false}
+              className="h-8 rounded-lg bg-ink/6 px-2 font-mono text-[calc(11px*var(--cn-text))] text-ink outline-none ring-1 ring-transparent focus:ring-accent/40"
+            />
+          </label>
+
+          {shortcutForm.error && (
+            <p data-shortcut-error className="mt-1.5 rounded-lg bg-[#f6e2e2] px-2 py-1 text-[calc(10px*var(--cn-text))] text-[#7a1d24]">
+              {shortcutForm.error}
+            </p>
+          )}
+
+          <div className="mt-2.5 flex items-center gap-1.5">
+            {shortcutForm.mode === "edit" && (
+              <button
+                type="button"
+                data-shortcut-dialog-delete
+                onClick={() => {
+                  onShortcuts?.(removeCustomShortcut(customShortcuts, shortcutForm.id ?? ""));
+                  setShortcutForm(null);
+                }}
+                className="grid h-8 w-8 place-items-center rounded-lg bg-ink/6 text-[#7a1d24] transition hover:bg-[#f6e2e2]"
+                aria-label="Kısayolu sil"
+                title="Sil"
+              >
+                <Trash2 size={12} strokeWidth={1.5} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShortcutForm(null)}
+              className="ml-auto rounded-lg px-2.5 py-1.5 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted transition hover:bg-ink/8 hover:text-ink"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              data-shortcut-save
+              onClick={() => {
+                if (!onShortcuts) return;
+                if (shortcutForm.mode === "add") {
+                  const result = addCustomShortcut(customShortcuts, shortcutForm.label, shortcutForm.url);
+                  if (!result.ok) {
+                    setShortcutForm({ ...shortcutForm, error: result.error ?? "Eklenemedi" });
+                    return;
+                  }
+                  onShortcuts(result.list);
+                } else {
+                  const result = updateCustomShortcut(customShortcuts, shortcutForm.id ?? "", {
+                    label: shortcutForm.label,
+                    url: shortcutForm.url,
+                  });
+                  if (!result.ok) {
+                    setShortcutForm({ ...shortcutForm, error: result.error ?? "Kaydedilemedi" });
+                    return;
+                  }
+                  onShortcuts(result.list);
+                }
+                setShortcutForm(null);
+              }}
+              className="rounded-lg bg-accent px-3 py-1.5 text-[calc(11px*var(--cn-text))] font-semibold text-surface transition hover:brightness-110 active:scale-[0.98]"
+            >
+              Kaydet
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Arka plan paneli */}
       {panelOpen && (
