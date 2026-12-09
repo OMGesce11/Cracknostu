@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "../lib/utils";
+import { FriendsPanel } from "./FriendsPanel";
 import { copyText } from "../lib/clipboard";
 import {
   describeMode,
@@ -64,7 +65,7 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
       data-cobrowse-panel
       role="dialog"
       aria-label="Ortak oturum"
-      className="absolute right-3 top-12 z-[60] flex max-h-[min(640px,82vh)] w-[344px] flex-col gap-2 overflow-y-auto rounded-2xl bg-panel p-2.5 shadow-lift ring-1 ring-ink/10 animate-pop"
+      className="absolute right-3 top-12 z-[60] flex max-h-[82vh] w-[344px] flex-col gap-2 overflow-y-auto rounded-2xl bg-panel p-2.5 shadow-lift ring-1 ring-ink/10 animate-pop"
     >
       <header className="flex items-center gap-2">
         <span className="grid h-6 w-6 place-items-center rounded-lg bg-accent/12 text-accent">
@@ -115,6 +116,19 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
         recoveryFile={api.recoveryFile()}
       />
 
+
+      {/* Arkadaşlarım: kalıcı liste + tek tıkla sesli arama, ortak oturum, P2P dosya */}
+      <FriendsPanel
+        onVoiceCall={() => {
+          if (state.status === "idle") void onStart();
+        }}
+        onCoBrowseInvite={() => {
+          if (state.status === "idle") void onStart();
+        }}
+        onSendFile={() => {
+          if (state.status === "idle") void onStart();
+        }}
+      />
 
       <section
         className="rounded-xl bg-surface/70 p-2.5 ring-1 ring-ink/10"
