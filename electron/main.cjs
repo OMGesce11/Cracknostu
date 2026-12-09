@@ -873,6 +873,75 @@ async function vaultSave(event, label) {
 /* Komutlar                                                            */
 /* ------------------------------------------------------------------ */
 
+
+/* ---- Ayrık (yüzen) Kenar Çubuğu & Sekme Çubuğu pencereleri ---- */
+const detachedChrome = { sidebar: null, tabbar: null };
+
+function sendChromeEvent(targetWin, eventName, payload) {
+  if (!targetWin || targetWin.isDestroyed()) return;
+  targetWin.webContents.send("cn:event", { event: eventName, payload });
+}
+
+function openDetachedChrome(kind, bounds = {}) {
+  if (kind !== "sidebar" && kind !== "tabbar") return false;
+  const existing = detachedChrome[kind];
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return true;
+  }
+  const mainEntry = windows.get(MAIN_LABEL) || [...windows.values()][0];
+  const isSidebar = kind === "sidebar";
+  const win = new BrowserWindow({
+    width: isSidebar ? 78 : 880,
+    height: isSidebar ? 640 : 62,
+    x: typeof bounds.x === "number" ? Math.round(bounds.x) : undefined,
+    y: typeof bounds.y === "number" ? Math.round(bounds.y) : undefined,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: !isSidebar,
+    hasShadow: true,
+    skipTaskbar: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  detachedChrome[kind] = win;
+
+  const baseUrl = mainEntry && !mainEntry.win.isDestroyed()
+    ? mainEntry.win.webContents.getURL().split("?")[0]
+    : (process.env.VITE_DEV_SERVER_URL || "http://localhost:1420");
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  win.loadURL(`${baseUrl}${sep}detached=${kind}`);
+
+  win.on("closed", () => {
+    detachedChrome[kind] = null;
+    if (mainEntry && !mainEntry.win.isDestroyed()) {
+      sendChromeEvent(mainEntry.win, "cn:chrome-detached", { kind, detached: false });
+    }
+  });
+
+  if (mainEntry && !mainEntry.win.isDestroyed()) {
+    sendChromeEvent(mainEntry.win, "cn:chrome-detached", { kind, detached: true });
+  }
+  return true;
+}
+
+function closeDetachedChrome(kind) {
+  const win = detachedChrome[kind];
+  if (win && !win.isDestroyed()) {
+    win.close();
+  }
+  detachedChrome[kind] = null;
+  const mainEntry = windows.get(MAIN_LABEL) || [...windows.values()][0];
+  if (mainEntry && !mainEntry.win.isDestroyed()) {
+    sendChromeEvent(mainEntry.win, "cn:chrome-detached", { kind, detached: false });
+  }
+  return true;
+}
+
 const COMMANDS = {
   /* ---- sekmeler ---- */
   tab_sync: async (event, args) => {
@@ -922,6 +991,32 @@ const COMMANDS = {
     const entry = requireWindow(event);
     entry.urls = Array.isArray(args?.urls) ? args.urls.slice(0, 200) : [];
     return null;
+  },
+  chrome_detach: async (_event, args) => {
+    return openDetachedChrome(String(args?.kind || ""), args || {});
+  },
+  chrome_attach: async (_event, args) => {
+    return closeDetachedChrome(String(args?.kind || ""));
+  },
+  chrome_action: async (_event, args) => {
+    const mainEntry = windows.get(MAIN_LABEL) || [...windows.values()][0];
+    if (mainEntry && !mainEntry.win.isDestroyed()) {
+      sendChromeEvent(mainEntry.win, "cn:chrome-action", {
+        action: String(args?.action || ""),
+        payload: args?.payload ?? null,
+      });
+    }
+    return true;
+  },
+  chrome_sync_state: async (_event, args) => {
+    const state = args?.state ?? null;
+    if (detachedChrome.sidebar && !detachedChrome.sidebar.isDestroyed()) {
+      sendChromeEvent(detachedChrome.sidebar, "cn:chrome-sync", state);
+    }
+    if (detachedChrome.tabbar && !detachedChrome.tabbar.isDestroyed()) {
+      sendChromeEvent(detachedChrome.tabbar, "cn:chrome-sync", state);
+    }
+    return true;
   },
   window_detach: async (event, args) => {
     const label = nextLabel();
