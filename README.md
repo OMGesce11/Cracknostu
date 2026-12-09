@@ -1081,6 +1081,48 @@ kurulmuyor, dolayısıyla mikrofon/ekran/kare yolları da hiç çalışmıyordu.
   ikilisi/ekran yok; iki pencere gerçekten açılmaz, akış node koşumları ve SSR
   ile doğrulanır.
 
+### ADIM 29 — Android/mobil arayüz: güvenli alan, alt gezinti, 4 sütunlu kısayollar
+
+Telefonda arayüz masaüstü düzeniyle açılıyordu: sol kenar çubuğu ve sekme
+şeridi ekranı sıkıştırıyor, üstteki adres alanı Android durum çubuğunun altına
+giriyor, alttaki gezinti tuşları terminal şeridiyle çakışıyordu.
+
+- [x] **Güvenli alan (safe area).** `<meta viewport>` artık
+  `viewport-fit=cover` taşıyor; kök katman telefonda
+  `padding-top: max(env(safe-area-inset-top), 28px)` ve
+  `padding-bottom: max(env(safe-area-inset-bottom), 20px)` alıyor. Android
+  durum çubuğu (saat/pil) ve gezinme tuşları (□ ○ ◁) hiçbir düğmeyi örtmüyor.
+  Arayüz iki eşikle daralır: Android kabuğu (`isMobileShell`) **veya**
+  genişlik `< 768 px` (`useCompactLayout`, `matchMedia`).
+- [x] **Tek sütun.** Sol kenar çubuğu (`hidden md:flex`) ve sekme şeridi
+  kompakt düzende **hiç render edilmez**; ana içerik ekranın %100'ünü kullanır,
+  kart köşeleri kalkar. Kök katmanda `data-mobile-layout` işareti vardır.
+- [x] **Mobil alt gezinti çubuğu** (`src/components/MobileNav.tsx`): modern
+  mobil tarayıcılardaki gibi tek satır — **Geri · İleri · Ana Sayfa ·
+  Sekmeler [n] · Menü**. Sekmeler düğmesi alt sayfa (bottom sheet) açar:
+  başlık + alan adı, etkin sekme işareti, sekme kapatma ve “Yeni sekme”.
+  Menü düğmesi masaüstündeki `MainMenu`'yü tam genişlik alt sayfa olarak açar
+  (`sheet` kipi); mobilde kenar çubuğu ayarı gizlenir. Dokunma hedefleri
+  ≥ 44 px, `Esc` ve arka plana dokunma kapatır.
+- [x] **Üst alan sadeleşti.** Telefonda araç çubuğu **tek satır**: yalnız
+  kompakt adres çubuğu (44 px, `[data-address-bar]`). Geri/ileri, yenile,
+  sayfa menüsü ve tarih üstte çizilmez — gezinme alttadır. Sekme yönetimi
+  `[n]` düğmesinden yapılır.
+- [x] **Kısayol ızgarası.** Yeni Sekme ekranındaki kısayollar telefonda
+  `grid grid-cols-4` ile **4 sütunlu** kompakt ızgara olur (`gap-x-3 gap-y-4`,
+  düğme başına ≥ 58 px yükseklik); masaüstünde `md:flex` serbest sıralaması
+  korunur. `pirate@cracknostu:~$` terminal şeridi mobilde gizlenir
+  (`hidden md:flex`).
+- [x] **Doğrulama.** Yeni `npm run test:mobile` (`scripts/test-mobile-layout.mjs`,
+  **39 kontrol**): `MobileNav` jsdom'da React 19 ile gerçekten bağlanır —
+  beş düğme, `[3]` sayacı, sekmeler sayfasının açılması, sekme seçimi/kapatma,
+  “Yeni sekme”, menü sayfası ve `Esc`. Ayrıca kaynak denetimleri: güvenli alan
+  boşlukları, `hidden md:flex` kenar çubuğu, gizlenen sekme şeridi/araç
+  çubuğu, `grid-cols-4`, `viewport-fit=cover`, 768 px eşiği. `test:fullscreen`
+  ve `test:privacy-ui` yeni koşullara göre güncellendi. Tam süit:
+  **1742 kontrol**, `tsc` + `npm run build` temiz. Masaüstü önizlemesinde
+  `?mobile=1` aynı düzeni açar.
+
 ---
 
 ## Hızlı başlangıç

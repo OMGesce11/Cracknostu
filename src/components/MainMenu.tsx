@@ -34,6 +34,11 @@ type MainMenuProps = {
   onNewPrivateWindow: () => void;
   /** Mobil kabukta yenileme/adres kopyalama menüden yapılır. */
   mobile?: boolean;
+  /**
+   * Alt sayfa (bottom sheet) içinde gösterim: konumlandırma ve genişlik
+   * sayfaya bırakılır, menü tam genişlik olur.
+   */
+  sheet?: boolean;
   onReload?: () => void;
   onCopyAddress?: () => void;
   /** PDF motoru Çalışıyor mu? */
@@ -90,6 +95,7 @@ export function MainMenu({
   onSettings,
   onQuit,
   mobile = false,
+  sheet = false,
   onReload,
   onCopyAddress,
   printing = false,
@@ -104,7 +110,13 @@ export function MainMenu({
       role="menu"
       aria-label="Ana menü"
       data-main-menu
-      className="absolute right-0 top-[calc(100%+6px)] z-40 w-[302px] rounded-2xl bg-panel p-1.5 shadow-lift ring-1 ring-ink/10 animate-pop"
+      className={cn(
+        "z-40 rounded-2xl bg-panel p-1.5 shadow-lift ring-1 ring-ink/10 animate-pop",
+        sheet
+          ? // Alt sayfada: kendi çerçevesi yok, tam genişlik, kaydırılabilir.
+            "static w-full bg-transparent shadow-none ring-0"
+          : "absolute right-0 top-[calc(100%+6px)] w-[302px]",
+      )}
     >
       {privateWindow && (
         <div className="mb-1 flex items-center gap-2 rounded-lg bg-accent/12 px-2.5 py-1.5">
@@ -134,6 +146,7 @@ export function MainMenu({
 
       <Divider />
 
+      {!mobile && (
       <div className="px-2.5 pb-1 pt-1.5">
         <div className="mb-1 flex items-center gap-2">
           <PanelLeft size={13} strokeWidth={1.5} className="text-inkmuted" />
@@ -167,6 +180,7 @@ export function MainMenu({
           ))}
         </div>
       </div>
+      )}
 
       <Divider />
 

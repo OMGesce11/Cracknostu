@@ -91,6 +91,31 @@
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * Mobil (telefon) düzeni — < 768 px ya da Android kabuğu
+ * ------------------------------------------------------------------ */
+
+@media (max-width: 767px) {
+  /* Adres çubuğu parmakla rahat kullanılsın: 44 px dokunma hedefi. */
+  [data-address-bar] {
+    height: 44px;
+  }
+
+  /* Android'de metin seçimi/kopyalama jestleri bozulmasın. */
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Mobil alt çubuk ve sayfalar: kaydırma tek parmakla, taşma yok. */
+  [data-mobile-nav] {
+    touch-action: manipulation;
+  }
+
+  [data-mobile-sheet] {
+    overscroll-behavior: contain;
+  }
+}
+
 /* İnce, sakin kaydırma çubukları */
 @layer utilities {
   .scroll-quiet {

@@ -50,6 +50,8 @@ type HomePageProps = {
   /** Canlı arka plan (video/GIF/fotoğraf + bulanıklık/karartma). */
   background: HomeBackground;
   onBackground: (patch: Partial<HomeBackground>) => void;
+  /** Kompakt (telefon) düzen: terminal şeridi gizlenir, kısayollar 4 sütun. */
+  compact?: boolean;
 };
 
 /**
@@ -73,6 +75,7 @@ export function HomePage({
   onStage,
   background,
   onBackground,
+  compact = false,
 }: HomePageProps) {
   const [value, setValue] = useState("");
   const [editing, setEditing] = useState(false);
@@ -396,8 +399,9 @@ export function HomePage({
       </div>
     ),
     // Konsol yazısı: klasik istem satırı, ince bir imleçle.
-    console: (
-      <div className="flex items-center gap-1.5 rounded-lg bg-surface/55 px-2.5 py-1 font-mono text-[calc(11px*var(--cn-text))] text-inkmuted/85">
+    // Telefonda gizlenir: alt gezinti çubuğu ve güvenli alanla çakışmasın.
+    console: compact ? null : (
+      <div className="flex items-center gap-1.5 rounded-lg bg-surface/55 px-2.5 py-1 font-mono md:flex text-[calc(11px*var(--cn-text))] text-inkmuted/85">
         <span className="text-accent/80">pirate@cracknostu</span>
         <span className="text-inkmuted/60">:~$</span>
         <span className="animate-pulse-soft text-accent">▌</span>
@@ -449,14 +453,18 @@ export function HomePage({
     ) : null,
     shortcuts:
       home.shortcuts && shortcuts.length > 0 ? (
-        <div className="flex w-full flex-wrap items-start justify-center gap-x-9 gap-y-5">
+        /* Telefon: 4 sütunlu kompakt ızgara; masaüstünde serbest sıra. */
+        <div
+          data-home-shortcuts
+          className="grid w-full grid-cols-4 gap-x-3 gap-y-4 md:flex md:flex-wrap md:items-start md:justify-center md:gap-x-9 md:gap-y-5"
+        >
           {shortcuts.map((shortcut) => (
             <button
               key={shortcut.id}
               type="button"
               onClick={() => onNavigate(shortcut.url)}
               title={shortcut.label}
-              className="group flex w-[74px] flex-col items-center gap-2 rounded-xl py-1 transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95"
+              className="group flex min-h-[58px] w-full flex-col items-center justify-start gap-1.5 rounded-xl py-1 transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 md:w-[74px] md:gap-2"
             >
               <Favicon domain={shortcut.domain} size={26} />
               <span className="max-w-full truncate text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors group-hover:text-ink">

@@ -55,44 +55,49 @@ const noop = () => {};
 
 /* ------------------------------ ana menü ------------------------------- */
 
-const menu = html(
-  React.createElement(ui.MainMenu, {
-    panelRef: noop,
-    onClose: noop,
-    privateWindow: true,
-    onNewTab: noop,
-    onNewWindow: noop,
-    onNewPrivateWindow: noop,
-    sidebarMode: "auto",
-    onSidebarMode: noop,
-    onBookmarks: noop,
-    onHistory: noop,
-    onDownloads: noop,
-    onPasswords: noop,
-    onClearData: noop,
-    zoom: 1.25,
-    onZoom: noop,
-    fullscreen: false,
-    onFullscreen: noop,
-    onFind: noop,
-    onPrint: noop,
-    onSavePage: noop,
-    canSave: true,
-    saving: false,
-    onSettings: noop,
-    onQuit: noop,
-    mobile: true,
-    onReload: noop,
-    onCopyAddress: noop,
-  }),
-);
+const menuProps = {
+  panelRef: noop,
+  onClose: noop,
+  privateWindow: true,
+  onNewTab: noop,
+  onNewWindow: noop,
+  onNewPrivateWindow: noop,
+  sidebarMode: "auto",
+  onSidebarMode: noop,
+  onBookmarks: noop,
+  onHistory: noop,
+  onDownloads: noop,
+  onPasswords: noop,
+  onClearData: noop,
+  zoom: 1.25,
+  onZoom: noop,
+  fullscreen: false,
+  onFullscreen: noop,
+  onFind: noop,
+  onPrint: noop,
+  onSavePage: noop,
+  canSave: true,
+  saving: false,
+  onSettings: noop,
+  onQuit: noop,
+  onReload: noop,
+  onCopyAddress: noop,
+};
+
+const menu = html(React.createElement(ui.MainMenu, { ...menuProps, mobile: true }));
+// Masaüstü menüsü: kenar çubuğu ayarı yalnız burada görünür.
+const desktopMenu = html(React.createElement(ui.MainMenu, menuProps));
 
 check("menü: rolü ve kimliği", menu.includes('role="menu"') && menu.includes("data-main-menu"));
 check("menü: gizli pencere rozeti", menu.includes("Gizli pencere"));
 check("menü: yeni sekme kısayolu", menu.includes("Ctrl+T"));
 check("menü: gizli pencere kısayolu", menu.includes("Ctrl+Shift+N"));
-check("menü: kenar çubuğu üç kip", menu.includes("Otomatik gizle") && menu.includes("Kapalı"));
-check("menü: otomatik gizle seçili", menu.includes('aria-checked="true"'));
+check(
+  "menü: kenar çubuğu üç kip",
+  desktopMenu.includes("Otomatik gizle") && desktopMenu.includes("Kapalı"),
+);
+check("menü: otomatik gizle seçili", desktopMenu.includes('aria-checked="true"'));
+check("menü: mobilde kenar çubuğu ayarı gizli", !menu.includes("Otomatik gizle"));
 check("menü: yakınlaştırma yüzdesi", menu.includes("%125"));
 check("menü: tam ekran satırı", menu.includes("Tam ekran"));
 check("menü: sayfa içinde bul", menu.includes("Ctrl+F"));
