@@ -1,4 +1,4 @@
-import { LoaderCircle, Moon, Plus, X } from "lucide-react";
+import { ArrowDownLeft, LoaderCircle, Moon, PictureInPicture2, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
 import { cn } from "../lib/utils";
