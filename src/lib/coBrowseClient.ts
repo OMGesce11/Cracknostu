@@ -34,6 +34,7 @@ import {
   type Participant,
   type ParticipantMode,
 } from "./coBrowse.ts";
+import { decodeFrame, encodeFrame } from "./coBrowseDirect.ts";
 import {
   signWithIdentity,
   verifySignature,
@@ -97,8 +98,15 @@ export type CoBrowseState = {
   mode: ParticipantMode;
   /** Bağlı eş sayısı (data channel). */
   peers: number;
+  /**
+   * Sinyal/veri kanalı hazır mı? Arayüzde yeşil **“Bağlantıya Hazır ✓”**
+   * göstergesi buna bağlıdır. Mikrofon/ekran durumundan **bağımsızdır**.
+   */
+  signalReady: boolean;
   voiceOn: boolean;
   screenOn: boolean;
+  /** Oda sahibinin (host) son paylaştığı sekme karesi (JPEG data URL). */
+  remoteFrame: string | null;
   error: string | null;
 };
 
@@ -112,8 +120,10 @@ const EMPTY_STATE: CoBrowseState = {
   cursors: {},
   mode: "watch",
   peers: 0,
+  signalReady: false,
   voiceOn: false,
   screenOn: false,
+  remoteFrame: null,
   error: null,
 };
 
@@ -225,7 +235,8 @@ export class CoBrowseClient {
       const peer = await this.options.peerFactory(hostId);
       this.peer = peer;
       // Sinyal kimliği başkası tarafından alınmışsa PeerJS "unavailable-id" verir.
-      peer.on("open", () => this.patch({ status: "live" }));
+      // Sinyal sunucusuna bağlanmak **yeterli**: odada kimse olmasa da hazırız.
+      peer.on("open", () => this.patch({ status: "live", signalReady: true }));
       peer.on("connection", (connection) => this.acceptConnection(connection as DataConnectionLike));
       peer.on("call", (call) => this.acceptCall(call as MediaCallLike));
       peer.on("error", (error) => this.fail(readError(error)));
@@ -373,7 +384,9 @@ export class CoBrowseClient {
     conn.on("data", (raw) => void this.handleData(conn, raw));
     conn.on("close", () => this.dropPeer(id));
     conn.on("error", () => this.dropPeer(id));
-    conn.on("open", () => this.patch({ status: "live", peers: this.links.size }));
+    conn.on("open", () =>
+      this.patch({ status: "live", signalReady: true, peers: this.links.size }),
+    );
   }
 
   /** Host: gelen bağlantıyı kabul eder (kimlik `hello` ile gelir). */
@@ -450,6 +463,13 @@ export class CoBrowseClient {
   /* ---------------- mesaj işleme ---------------- */
 
   private async handleData(conn: DataConnectionLike, raw: unknown): Promise<void> {
+    // Sekme kareleri (JPEG) protokolün 4 KB sınırından bağımsızdır.
+    const frame = decodeFrame(raw);
+    if (frame) {
+      this.patch({ remoteFrame: frame });
+      return;
+    }
+
     const message = decodeMessage(raw);
     if (!message) return;
 
@@ -503,6 +523,7 @@ export class CoBrowseClient {
         );
         this.patch({
           status: "live",
+          signalReady: true,
           roomCode: message.room,
           mode: message.mode,
           participants,
@@ -618,6 +639,27 @@ export class CoBrowseClient {
     this.lastCursorAt = now;
     this.lastCursor = point;
     this.send({ v: 1, t: "cursor", id: this.state.selfId, x: point.x, y: point.y });
+  }
+
+  /**
+   * **Canlı sekme karesi** gönderir (oda sahibi → konuklar).
+   *
+   * Kare, imleçlerle **aynı veri kanalından** gider; WebRTC video akışı veya
+   * ekran izni gerekmez, bu yüzden sanal makinede/ekransız ortamda da çalışır.
+   */
+  sendFrame(dataUrl: string): boolean {
+    const encoded = encodeFrame(dataUrl);
+    if (!encoded) return false;
+    let sent = false;
+    for (const link of this.links.values()) {
+      try {
+        link.conn.send(encoded);
+        sent = true;
+      } catch {
+        /* kanal kapalı */
+      }
+    }
+    return sent;
   }
 
   /** Host: oda izin modunu değiştirir. */

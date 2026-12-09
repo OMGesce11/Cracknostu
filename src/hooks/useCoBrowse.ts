@@ -15,13 +15,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  captureTabFrame,
   clearPageCursors,
   pageAction,
   pushPageCursors,
   type PageAction,
 } from "../lib/bridge";
-import { pruneCursors, type ParticipantMode } from "../lib/coBrowse";
+import { colorForId, pruneCursors, type Cursor, type ParticipantMode } from "../lib/coBrowse";
 import { CoBrowseClient, type CoBrowseState } from "../lib/coBrowseClient";
+import {
+  DirectLink,
+  cursorMessage,
+  type DirectState,
+} from "../lib/coBrowseDirect";
 import { createPeerJsFactory } from "../lib/coBrowsePeerJs";
 import {
   createIdentity,
@@ -51,12 +57,47 @@ const IDLE: CoBrowseState = {
   cursors: {},
   mode: "watch",
   peers: 0,
+  signalReady: false,
   voiceOn: false,
   screenOn: false,
+  remoteFrame: null,
   error: null,
 };
 
 export type RemoteStream = { peer: string; kind: string; stream: MediaStream };
+
+/**
+ * **Yedek Doğrudan Bağlantı** durumu.
+ *
+ * Sinyal sunucusu (PeerJS) engelliyse oda bu yolla kurulur: kodlar panoya
+ * kopyalanır, veri kanalı doğrudan iki tarayıcı arasında açılır. Mikrofon
+ * **hiç gerekmez**; imleçler ve canlı sekme kareleri aynı kanaldan akar.
+ */
+export type DirectView = {
+  state: DirectState;
+  role: "host" | "guest" | null;
+  /** Oda sahibinin panoya kopyalayacağı **teklif** kodu. */
+  offerCode: string;
+  /** Konuğun oda sahibine ileteceği **yanıt** kodu. */
+  answerCode: string;
+  /** Karşı tarafın adı (bağlantı kurulunca). */
+  peerName: string;
+  cursors: Record<string, Cursor>;
+  /** Konuk tarafında: oda sahibinin son karesi (JPEG data URL). */
+  frame: string | null;
+  error: string | null;
+};
+
+const DIRECT_IDLE: DirectView = {
+  state: "idle",
+  role: null,
+  offerCode: "",
+  answerCode: "",
+  peerName: "",
+  cursors: {},
+  frame: null,
+  error: null,
+};
 
 export type CoBrowseApi = {
   state: CoBrowseState;
@@ -66,6 +107,12 @@ export type CoBrowseApi = {
   error: string | null;
   cursors: CoBrowseState["cursors"];
   remoteStreams: RemoteStream[];
+  /** Mikrofon/ekran/sinyal sunucusundan bağımsız doğrudan bağlantı. */
+  direct: DirectView;
+  startDirectHost: () => Promise<void>;
+  joinDirectRoom: (offerCode: string) => Promise<boolean>;
+  applyDirectAnswer: (answerCode: string) => Promise<boolean>;
+  leaveDirect: () => void;
   createNewIdentity: (label?: string) => Promise<CracknostuIdentity | null>;
   importKey: (text: string) => ImportResult;
   recoveryKey: () => string;
@@ -101,6 +148,7 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
   const [busy, setBusy] = useState<CoBrowseApi["busy"]>(null);
   const [error, setError] = useState<string | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<RemoteStream[]>([]);
+  const [direct, setDirect] = useState<DirectView>(DIRECT_IDLE);
 
   const clientRef = useRef<CoBrowseClient | null>(null);
   const identityRef = useRef(identity);
@@ -109,6 +157,10 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
   const screenStream = useRef<MediaStream | null>(null);
   const pageLabelsRef = useRef(pageLabels);
   const actionLabelRef = useRef(actionLabel);
+  const directRef = useRef<DirectLink | null>(null);
+  const directIdRef = useRef<string>("");
+  const directFrameTimer = useRef<number | null>(null);
+  const directPeerRef = useRef<{ id: string; name: string } | null>(null);
 
   identityRef.current = identity;
   nameRef.current = name;
@@ -172,15 +224,21 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
   /* ---------------- imleç yayını ---------------- */
 
   useEffect(() => {
-    if (state.status !== "live") return;
+    const live = state.status === "live";
+    const directLive = direct.state === "ready";
+    if (!live && !directLive) return;
     const onMove = (event: PointerEvent) => {
       const width = window.innerWidth || 1;
       const height = window.innerHeight || 1;
-      clientRef.current?.sendCursor(event.clientX / width, event.clientY / height);
+      const x = event.clientX / width;
+      const y = event.clientY / height;
+      if (live) clientRef.current?.sendCursor(x, y);
+      // Doğrudan kanal: imleç **anında** gider, mikrofon gerekmez.
+      if (directLive) directRef.current?.send(cursorMessage(directIdRef.current, x, y));
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
-  }, [state.status]);
+  }, [state.status, direct.state]);
 
   /* ---------------- imleçleri sayfaya çiz ---------------- */
 
@@ -331,9 +389,215 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
     [ensureClient, notify],
   );
 
+
+ /* ---------------- doğrudan bağlantı (mikrofonsuz) ---------------- */
+
+  const stopDirectFrames = useCallback(() => {
+    if (directFrameTimer.current != null) {
+      window.clearInterval(directFrameTimer.current);
+      directFrameTimer.current = null;
+    }
+  }, []);
+
+  /**
+   * Oda sahibinin **aktif sekmesini** kare kare karşı tarafa gönderir.
+   *
+   * Kareler `capturePage()` ile alınır (ekran izni yok) ve veri kanalından
+   * JPEG olarak gider; böylece `getDisplayMedia` desteklemeyen sanal
+   * makinelerde de canlı görüntü akar.
+   */
+  const startDirectFrames = useCallback(() => {
+    stopDirectFrames();
+    const tick = async () => {
+      const link = directRef.current;
+      const label = actionLabelRef.current;
+      if (!link || !label) return;
+      const frame = await captureTabFrame(label, { maxWidth: 960, quality: 55 });
+      if (frame) directRef.current?.sendFrame(frame);
+    };
+    void tick();
+    directFrameTimer.current = window.setInterval(() => void tick(), 400);
+  }, [stopDirectFrames]);
+
+  const handleDirectMessage = useCallback((message: unknown) => {
+    const value = message as { t?: string; id?: string; name?: string; x?: number; y?: number };
+    if (!value || typeof value.t !== "string") return;
+    if (value.t === "hello" || value.t === "welcome") {
+      const id = String(value.id ?? "");
+      const name = String(value.name ?? "Gezgin").slice(0, 32);
+      if (!id) return;
+      directPeerRef.current = { id, name };
+      setDirect((previous) => ({ ...previous, peerName: name }));
+      return;
+    }
+    if (value.t === "cursor" && typeof value.x === "number" && typeof value.y === "number") {
+      const id = String(value.id ?? directPeerRef.current?.id ?? "peer");
+      const name = String(value.name ?? directPeerRef.current?.name ?? "Gezgin").slice(0, 32);
+      const cursor: Cursor = {
+        id,
+        name,
+        color: colorForId(id),
+        x: Math.min(1, Math.max(0, value.x)),
+        y: Math.min(1, Math.max(0, value.y)),
+        at: Date.now(),
+      };
+      setDirect((previous) => ({ ...previous, cursors: { ...previous.cursors, [id]: cursor } }));
+      return;
+    }
+    if (value.t === "bye") {
+      directRef.current?.close();
+      directRef.current = null;
+      stopDirectFrames();
+      setDirect({ ...DIRECT_IDLE });
+    }
+  }, [stopDirectFrames]);
+
+  const startDirectHost = useCallback(async (): Promise<void> => {
+    setBusy("host");
+    setError(null);
+    try {
+      directRef.current?.close();
+      directPeerRef.current = null;
+      const id = `crk-host-${Math.random().toString(36).slice(2, 8)}`;
+      directIdRef.current = id;
+      const { link, code } = await DirectLink.createHost({
+        name: nameRef.current.trim() || "Gezgin",
+        id,
+        handlers: {
+          onMessage: handleDirectMessage,
+          onFrame: (frame) => setDirect((previous) => ({ ...previous, frame })),
+          onVoiceStream: (stream) => {
+            setRemoteStreams((previous) => [
+              ...previous.filter((item) => item.kind !== "voice"),
+              { peer: "direct", kind: "voice", stream: stream as MediaStream },
+            ]);
+          },
+          onOpen: () => {
+            setDirect((previous) => ({ ...previous, state: "ready" }));
+            directRef.current?.send({
+              v: 1,
+              t: "hello",
+              id: directIdRef.current,
+              name: nameRef.current.trim() || "Gezgin",
+            });
+            startDirectFrames();
+          },
+          onState: (next, detail) =>
+            setDirect((previous) => ({
+              ...previous,
+              state: next,
+              error: next === "error" ? (detail ?? "Bağlantı kurulamadı") : null,
+            })),
+        },
+      });
+      directRef.current = link;
+      setDirect({ ...DIRECT_IDLE, state: link.currentState, role: "host", offerCode: code });
+      notify("Doğrudan oda hazır — kodu karşı tarafa iletin");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Doğrudan oda açılamadı";
+      setError(message);
+      setDirect({ ...DIRECT_IDLE, state: "error", error: message });
+      notify(message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }, [handleDirectMessage, notify, startDirectFrames]);
+
+  const joinDirectRoom = useCallback(
+    async (offerCode: string): Promise<boolean> => {
+      setBusy("join");
+      setError(null);
+      try {
+        directRef.current?.close();
+        directPeerRef.current = null;
+        const id = `crk-guest-${Math.random().toString(36).slice(2, 8)}`;
+        directIdRef.current = id;
+        const { link, answerCode } = await DirectLink.createGuest(offerCode, {
+          name: nameRef.current.trim() || "Gezgin",
+          id,
+          handlers: {
+            onMessage: handleDirectMessage,
+            onFrame: (frame) => setDirect((previous) => ({ ...previous, frame })),
+            onVoiceStream: (stream) => {
+              setRemoteStreams((previous) => [
+                ...previous.filter((item) => item.kind !== "voice"),
+                { peer: "direct", kind: "voice", stream: stream as MediaStream },
+              ]);
+            },
+            onOpen: () => {
+              // Tanıtım: karşı taraf adımızı imleç etiketinde görsün.
+              directRef.current?.send({
+                v: 1,
+                t: "hello",
+                id: directIdRef.current,
+                name: nameRef.current.trim() || "Gezgin",
+              });
+              setDirect((previous) => ({ ...previous, state: "ready" }));
+            },
+            onState: (next, detail) =>
+              setDirect((previous) => ({
+                ...previous,
+                state: next,
+                error: next === "error" ? (detail ?? "Bağlantı kurulamadı") : null,
+              })),
+          },
+        });
+        directRef.current = link;
+        setDirect({
+          ...DIRECT_IDLE,
+          state: link.currentState,
+          role: "guest",
+          answerCode,
+        });
+        notify("Yanıt kodu hazır — oda sahibine iletin");
+        return true;
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "Odaya katılınamadı";
+        setError(message);
+        setDirect({ ...DIRECT_IDLE, state: "error", error: message });
+        notify(message, "error");
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [handleDirectMessage, notify],
+  );
+
+  const applyDirectAnswer = useCallback(
+    async (answerCode: string): Promise<boolean> => {
+      const link = directRef.current;
+      if (!link || link.role !== "host") return false;
+      setBusy("join");
+      try {
+        const ok = await link.complete(answerCode);
+        if (!ok) {
+          const message = "Yanıt kodu geçersiz";
+          setError(message);
+          setDirect((previous) => ({ ...previous, error: message }));
+          notify(message, "error");
+        }
+        return ok;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [notify],
+  );
+
+  const leaveDirect = useCallback(() => {
+    stopDirectFrames();
+    directRef.current?.close();
+    directRef.current = null;
+    directPeerRef.current = null;
+    setRemoteStreams((previous) => previous.filter((item) => item.peer !== "direct"));
+    setDirect({ ...DIRECT_IDLE });
+  }, [stopDirectFrames]);
+
   /** Yerel medya akışını durdurur ve eşlere haber verir. */
   const stopMedia = useCallback((kind: "voice" | "screen") => {
     const ref = kind === "voice" ? voiceStream : screenStream;
+    if (kind === "voice" && ref.current) directRef.current?.removeVoice(ref.current);
     ref.current?.getTracks().forEach((track) => track.stop());
     ref.current = null;
     clientRef.current?.unpublish(kind);
@@ -344,11 +608,16 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
   const leave = useCallback(() => {
     stopMedia("voice");
     stopMedia("screen");
+    stopDirectFrames();
+    directRef.current?.close();
+    directRef.current = null;
+    directPeerRef.current = null;
+    setDirect({ ...DIRECT_IDLE });
     setRemoteStreams([]);
     clientRef.current?.leave();
     setState({ ...IDLE });
     setError(null);
-  }, [stopMedia]);
+  }, [stopDirectFrames, stopMedia]);
 
   const setMode = useCallback(
     (mode: ParticipantMode) => {
@@ -361,7 +630,7 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
 
   const toggleVoice = useCallback(async () => {
     const client = clientRef.current;
-    if (!client) return;
+    if (!client && direct.state !== "ready") return;
     if (voiceStream.current) {
       stopMedia("voice");
       return;
@@ -373,8 +642,11 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       voiceStream.current = stream;
-      client.publish(stream, "voice");
-      client.setVoice(true);
+      // Doğrudan kanalda ses, veri kanalına **ek track** olarak eklenir;
+      // veri kanalı (imleç/kare) bu adımdan etkilenmez.
+      directRef.current?.addVoice(stream);
+      client?.publish(stream, "voice");
+      client?.setVoice(true);
       notify("Mikrofon açıldı — ses uçtan uca şifreli (P2P)");
     } catch (cause) {
       const message =
@@ -433,10 +705,13 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
     () => () => {
       stopMedia("voice");
       stopMedia("screen");
+      stopDirectFrames();
+      directRef.current?.close();
+      directRef.current = null;
       clientRef.current?.destroy();
       clientRef.current = null;
     },
-    [stopMedia],
+    [stopDirectFrames, stopMedia],
   );
 
   return {
@@ -445,8 +720,14 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
     name,
     busy,
     error,
-    cursors: state.cursors,
+    // Doğrudan kanal imleçleri de aynı katmanda gösterilir.
+    cursors: { ...state.cursors, ...direct.cursors },
     remoteStreams,
+    direct,
+    startDirectHost,
+    joinDirectRoom,
+    applyDirectAnswer,
+    leaveDirect,
     createNewIdentity,
     importKey,
     recoveryKey,

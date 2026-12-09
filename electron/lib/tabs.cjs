@@ -496,16 +496,17 @@ function createTabManager({
   }
 
   /** Yakalamayı JPEG data URL'e çevirir (senkron ya da Promise kabul eder). */
-  function toSnapshotUrl(image, size) {
+  function toSnapshotUrl(image, size, options = {}) {
     if (!image || (typeof image.isEmpty === "function" && image.isEmpty())) return null;
     try {
       const actual = typeof image.getSize === "function" ? image.getSize() : size;
-      const maxWidth = 1280;
+      const maxWidth = Math.min(1920, Math.max(160, Number(options.maxWidth) || 1280));
+      const quality = Math.min(95, Math.max(20, Number(options.quality) || 72));
       const scaled =
         actual && actual.width > maxWidth && typeof image.resize === "function"
           ? image.resize({ width: maxWidth, quality: "good" })
           : image;
-      const buffer = scaled.toJPEG(72);
+      const buffer = scaled.toJPEG(quality);
       return buffer && buffer.length ? `data:image/jpeg;base64,${buffer.toString("base64")}` : null;
     } catch {
       return null;
@@ -626,6 +627,42 @@ function createTabManager({
   let lastSnapshotAt = 0;
   /** Her `sync` çağrısında artar: gecikmiş yakalama eski isteği ezmesin. */
   let syncTicket = 0;
+
+  /**
+   * **Canlı paylaşım karesi** — oda sahibinin aktif sekmesi.
+   *
+   * Ortak Tarayıcı Oturumu'nda konuk, oda sahibinin ekranını bu karelerle
+   * görür. Ekran izni (`getDisplayMedia`) veya sanal ekran gerekmez: kare
+   * doğrudan sekmenin `webContents`'inden alınır, bu yüzden ekransız sanal
+   * makinelerde de çalışır.
+   *
+   * @param {string} label Sekme etiketi.
+   * @param {{ maxWidth?: number, quality?: number }} [options]
+   * @returns {Promise<string|null>} `data:image/jpeg;base64,…`
+   */
+  async function frame(label, options = {}) {
+    const entry = views.get(String(label || ""));
+    if (!entry) {
+      // Uyuyan/gizli sekme de paylaşılabilir: kayıtlı adresten yeniden kurulmaz.
+      return null;
+    }
+    let bounds = null;
+    try {
+      bounds = entry.view.getBounds();
+    } catch {
+      return null;
+    }
+    let image = null;
+    try {
+      image = await Promise.resolve(captureSnapshot(entry));
+    } catch {
+      image = null;
+    }
+    return toSnapshotUrl(image, bounds, {
+      maxWidth: Math.min(1280, Math.max(320, Number(options.maxWidth) || 960)),
+      quality: Math.min(80, Math.max(30, Number(options.quality) || 55)),
+    });
+  }
 
   function sync(request) {
     const panes = Array.isArray(request?.panes) ? request.panes : [];
@@ -886,6 +923,7 @@ function createTabManager({
 
   return {
     sync,
+    frame,
     relayout,
     close,
     closeAll,

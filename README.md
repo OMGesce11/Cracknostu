@@ -1033,6 +1033,54 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
   **1673 kontrol**. Not: bu ortamda Electron ikilisi/ekran yok; davranış sahte
   Electron ve node koşumlarıyla doğrulanır.
 
+### ADIM 28 — ortak oda mikrofon olmadan da çalışıyor (doğrudan bağlantı)
+
+İki cihaz/sanal makine arasında denenen ortak odada **katılımcı görünmüyor,
+imleç ve ses gelmiyordu**. Neden tek bir noktaya bağlıydı: el sıkışma halka açık
+PeerJS sinyal sunucusuna emanetti; sunucuya ulaşılamayan ağda oda hiç
+kurulmuyor, dolayısıyla mikrofon/ekran/kare yolları da hiç çalışmıyordu.
+
+- [x] **Mikrofon odanın şartı değil.** Katılım kritik yolu artık yalnız
+  `RTCDataChannel`: `hello`/`welcome` → katılımcı listesi → imleçler. Ses
+  **yalnızca “Mikrofonu Aç”** düğmesine basıldığında eklenir
+  (`RTCRtpSender.addTrack` / ayrı çağrı) ve `getUserMedia` reddedilse bile
+  veri kanalı, sayaç (`👤 2 Kişi`) ve imleçler çalışmaya devam eder. Mikrofonu
+  olmayan sanal makinelerde oda tam işlevlidir.
+- [x] **Yedek doğrudan bağlantı (sinyal sunucusu yok).** Yeni
+  `src/lib/coBrowseDirect.ts` sunucusuz el sıkışma sağlar: oda sahibi
+  **teklif kodu** üretir (`CRK-DIRECT-1.<base64url>`), konuk bunu yapıştırıp
+  **yanıt kodu** alır, oda sahibi yanıtı yapıştırınca veri kanalı doğrudan
+  açılır. Tek tıkla kopyalama panelde:
+  `data-cobrowse-direct-host` / `data-cobrowse-offer-code` /
+  `data-cobrowse-answer-code`. Kodlar SDP + ICE adaylarını taşır; sunucu,
+  hesap veya port yönlendirme gerekmez.
+- [x] **Google STUN + hazır göstergesi.** `RTCPeerConnection` yapılandırması
+  `stun:stun1.l.google.com:19302` (yedek `stun2`/`stun3`, Twilio) içerir ve
+  `iceCandidatePoolSize: 4` ile buz toplamayı önden başlatır. Oda açılınca
+  sinyal eki doğrulanır ve panelde yeşil **“Bağlantıya Hazır ✓”** rozeti
+  (`data-cobrowse-ready`) görünür. Not: `stun:https://google.com` geçerli bir
+  ICE adresi değildir (STUN UDP’dir); doğru biçim `stun:<sunucu>:19302`.
+- [x] **Canlı sekme görüntüsü + çoklu imleç.** Oda sahibinin **aktif sekmesi**
+  `capturePage()` ile 400 ms’de bir kare olarak alınır (`tab_frame` IPC,
+  `toJPEG`, ≤960 px / kalite 55) ve **aynı veri kanalından** JPEG olarak
+  konuklara gider; konuk bunu sağ altta yüzen `data-cobrowse-stage`
+  penceresinde canlı izler. Ekran izni (`getDisplayMedia`) veya sanal ekran
+  **gerekmez** — ekransız VM’de de çalışır. Kareler protokolün 4 KB sınırından
+  bağımsızdır (`CRKFRAME1:` öneki, `decodeMessage`’dan önce ayrılır). Her iki
+  tarafın imleçleri normalize `x, y` oranıyla, kendi rengi ve kullanıcı adıyla
+  anında çizilir.
+- [x] **Doğrulama.** `src/lib/coBrowseDirect.test.ts` (**9** test) sahte
+  `RTCPeerConnection` çiftiyle gerçek kod/mesaj akışını çalıştırır: mikrofon
+  olmadan el sıkışma, iki yönlü imleç, JPEG kare gidiş-dönüşü, `addTrack`
+  yalnız istendiğinde, bozuk kod reddi. `coBrowseClient.test.ts` (+3 test)
+  oda modunda `signalReady`, kare iletimi ve **4 KB sınırını aşan 120 KB
+  karenin** geçtiğini doğrular. `test-cobrowse-panel` (**39**) yeni panel
+  bölümlerini gerçekten render eder (hazır rozeti, teklif/yanıt kodları,
+  `👤 2 Kişi`, canlı kare, mikrofon/ekran izni istememe notu). Tam süit:
+  **1701 kontrol**, `tsc` ve `npm run build` temiz. Not: bu ortamda Electron
+  ikilisi/ekran yok; iki pencere gerçekten açılmaz, akış node koşumları ve SSR
+  ile doğrulanır.
+
 ---
 
 ## Hızlı başlangıç

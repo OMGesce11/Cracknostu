@@ -43,7 +43,7 @@
     "test:privacy": "node scripts/test-privacy-ui.mjs",
     "test:bridge": "node scripts/test-bridge.mjs",
     "test:layout": "node scripts/test-webview-layout.mjs",
-    "test:session": "node --experimental-strip-types --test src/lib/coBrowseClient.test.ts scripts/test-cobrowse-site.mjs && node scripts/test-cobrowse-panel.mjs",
+    "test:session": "node --experimental-strip-types --test src/lib/coBrowseClient.test.ts src/lib/coBrowseDirect.test.ts scripts/test-cobrowse-site.mjs && node scripts/test-cobrowse-panel.mjs",
     "test:site": "node scripts/test-site-theme.mjs && node scripts/test-site-dom.mjs",
     "test:sites": "node scripts/test-dynamic-sites.mjs",
     "test:perf": "node scripts/test-performance.mjs",

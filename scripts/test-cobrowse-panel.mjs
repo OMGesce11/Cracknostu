@@ -74,6 +74,18 @@ const guest = {
   joinedAt: 2,
 };
 
+/** Doğrudan (sinyal sunucusuz) bağlantı varsayılanı — testte boş. */
+const directIdle = {
+  state: "idle",
+  role: null,
+  offerCode: "",
+  answerCode: "",
+  peerName: "",
+  cursors: {},
+  frame: null,
+  error: null,
+};
+
 const makeApi = (patch = {}) => {
   const calls = [];
   const api = {
@@ -87,8 +99,10 @@ const makeApi = (patch = {}) => {
       cursors: {},
       mode: "watch",
       peers: 0,
+      signalReady: false,
       voiceOn: false,
       screenOn: false,
+      remoteFrame: null,
       error: null,
     },
     identity: null,
@@ -97,6 +111,17 @@ const makeApi = (patch = {}) => {
     error: null,
     cursors: {},
     remoteStreams: [],
+    direct: { ...directIdle },
+    startDirectHost: async () => calls.push(["direct-host"]),
+    joinDirectRoom: async (code) => {
+      calls.push(["direct-join", code]);
+      return true;
+    },
+    applyDirectAnswer: async (code) => {
+      calls.push(["direct-answer", code]);
+      return true;
+    },
+    leaveDirect: () => calls.push(["direct-leave"]),
     createNewIdentity: async () => null,
     importKey: () => ({ ok: true, identity }),
     recoveryKey: () => "CRK1.govde.sagla",
@@ -132,6 +157,18 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
   check("panel: oda açma düğmesi", html.includes("Ortak Tarayıcı Başlat") && html.includes("data-cobrowse-host"));
   check("panel: oda kodu girişi", html.includes('placeholder="CRK-XXXX-XX"') && html.includes("data-cobrowse-join"));
   check("panel: site yönlendirmesi", html.includes("cracknostu.pages.dev"));
+  check(
+    "panel: doğrudan bağlantı bölümü (yedek kod yolu)",
+    html.includes("Doğrudan bağlantı") &&
+      html.includes("data-cobrowse-direct-host") &&
+      html.includes("data-cobrowse-offer-input") &&
+      html.includes("data-cobrowse-direct-join"),
+  );
+  check("panel: hazır değilken yeşil rozet yok", !html.includes("data-cobrowse-ready"));
+  check(
+    "panel: mikrofon/ekran izni gerekmez açıklaması",
+    html.includes("mikrofon ve ekran izni gerekmez"),
+  );
 }
 
 /* --------------------------- 2. yayında ------------------------------ */
@@ -150,6 +187,7 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
       cursors: {},
       mode: "control",
       peers: 1,
+      signalReady: true,
       voiceOn: true,
       screenOn: false,
       error: null,
@@ -166,6 +204,68 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
   check("yayında: site bağlantısı kopyalama", html.includes("data-cobrowse-copy-link") && html.includes("Bağlantıyı kopyala"));
   check("yayında: DTLS-SRTP açıklaması", html.includes("DTLS-SRTP") && html.includes("kaydedilmez"));
   check("yayında: katılımcı sayısı", html.includes(">2<"));
+  check(
+    "yayında: yeşil Bağlantıya Hazır rozeti",
+    html.includes("data-cobrowse-ready") && html.includes("Bağlantıya Hazır"),
+  );
+}
+
+/* ------------------- 2b. doğrudan bağlantı (host) --------------------- */
+
+{
+  const offer = "CRK-DIRECT-1.eyJ2IjoxLCJraW5kIjoib2ZmZXIifQ";
+  const { api } = makeApi({
+    name: "Ada",
+    direct: { ...directIdle, state: "waiting", role: "host", offerCode: offer },
+  });
+  const html = render(api);
+  check(
+    "doğrudan host: teklif kodu + kopyala + yanıt girişi",
+    html.includes("data-cobrowse-offer-code") &&
+      html.includes("data-cobrowse-copy-offer") &&
+      html.includes("data-cobrowse-answer-input") &&
+      html.includes("data-cobrowse-apply-answer"),
+  );
+  check("doğrudan host: hazır durumu yeşil rozetle", html.includes("data-cobrowse-ready"));
+  check(
+    "doğrudan host: yanıt bekleniyor açıklaması",
+    html.includes("Bağlantıya Hazır") && html.includes("teklif kodunu"),
+  );
+}
+
+/* ------------------- 2c. doğrudan bağlantı (konuk) -------------------- */
+
+{
+  const answer = "CRK-DIRECT-1.eyJ2IjoxLCJraW5kIjoiYW5zd2VyIn0";
+  const frame = "data:image/jpeg;base64,AAAA";
+  const { api } = makeApi({
+    name: "Mert",
+    direct: {
+      ...directIdle,
+      state: "ready",
+      role: "guest",
+      answerCode: answer,
+      peerName: "Ada",
+      frame,
+    },
+  });
+  const html = render(api);
+  check(
+    "doğrudan konuk: yanıt kodu + kopyala",
+    html.includes("data-cobrowse-answer-code") && html.includes("data-cobrowse-copy-answer"),
+  );
+  check(
+    "doğrudan konuk: 👤 2 Kişi sayacı ve karşı taraf adı",
+    html.includes("2 Kişi") && html.includes("Ada"),
+  );
+  check(
+    "doğrudan konuk: canlı sekme karesi gösterilir",
+    html.includes("data-cobrowse-frame") && html.includes("canlı sekme"),
+  );
+  check(
+    "doğrudan konuk: bağlantıyı kapatma düğmesi",
+    html.includes("data-cobrowse-direct-leave"),
+  );
 }
 
 /* ----------------------- 3. tarayıcıda gezinti ------------------------ */
@@ -182,6 +282,7 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
       cursors: {},
       mode: "watch",
       peers: 1,
+      signalReady: true,
       voiceOn: false,
       screenOn: false,
       error: "Oda bulunamadı: kod yanlış",
@@ -211,7 +312,28 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
   const appSource = readFileSync(path.join(root, "src", "App.tsx"), "utf8");
   check("App: panel + imleç katmanı bağlı", appSource.includes("<CoBrowsePanel") && appSource.includes("<CoBrowseCursors"));
   check("App: uzak ses/ekran katmanı", appSource.includes("<CoBrowseMedia"));
-  check("App: panel yalnız oturum açıkken imleç çizer", appSource.includes('coBrowse.state.status === "live"'));
+  check(
+    "App: imleç katmanı canlı odada **ve** doğrudan bağlantıda çizilir",
+    appSource.includes('coBrowse.state.status === "live" || coBrowse.direct.state === "ready"'),
+  );
+  check(
+    "App: konuk için canlı sekme sahnesi",
+    appSource.includes("<CoBrowseStage") && appSource.includes('coBrowse.direct.role === "guest"'),
+  );
+  const hookSource = readFileSync(path.join(root, "src", "hooks", "useCoBrowse.ts"), "utf8");
+  check(
+    "hook: imleç yayını mikrofon durumundan bağımsız",
+    hookSource.includes("direct.state === \"ready\"") && hookSource.includes("directRef.current?.send(cursorMessage"),
+  );
+  check(
+    "hook: canlı kareler captureTabFrame ile (ekran izni yok)",
+    hookSource.includes("captureTabFrame(label") && hookSource.includes("sendFrame(frame)"),
+  );
+  check(
+    "hook: ses yalnızca Mikrofonu Aç ile (addVoice)",
+    hookSource.includes("directRef.current?.addVoice(stream)") &&
+      !hookSource.includes("getUserMedia({ audio: true, video: true"),
+  );
   check("App: sayfa etiketleri hook'a geçiyor", appSource.includes("pageLabels: coBrowsePageLabels"));
 }
 

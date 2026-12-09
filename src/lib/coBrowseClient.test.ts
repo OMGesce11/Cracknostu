@@ -456,3 +456,69 @@ test("oda kodu sinyal kimliğine eşlenir", () => {
   const code = makeRoomCode(new Uint8Array([1, 2, 3, 4, 5, 6]));
   assert.equal(roomPeerId(code), `crk-room-${code.slice(4).replace("-", "").toLowerCase()}`);
 });
+
+/* ------------------------------------------------------------------ *
+ * Mikrofonsuz oda: sinyal hazır göstergesi + canlı sekme kareleri
+ * ------------------------------------------------------------------ */
+
+test("oda: mikrofon istenmeden 'Bağlantıya Hazır' olur", async () => {
+  const network = new FakeNetwork();
+  const host = clientFor(network, "Kaptan");
+  const code = await host.host();
+  await settle(6);
+  // Sinyal sunucusuna bağlanmak yetti; getUserMedia hiç çağrılmadı.
+  assert.equal(host.getState().signalReady, true);
+  assert.equal(host.getState().voiceOn, false);
+
+  const guest = clientFor(network, "Ada");
+  await guest.join(code);
+  await settle(10);
+  assert.equal(guest.getState().signalReady, true);
+  assert.equal(host.getState().peers, 1);
+  assert.equal(host.getState().participants.length, 2);
+
+  host.destroy();
+  guest.destroy();
+});
+
+test("oda: sekme karesi veri kanalından konuğa ulaşır", async () => {
+  const network = new FakeNetwork();
+  const host = clientFor(network, "Kaptan");
+  const code = await host.host();
+  await settle(4);
+  const guest = clientFor(network, "Ada");
+  await guest.join(code);
+  await settle(10);
+
+  const frame = "data:image/jpeg;base64," + "B".repeat(3000);
+  assert.equal(host.sendFrame(frame), true);
+  await settle(6);
+  assert.equal(guest.getState().remoteFrame, frame);
+
+  // Geçersiz kare gönderilmez, durum bozulmaz.
+  assert.equal(host.sendFrame("data:text/plain;base64,AAAA"), false);
+  await settle(4);
+  assert.equal(guest.getState().remoteFrame, frame);
+
+  host.destroy();
+  guest.destroy();
+});
+
+test("oda: kare büyük olsa da protokol sınırı (4 KB) onu engellemez", async () => {
+  const network = new FakeNetwork();
+  const host = clientFor(network, "Kaptan");
+  const code = await host.host();
+  await settle(4);
+  const guest = clientFor(network, "Ada");
+  await guest.join(code);
+  await settle(10);
+
+  const frame = "data:image/jpeg;base64," + "C".repeat(120000);
+  assert.ok(frame.length > 4096);
+  assert.equal(host.sendFrame(frame), true);
+  await settle(6);
+  assert.equal(guest.getState().remoteFrame?.length, frame.length);
+
+  host.destroy();
+  guest.destroy();
+});
