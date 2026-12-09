@@ -124,6 +124,8 @@ protocol.registerSchemesAsPrivileged([
 
 /** label → { label, win, tabs, bootUrl, urls, private } */
 const windows = new Map();
+/** HTML5 tam ekranda olan pencereler (çıkışta arayüz çubukları geri gelir). */
+const htmlFullscreenWindows = new Set();
 /** Etkin eklenti uygulamaları için son URL (uygulama anında). */
 const listeners = new Map();
 /** `convertFileSrc` ile erişime açılan dosyalar (kullanıcı seçimi). */
@@ -234,6 +236,9 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     minWidth: 940,
     minHeight: 620,
     show: false,
+    // Pencere asla "hep üstte" olmaz: kullanıcı başka bir uygulamaya geçtiğinde
+    // Cracknostu önde kalmaz ve kendiliğinden odak çalamaz.
+    alwaysOnTop: false,
     backgroundColor: "#0f1720",
     title: APP_NAME,
     autoHideMenuBar: true,
@@ -272,6 +277,15 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       addressFor: util.addressFor,
       isMalwareHost,
       isVaultUrl,
+      // HTML5 tam ekran (video): pencere çerçevesiz tam ekrana geçer/çıkar.
+      // Sekme kapanınca da çağrılır (pencere tam ekranda kalmasın).
+      onHtmlFullscreen: (_label, on) => {
+        if (win.isDestroyed()) return;
+        if (on) htmlFullscreenWindows.add(finalLabel);
+        else htmlFullscreenWindows.delete(finalLabel);
+        if (win.isFullScreen() === on) return;
+        win.setFullScreen(on);
+      },
     },
     tabPreloadPath: path.join(__dirname, "tab-preload.cjs"),
     autoRecoverFor: () => {
@@ -284,7 +298,15 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   windows.set(finalLabel, entry);
 
   win.on("resize", () => entry.tabs?.relayout());
+
+  // Kullanıcı tam ekrandan başka bir yolla (F11, pencere düğmesi) çıkarsa da
+  // arayüz çubukları geri gelsin: HTML5 tam ekran durumu burada sıfırlanır.
+  win.on("leave-full-screen", () => {
+    if (!htmlFullscreenWindows.delete(finalLabel)) return;
+    emit("html-fullscreen-change", { label: finalLabel, fullscreen: false }, finalLabel);
+  });
   win.on("closed", () => {
+    htmlFullscreenWindows.delete(finalLabel);
     entry.tabs?.flush();
     for (const [id, listener] of listeners.entries()) {
       if (listener.webContents === win.webContents) listeners.delete(id);

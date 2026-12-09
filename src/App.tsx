@@ -53,6 +53,7 @@ import {
   mergeAllWindows,
   onMergeTabs,
   hibernateTab,
+  onHtmlFullscreen,
   onTabEvent,
   reloadTabWebview,
   reportWindowTabs,
@@ -165,6 +166,12 @@ export default function App() {
   const [findOpen, setFindOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  /**
+   * HTML5 tam ekran (video). `true` iken Chrome'daki gibi **tüm** arayüz
+   * çubukları (kenar çubuğu, sekme şeridi, araç çubuğu) gizlenir ve sayfa
+   * pencereyi %100 doldurur. `ESC`/çıkış anında ana süreç `false` yayar.
+   */
+  const [htmlFullscreen, setHtmlFullscreen] = useState(false);
   const [seal, setSeal] = useState<SealStatus | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
@@ -968,6 +975,17 @@ export default function App() {
 
   useEffect(() => onTabEvent(handleTabEvent), [handleTabEvent]);
 
+  /* ---------- HTML5 tam ekran (video) ---------- */
+  // Ana süreç pencereyi tam ekrana alırken bu olayı yayar; arayüz çubukları
+  // gizlenir/geri gelir. Çıkışta (`ESC`) aynı olay `fullscreen: false` ile gelir.
+  useEffect(
+    () =>
+      onHtmlFullscreen((event) => {
+        setHtmlFullscreen(Boolean(event?.fullscreen));
+      }),
+    [],
+  );
+
   /* ---------- Adres çubuğu ---------- */
   //
   // Sayfaya hiçbir betik enjekte edilmez. Adres çubuğu yalnızca Rust
@@ -1267,7 +1285,7 @@ export default function App() {
       });
 
       // Duck.ai yan paneli de gerçek bir alt webview olarak yerleştirilir.
-      if (stage.panel) {
+      if (stage.panel && !htmlFullscreen) {
         const panelRect = stage.panel;
         const placed = clampPaneRect(
           {
@@ -1322,6 +1340,7 @@ export default function App() {
     activeLabel,
     aiLabel,
     wakeNonce,
+    htmlFullscreen,
   ]);
 
   /* ---------- Eylemler ---------- */
@@ -1880,7 +1899,7 @@ export default function App() {
 
   /* ---------- Yerleşim ---------- */
   const verticalTabs = isVerticalTabBar(layout.tabBar);
-  const sidebarVisible = layout.sidebar !== "hidden" && sidebarMode !== "off";
+  const sidebarVisible = layout.sidebar !== "hidden" && sidebarMode !== "off" && !htmlFullscreen;
   const sidebarSide = layout.sidebar === "right" ? "right" : "left";
   const tabBarFirst = layout.tabBar === "top" || layout.tabBar === "left";
   const toolbarTop = layout.toolbar === "top";
@@ -1992,7 +2011,10 @@ export default function App() {
 
   return (
     <div
-      className="flex h-full w-full select-none gap-2 p-2"
+      className={cn(
+        "flex h-full w-full select-none",
+        htmlFullscreen ? "gap-0 p-0" : "gap-2 p-2",
+      )}
       style={{ flexDirection: sidebarSide === "right" ? "row-reverse" : "row" }}
     >
       {sidebarVisible && (
@@ -2021,15 +2043,18 @@ export default function App() {
         className="flex min-h-0 min-w-0 flex-1 gap-2"
         style={{ flexDirection: verticalTabs ? "row" : "column" }}
       >
-        {tabBarFirst && tabStrip}
+        {tabBarFirst && !htmlFullscreen && tabStrip}
 
         {/* `relative isolate`: kabuk katmanları (araç çubuğu/sekme şeridi z-40)
             içerikteki arka plan katmanından (z-0) her zaman üstte kalır. */}
         <main
           data-glass
-          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-content"
+          className={cn(
+            "relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-content",
+            htmlFullscreen ? "rounded-none" : "rounded-2xl",
+          )}
         >
-          {toolbarTop && toolbar}
+          {toolbarTop && !htmlFullscreen && toolbar}
 
           {offline && (
             <OfflineStrip
@@ -2176,7 +2201,7 @@ export default function App() {
               )}
             </div>
 
-            {aiOpen && !isMobileShell && (
+            {aiOpen && !htmlFullscreen && !isMobileShell && (
               <AiSidebar
                 width={aiLayout.panel?.width ?? aiWidth}
                 availableWidth={rect.width}
@@ -2188,11 +2213,11 @@ export default function App() {
           </div>
 
           {/* Ortak oturum paneli (araç çubuğunun üstünde, kabuk katmanı) */}
-          {coBrowseOpen && (
+          {coBrowseOpen && !htmlFullscreen && (
             <CoBrowsePanel api={coBrowse} onClose={() => setCoBrowseOpen(false)} />
           )}
 
-          {!toolbarTop && toolbar}
+          {!toolbarTop && !htmlFullscreen && toolbar}
         </main>
 
         {/* Canlı çoklu imleç + uzak ses/ekran katmanları */}
@@ -2208,7 +2233,7 @@ export default function App() {
           </>
         )}
 
-        {!tabBarFirst && tabStrip}
+        {!tabBarFirst && !htmlFullscreen && tabStrip}
       </div>
 
       {section && (

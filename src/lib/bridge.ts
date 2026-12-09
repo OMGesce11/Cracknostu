@@ -160,6 +160,28 @@ export function onMergeTabs(handler: (urls: string[]) => void): () => void {
   return onEvent<{ urls: string[] }>(MERGE_EVENT, (payload) => handler(payload.urls ?? []));
 }
 
+/**
+ * HTML5 tam ekran (video) olayı.
+ *
+ * Sayfa `requestFullscreen()` çağırdığında Chromium `enter-html-full-screen`
+ * yayar; ana süreç pencereyi tam ekrana alır ve bu olayı arayüze gönderir.
+ * Arayüz bu sırada tüm çubukları gizler (Chrome'daki gibi kenarlıksız video).
+ * `ESC` ile çıkıldığında `leave-html-full-screen` → `fullscreen: false` gelir.
+ */
+export const HTML_FULLSCREEN_EVENT = "html-fullscreen-change";
+
+export type HtmlFullscreenEvent = {
+  /** Tam ekrana giren sekmenin etiketi. */
+  label: string;
+  /** `true`: girildi, `false`: çıkıldı. */
+  fullscreen: boolean;
+};
+
+/** HTML5 tam ekran değişimini dinler. */
+export function onHtmlFullscreen(handler: (event: HtmlFullscreenEvent) => void): () => void {
+  return onEvent<HtmlFullscreenEvent>(HTML_FULLSCREEN_EVENT, handler);
+}
+
 /** Sekmenin alt webview'ini kapatır. */
 export async function closeTabWebview(label: string): Promise<void> {
   if (!isTauriRuntime) return;

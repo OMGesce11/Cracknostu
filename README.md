@@ -850,6 +850,32 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
 
 ---
 
+### ADIM 24 — video tam ekranı ve pencere odağı
+
+- [x] **HTML5 tam ekran gerçekten tam ekran.** Bir sitede (YouTube vb.) video
+  tam ekrana alındığında Chromium `enter-html-full-screen` yayar; ana süreç
+  pencereyi çerçevesiz tam ekrana alır (`win.setFullScreen(true)`) ve arayüze
+  `html-fullscreen-change` gönderir. Arayüz bu sırada **kenar çubuğunu, sekme
+  şeridini ve araç çubuğunu tamamen kaldırır** (koşullu render — CSS ile
+  gizlemek yerine DOM'dan çıkar), dolgu/boşluk ve köşe yuvarlaması sıfırlanır,
+  video Chrome'daki gibi kenarlıksız ve `%100` açılır. `ESC` veya sayfanın
+  kendisi çıkınca `leave-html-full-screen` gelir ve tüm çubuklar **anında**
+  geri gelir. Sekme kapanır veya pencere F11 ile tam ekrandan çıkarsa durum
+  sıfırlanır (çubuklar asılı kalmaz).
+- [x] **Pencere kendiliğinden öne atlamaz.** `BrowserWindow` açıkça
+  `alwaysOnTop: false` ile kurulur. Arka plan döngülerinde `show()`,
+  `focus()`, `moveTop()`, `setAlwaysOnTop(true)` **yok**; pencereyi öne alan
+  tek çağrı ilk açılıştaki `ready-to-show → show()`. Sekme senkronizasyonu
+  alt webview'e odak verirken artık `win.isFocused()` kontrolü var: pencere
+  aktif değilken (başka bir uygulamadayken) odak çalınmaz.
+- [x] **Doğrulama.** `npm run test:fullscreen` (34 statik sözleşme) ve
+  `test:electron` çalışma süiti (67): sahte Electron ile `enter-html-full-screen`
+  gerçekten tetiklenir — pencere tam ekrana geçiyor mu, arayüze tam bir olay
+  gidiyor mu (yinelenen olay yok), `leave` ile geri dönüyor mu, pencere pasifken
+  `webContents.focus()` çağrılmıyor mu.
+
+---
+
 ## Hızlı başlangıç
 
 

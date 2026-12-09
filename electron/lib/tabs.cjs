@@ -160,6 +160,38 @@ function createTabManager({
     return { block: false };
   }
 
+  /**
+   * HTML5 tam ekran (video) — Chrome'da olduğu gibi.
+   *
+   * Sayfa `requestFullscreen()` çağırdığında Chromium `enter-html-full-screen`
+   * yayar: pencere çerçevesiz tam ekrana alınır ve arayüze
+   * `html-fullscreen-change` gider (React tüm çubukları gizler).
+   * `ESC` ya da sayfanın kendisi tam ekrandan çıktığında
+   * `leave-html-full-screen` yayılır ve çubuklar anında geri gelir.
+   */
+  function setHtmlFullscreen(label, entry, on) {
+    if (!entry || entry.htmlFullscreen === on) return;
+    entry.htmlFullscreen = on;
+    emit("html-fullscreen-change", { label, fullscreen: on });
+    try {
+      hooks.onHtmlFullscreen?.(label, on);
+    } catch {
+      /* pencere kapanmış olabilir */
+    }
+  }
+
+  function attachHtmlFullscreen(label, entry) {
+    const webContents = entry.view.webContents;
+
+    webContents.on("enter-html-full-screen", () => setHtmlFullscreen(label, entry, true));
+    webContents.on("leave-html-full-screen", () => setHtmlFullscreen(label, entry, false));
+
+    // Sekme kapanırken/pencere kapanırken tam ekranda kalınmasın.
+    webContents.once("destroyed", () => {
+      if (entry.htmlFullscreen) setHtmlFullscreen(label, entry, false);
+    });
+  }
+
   function attachNavigation(label, entry) {
     const webContents = entry.view.webContents;
 
@@ -302,10 +334,12 @@ function createTabManager({
       title: "",
       loading: true,
       attached: false,
+      htmlFullscreen: false,
     };
     views.set(label, entry);
 
     attachNavigation(label, entry);
+    attachHtmlFullscreen(label, entry);
 
     win.contentView.addChildView(view);
     entry.attached = true;
@@ -319,6 +353,8 @@ function createTabManager({
   function destroy(label, { keepMeta = false } = {}) {
     const entry = views.get(label);
     if (!entry) return;
+    // Tam ekran video açıkken sekme kapanırsa pencere tam ekranda kalmasın.
+    if (entry.htmlFullscreen) setHtmlFullscreen(label, entry, false);
     if (!keepMeta) {
       views.delete(label);
     }
@@ -430,7 +466,9 @@ function createTabManager({
         try {
           win.contentView.addChildView(entry.view);
           entry.view.setVisible(true);
-          entry.view.webContents.focus();
+          // Yalnızca pencere zaten aktifken odak verilir: arka planda çalışan
+          // senkronizasyon, başka bir uygulamadayken pencereyi öne çıkarmasın.
+          if (win.isFocused()) entry.view.webContents.focus();
         } catch {
           /* yok sayılır */
         }
