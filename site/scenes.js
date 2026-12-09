@@ -938,6 +938,87 @@
     };
   }
 
+
+  // Ekstra piksel-sanat derinlik ve detay katmanları
+  const origSunsetFrame = sunset.frame;
+  sunset.frame = function (ctx, W, H, t) {
+    origSunsetFrame(ctx, W, H, t);
+    // Yavaşça süzülen pikselli bulutlar
+    ctx.fillStyle = "rgba(255, 196, 150, 0.22)";
+    for (let i = 0; i < 4; i++) {
+      const cx = Math.floor(((t * (3 + i) + i * 70) % (W + 40)) - 20);
+      const cy = 18 + i * 9;
+      ctx.fillRect(cx, cy, 18 + i * 4, 3);
+      ctx.fillRect(cx + 4, cy - 2, 10 + i * 2, 2);
+    }
+    // Deniz üzerinde titreşen yakamozlar
+    for (let i = 0; i < 14; i++) {
+      const rx = Math.floor(W * 0.35 + ((i * 19 + Math.sin(t * 2 + i) * 6) % (W * 0.3)));
+      const ry = Math.floor(H * 0.68 + (i % 5) * 4);
+      const alpha = 0.25 + 0.25 * Math.sin(t * 3.5 + i * 1.3);
+      ctx.fillStyle = `rgba(255, 210, 130, ${alpha.toFixed(2)})`;
+      ctx.fillRect(rx, ry, 4 + (i % 3), 1);
+    }
+    // Uzaktan geçen pikselli martı silüetleri
+    ctx.fillStyle = "rgba(25, 18, 35, 0.75)";
+    for (let b = 0; b < 3; b++) {
+      const bx = Math.floor(((t * 8 + b * 45) % (W + 20)) - 10);
+      const by = 26 + b * 7 + Math.round(Math.sin(t * 4 + b) * 1.5);
+      const flap = Math.sin(t * 7 + b) > 0 ? -1 : 1;
+      ctx.fillRect(bx, by, 1, 1);
+      ctx.fillRect(bx - 2, by + flap, 2, 1);
+      ctx.fillRect(bx + 1, by + flap, 2, 1);
+    }
+  };
+
+  const origRainFrame = rainPavilion.frame;
+  rainPavilion.frame = function (ctx, W, H, t) {
+    origRainFrame(ctx, W, H, t);
+    // Çardak çatısından süzülen su damlaları & su birikintisi halkaları
+    for (let i = 0; i < 6; i++) {
+      const dx = Math.floor(W * 0.24 + i * 26);
+      const dy = Math.floor((t * 36 + i * 17) % (H * 0.55)) + Math.floor(H * 0.32);
+      ctx.fillStyle = "rgba(165, 215, 255, 0.45)";
+      ctx.fillRect(dx, dy, 1, 2);
+      const ring = Math.floor((t * 6 + i * 0.7) % 4);
+      ctx.fillStyle = `rgba(165, 215, 255, ${(0.32 - ring * 0.07).toFixed(2)})`;
+      ctx.fillRect(dx - ring, Math.floor(H * 0.88), ring * 2 + 1, 1);
+    }
+    // Rüzgârla sallanan sarmaşık yaprakları
+    const sway = Math.round(Math.sin(t * 2.2) * 1.5);
+    ctx.fillStyle = "rgba(42, 92, 62, 0.85)";
+    for (let l = 0; l < 5; l++) {
+      ctx.fillRect(Math.floor(W * 0.22) + l * 4 + sway, Math.floor(H * 0.28) + (l % 2) * 3, 2, 2);
+    }
+    // Ekran ışığının masa ve yüze vuran canlı parıltısı
+    const glow = 0.08 + 0.05 * Math.sin(t * 5.2);
+    ctx.fillStyle = `rgba(120, 210, 255, ${glow.toFixed(2)})`;
+    ctx.fillRect(Math.floor(W * 0.44), Math.floor(H * 0.56), 22, 10);
+  };
+
+  const origSnowFrame = snowWindow.frame;
+  snowWindow.frame = function (ctx, W, H, t) {
+    origSnowFrame(ctx, W, H, t);
+    // Pencere pervazında dumanı tüten sıcak kupa
+    const mx = Math.floor(W * 0.32);
+    const my = Math.floor(H * 0.64);
+    ctx.fillStyle = "#d9c3b0";
+    ctx.fillRect(mx, my, 5, 5);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+    for (let s = 0; s < 3; s++) {
+      const sy = my - 2 - Math.floor((t * 5 + s * 2) % 7);
+      const sx = mx + 1 + Math.round(Math.sin(t * 3 + s) * 1);
+      ctx.fillRect(sx, sy, 1, 1);
+    }
+    // Rüzgârla savrulan farklı boyutlarda kar taneleri
+    ctx.fillStyle = "rgba(240, 248, 255, 0.72)";
+    for (let f = 0; f < 10; f++) {
+      const fx = Math.floor((f * 23 + t * 11 + Math.sin(t + f) * 5) % (W * 0.45)) + Math.floor(W * 0.14);
+      const fy = Math.floor((f * 13 + t * 14) % (H * 0.46)) + Math.floor(H * 0.16);
+      ctx.fillRect(fx, fy, f % 3 === 0 ? 2 : 1, f % 3 === 0 ? 2 : 1);
+    }
+  };
+
   return {
     sunset: sunset,
     rain: rainPavilion,

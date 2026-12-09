@@ -809,3 +809,40 @@
     },
   };
 })();
+
+/* ---- Mikro-animasyonlar: IntersectionObserver yay görünümü + spotlight hale ---- */
+(function initMicroAnimations() {
+  if (typeof document === "undefined") return;
+
+  const revealTargets = Array.from(document.querySelectorAll("[data-reveal], .feature-card, .card"));
+  revealTargets.forEach((el, idx) => {
+    if (!el.hasAttribute("data-reveal")) el.setAttribute("data-reveal", "");
+    el.style.transitionDelay = `${Math.min(idx % 6, 5) * 60}ms`;
+  });
+
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12 },
+    );
+    revealTargets.forEach((el) => observer.observe(el));
+  } else {
+    revealTargets.forEach((el) => el.classList.add("is-visible"));
+  }
+
+  document.querySelectorAll(".feature-card, .card, .spotlight-card").forEach((card) => {
+    card.classList.add("spotlight-card");
+    card.addEventListener("pointermove", (event) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+      card.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+    });
+  });
+})();
