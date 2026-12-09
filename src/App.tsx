@@ -17,6 +17,8 @@ import { VideoExitDialog } from "./components/VideoExitDialog";
 import { SplitPickerModal } from "./components/SplitPickerModal";
 import { PasswordSavePrompt } from "./components/PasswordSavePrompt";
 import { FloatingTabBubble } from "./components/FloatingTabBubble";
+import { IncomingTransferDialog } from "./components/IncomingTransferDialog";
+import type { P2PFileOffer } from "./lib/p2pTransfer";
 import { saveCredential } from "./lib/passwordVault";
 import { VaultPage } from "./components/VaultPage";
 import { WebStage } from "./components/WebStage";
@@ -224,8 +226,8 @@ export default function App() {
   const [splitPickerOpen, setSplitPickerOpen] = useState(false);
   const [pendingPassword, setPendingPassword] = useState<{ origin: string; username: string; password: string } | null>(null);
   const [floatingTab, setFloatingTab] = useState<{ id: string; title: string; url: string } | null>(null);
-  const [detachedSidebar, setDetachedSidebar] = useState(false);
-  const [detachedTabbar, setDetachedTabbar] = useState(false);
+  const [incomingOffer, setIncomingOffer] = useState<P2PFileOffer | null>(null);
+  const [transferProgress, setTransferProgress] = useState<number | null>(null);
   const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
   const [sidebarHover, setSidebarHover] = useState(false);
 
@@ -2213,7 +2215,6 @@ export default function App() {
 
   const tabStrip = (
     <div className={cn("shrink-0", verticalTabs ? "py-0" : "px-1 pt-0.5")}>
-      {!detachedTabbar && (
       <TabStrip
         tabs={browser.tabs}
         activeId={browser.activeId}
@@ -2223,16 +2224,11 @@ export default function App() {
         onClose={handleCloseTab}
         onNewTab={() => handleNewTab()}
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
-        onDetachBar={() => {
-          setDetachedTabbar(true);
-          void callCommand("chrome_detach", { kind: "tabbar" });
-        }}
         onFloatTab={(id) => {
           const t = browser.tabs.find((x) => x.id === id);
           if (t) setFloatingTab({ id: t.id, title: t.title, url: t.url ?? "" });
         }}
       />
-      )}
     </div>
   );
 
@@ -2386,16 +2382,6 @@ export default function App() {
     />
   );
 
-
-  useEffect(() => {
-    void callCommand("chrome_sync_state", {
-      state: {
-        tabs: browser.tabs.map((t) => ({ id: t.id, title: t.title, url: t.url ?? "", loading: t.loading })),
-        activeId: browser.activeId,
-      },
-    }).catch(() => {});
-  }, [browser.tabs, browser.activeId]);
-
   return (
     <div
       data-mobile-layout={compact ? "true" : undefined}
@@ -2416,6 +2402,15 @@ export default function App() {
       )}
     >
       {welcomeOpen && <WelcomeSplash onDone={() => setWelcomeOpen(false)} />}
+      <IncomingTransferDialog
+        offer={incomingOffer}
+        progress={transferProgress}
+        onAccept={() => setTransferProgress(0)}
+        onReject={() => {
+          setIncomingOffer(null);
+          setTransferProgress(null);
+        }}
+      />
       <FloatingTabBubble
         tab={floatingTab}
         onRestore={(id) => {
@@ -2475,7 +2470,6 @@ export default function App() {
           onPointerLeave={() => setSidebarHover(false)}
           data-sidebar-shell={sidebarMode}
         >
-          {!detachedSidebar && (
           <Sidebar
             collapsed={sidebarCollapsed || (sidebarMode === "auto" && !sidebarHover)}
             side={sidebarSide}
@@ -2487,12 +2481,7 @@ export default function App() {
             homeActive={!activeUrl && !vaultOpen}
             vaultActive={vaultOpen}
             vaultCount={vaultEntries.length}
-            onDetach={() => {
-              setDetachedSidebar(true);
-              void callCommand("chrome_detach", { kind: "sidebar" });
-            }}
           />
-          )}
         </div>
       )}
 
