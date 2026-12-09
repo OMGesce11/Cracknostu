@@ -985,6 +985,54 @@ Bölünmüş Ekran, Yeni Sekme Video Arka Planı.
   Not: bu ortamda Electron ikilisi ve ekran yok; Electron davranışı node
   koşumları ve SSR ile doğrulanır, pencere gerçekten açılmaz.
 
+### ADIM 27 — menü açılınca sayfa kaybolmuyor, uzantılar gerçekten çalışıyor
+
+- [x] **Boş mavi ekran bitti: donmuş sayfa görüntüsü.** Uzantılar/Ayarlar gibi
+  bir panel açıldığında native `WebContentsView` katmanı (HTML'in üstüne
+  çizildiği için) gizlenmek zorunda; eskiden geriye **boş mavi içerik alanı**
+  kalıyordu. Artık `electron/lib/tabs.cjs`:
+  - her sayfa yüklendiğinde (`did-finish-load`) ve görünürken 2 sn'de bir
+    `webContents.capturePage()` ile **son kareyi** önbelleğe alır (≤1280 px
+    genişlik, JPEG kalite 72 → tipik 60–150 KB),
+  - `tab_sync` isteğinde `snapshot: true` geldiğinde hazır kareyi **beklemeden**
+    `tab-snapshot` olayıyla arayüze yollar, **sonra** panelleri gizler,
+  - hazır kare yoksa önce yakalar (en çok 600 ms bekler), sonra gizler —
+    böylece menü açılırken ekranda tek bir boş kare bile oluşmaz,
+  - sayfa yeniden görünür olunca `rects: []` yollar ve arayüz katmanı kaldırılır.
+  Arayüzdeki `data-tab-snapshot` katmanı kareyi panelin arkasına yerleştirir
+  (`pointer-events-none`, ekran görüntüsü çıktısındaki gibi sayfa görünür kalır).
+- [x] **`__MSG_extName__` yer tutucuları çözüldü.** Chrome mağaza paketleri adı
+  `__MSG_extName__` olarak taşır; gerçek ad `_locales/<dil>/messages.json`
+  içindedir. `electron/lib/crx.cjs` artık:
+  - `default_locale` → `tr` → `en` sırasıyla sözlükleri okur (dosya + `mtime`
+    anahtarlı önbellek, yeniden kurulumda bayat ad göstermez),
+  - `__MSG_<anahtar>__` yer tutucularını (anahtar büyük/küçük harf duyarsız)
+    gerçek metne çevirir,
+  - kurulumda adı **klasör taşınmadan önce** çözer, `crx_list` çıktısında da
+    çözer — bu yüzden eski kayıtlarda kalmış `__MSG_extName__` bile düzelir,
+  - hiç sözlük yoksa yer tutucuyu kullanıcıya göstermez, okunur bir ada düşer.
+- [x] **Uzantılar sekmelerle aynı oturumda.** `loadExtension()` yalnız
+  `session.defaultSession`'a yapıldığı için sekmeler (`persist:cracknostu`)
+  uzantıyı hiç görmüyordu: content script'ler çalışmıyor, sabitlenen ikonun
+  popup'ı `chrome-extension://` kaynağını bulamıyordu. Artık tek kaynak
+  `TAB_PARTITION = "persist:cracknostu"` ve `sharedTabSession()`:
+  `loadChromeExtension`/`unloadChromeExtension` varsayılanı, kurulum yolları,
+  `autoLoad` ve **popup penceresinin `webPreferences.session`'ı** bu oturumu
+  kullanır. Özel (gizli) pencereler kendi geçici bölümünde kalır — Chrome'daki
+  gibi uzantılar gizli pencerede çalışmaz.
+- [x] **Eski uyarı notu kaldırıldı.** “Chrome eklentileri (.crx) motor tarafından
+  çalıştırılamaz” metni silindi; yerine uzantıların gerçek Chromium motorunda,
+  sayfaların oturumunda çalıştığı ve kurulumdan sonra `Ctrl+R` gerektiği yazıyor.
+- [x] **Doğrulama.** `npm run test:crx` (**95**) gerçek `_locales` klasörleriyle
+  `default_locale`/`tr`/`en` çözümünü, sözlüksüz durumu, kurulum + liste +
+  eski kayıt onarımını ve oturum kablolamasını doğrular;
+  `npm run test:webview-layout` (**55**) donmuş kare akışını;
+  `npm run test:electron` (210) + `test-electron-runtime` (**72**) sahte
+  Electron'da `capturePage()` → `tab-snapshot` olayını, JPEG data URL'ini ve
+  “kapanınca katman temizlenir” davranışını gerçekten çalıştırır. Tam süit:
+  **1673 kontrol**. Not: bu ortamda Electron ikilisi/ekran yok; davranış sahte
+  Electron ve node koşumlarıyla doğrulanır.
+
 ---
 
 ## Hızlı başlangıç

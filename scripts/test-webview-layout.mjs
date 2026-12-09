@@ -197,6 +197,55 @@ check(
 check("köprü kurulumu Tauri yoksa uyarır", app.includes("Eklenti kurulumu yalnızca masaüstü uygulamasında çalışır"));
 check("Adaptör: eklenti köprüsü şeridi sayfa akışında", app.includes("<ExtensionBridgeStrip"));
 
+/* ---------------- 4b) Menü açılınca donmuş sayfa görüntüsü ---------------- */
+
+const tabsCjs = read("electron/lib/tabs.cjs");
+const bridgeTs = read("src/lib/bridge.ts");
+
+check(
+  "menü: senkron isteği ekran görüntüsü bayrağı taşır",
+  /snapshot\?: boolean/.test(bridgeTs) && /snapshot: overlay\.open/.test(app),
+);
+check(
+  "menü: ana süreç `capturePage()` ile son kareyi alır",
+  tabsCjs.includes("capturePage()") && tabsCjs.includes("toJPEG(72)"),
+);
+check(
+  "menü: kare JPEG data URL'e çevrilir",
+  /data:image\/jpeg;base64/.test(tabsCjs),
+);
+check(
+  "menü: kare hazır değilse yakalandıktan sonra gizlenir (boş kare yok)",
+  tabsCjs.includes("Promise.race([captured, timeout])") &&
+    tabsCjs.indexOf("Promise.race([captured, timeout])") < tabsCjs.indexOf("if (!ticket || ticket === syncTicket) hide();"),
+);
+check(
+  "menü: gecikmiş yakalama yeniden görünen sayfayı gizlemez",
+  tabsCjs.includes("syncTicket") && tabsCjs.includes("if (ticket && ticket !== syncTicket) return;"),
+);
+check(
+  "menü: hazır kare varsa beklemeden gösterilir",
+  tabsCjs.includes("const cached = []") && tabsCjs.includes('emit("tab-snapshot"'),
+);
+check(
+  "menü: sayfa yüklenince kare tazelenir",
+  tabsCjs.includes("scheduleSnapshot(label)") && tabsCjs.includes("lastSnapshotAt"),
+);
+check(
+  "menü: görünür olunca pencere katmanı temizlenir",
+  /rects: \[\]/.test(tabsCjs),
+);
+check(
+  "menü: arayüz donmuş katmanı çizer",
+  app.includes("data-tab-snapshot") &&
+    app.includes("snapshotRects.map") &&
+    app.includes("onEvent<{ rects?: TabSnapshotRect[] }>"),
+);
+check(
+  "menü: katman tıklamaları yutmaz",
+  /snapshotRects\.length > 0/.test(app) && app.includes("pointer-events-none absolute inset-0"),
+);
+
 /* ---------------- 5) Rust kaynağı ---------------- */
 const browserRs = read("src-tauri/src/browser.rs");
 const libRs = read("src-tauri/src/lib.rs");
