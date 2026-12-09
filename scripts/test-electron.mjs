@@ -433,7 +433,24 @@ function decryptFails(seal, collection, code) {
     missing.length === 0,
     `eksik: ${missing.join(", ")}`,
   );
-  check("komut yüzeyi: fazladan komut yok", implemented.every((name) => commands.includes(name) || name === "memory_mode" || name === "memory_set"));
+  // Yalnız Electron kabuğunda olan komutlar (Rust karşılığı yok):
+  // RAM modu ve Chrome Web Store `.crx` kurulum ailesi.
+  const electronOnly = new Set([
+    "memory_mode",
+    "memory_set",
+    "crx_list",
+    "crx_install",
+    "crx_install_file",
+    "crx_install_folder",
+    "crx_remove",
+    "crx_toggle",
+    "crx_pin",
+    "crx_access",
+    "crx_popup",
+    "crx_url_for",
+  ]);
+  const extra = implemented.filter((name) => !commands.includes(name) && !electronOnly.has(name));
+  check("komut yüzeyi: fazladan komut yok", extra.length === 0, `fazla: ${extra.join(", ")}`);
 
   for (const name of [
     "tab_sync",

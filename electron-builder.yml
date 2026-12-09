@@ -19,6 +19,10 @@ directories:
 
 # Paketlenen dosyalar: yalnızca çalışma zamanında gerekenler.
 files:
+  # `adm-zip`: ana süreçte **çalışma zamanında** `require` edilir
+  # (`electron/lib/crx.cjs` → `.crx` ZIP'ini açar). Vite paketlemediği için
+  # açıkça listelenir; aksi hâlde paket içinde bulunmaz.
+  - node_modules/adm-zip/**/*
   - dist/**/*
   - electron/**/*
   - package.json

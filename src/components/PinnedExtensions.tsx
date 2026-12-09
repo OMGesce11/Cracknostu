@@ -1,0 +1,77 @@
+import { Puzzle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  crxInitial,
+  isCrxRuntime,
+  listCrxExtensions,
+  onCrxChanged,
+  openCrxPopup,
+  pinnedCrxExtensions,
+  type CrxExtension,
+} from "../lib/crx";
+import { cn } from "../lib/utils";
+
+/**
+ * Araç çubuğundaki sabitlenmiş uzantı simgeleri.
+ *
+ * Adres çubuğunun **hemen sağında**, yapboz (🧩) düğmesinin **solunda** durur.
+ * Tıklama uzantının kendi açılır penceresini açar (`action.default_popup`).
+ * Liste `crx-changed` olayı ve panel açılışında tazelenir.
+ */
+export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
+  const [list, setList] = useState<CrxExtension[]>([]);
+  const [opening, setOpening] = useState<string | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    const load = () => {
+      void listCrxExtensions().then((value) => {
+        if (mounted.current) setList(value);
+      });
+    };
+    load();
+    const off = onCrxChanged(load);
+    return () => {
+      mounted.current = false;
+      off();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isCrxRuntime()) return;
+    void listCrxExtensions().then((value) => {
+      if (mounted.current) setList(value);
+    });
+  }, [refreshKey]);
+
+  const pinned = pinnedCrxExtensions(list);
+  if (pinned.length === 0) return null;
+
+  return (
+    <div data-pinned-extensions className="flex shrink-0 items-center gap-0.5">
+      {pinned.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => {
+            setOpening(item.id);
+            void openCrxPopup(item.id).finally(() => setOpening(null));
+          }}
+          title={item.name}
+          aria-label={`${item.name} uzantısını aç`}
+          data-pinned-extension={item.id}
+          className={cn(
+            "relative grid h-7 w-7 place-items-center rounded-lg text-[calc(10.5px*var(--cn-text))] font-bold",
+            "text-accent transition-colors hover:bg-accent/10 active:scale-95",
+            !item.hasPopup && "opacity-60",
+            opening === item.id && "bg-accent/15",
+          )}
+        >
+          {item.hasPopup ? crxInitial(item.name) : <Puzzle size={13} strokeWidth={1.5} />}
+        </button>
+      ))}
+      <span className="mx-0.5 h-4 w-px bg-ink/10" aria-hidden />
+    </div>
+  );
+}

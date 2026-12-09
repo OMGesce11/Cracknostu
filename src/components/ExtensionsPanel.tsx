@@ -34,6 +34,7 @@ import {
   STORE_SEARCH_PLACEHOLDER,
 } from "../lib/store";
 import { cn } from "../lib/utils";
+import { CrxSection } from "./CrxSection";
 
 type ExtensionsPanelProps = {
   extensions: ExtensionItem[];
@@ -258,7 +259,7 @@ export function ExtensionsPanel({
         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-accent/12 text-accent">
           <Puzzle size={13} strokeWidth={1.5} />
         </span>
-        <span className="font-semibold text-ink">Eklenti Mağazası</span>
+        <span className="font-semibold text-ink" data-panel-title>Uzantılar</span>
         <span className="text-[calc(10.5px*var(--cn-text))] font-normal text-inkmuted/75">
           {activeCount > 0 ? `${activeCount} etkin` : "hepsi kapalı"}
         </span>
@@ -272,6 +273,9 @@ export function ExtensionsPanel({
           <X size={12} strokeWidth={1.5} />
         </button>
       </div>
+
+      {/* Kurulu Chrome uzantıları: Tam erişim / Erişim isteği + raptiye */}
+      <CrxSection onClose={onClose} />
 
       {/* Bu sayfadaki eklenti (Chrome Web Store / GreasyFork köprüsü) */}
       {bridge && (
@@ -318,6 +322,9 @@ export function ExtensionsPanel({
 
       {/* Arama */}
       <div className="shrink-0 px-3 pt-2.5">
+        <p className="pb-1 text-[calc(9.5px*var(--cn-text))] font-semibold uppercase tracking-[0.1em] text-inkmuted/55">
+          Eklenti Mağazası
+        </p>
         <form
           onSubmit={(event) => {
             event.preventDefault();

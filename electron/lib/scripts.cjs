@@ -22,8 +22,14 @@ const shieldData = require("../data/shield.json");
  * @param {object} options
  * @param {string} options.dir `src-tauri/scripts` klasörünün tam yolu.
  */
-function createScripts({ dir }) {
+function createScripts({ dir, pagesDir = null }) {
   const cache = new Map();
+
+  /** Electron'a özel sayfa betikleri (`electron/pages/…`). */
+  function readPage(name) {
+    const base = pagesDir || path.join(__dirname, "..", "pages");
+    return fs.readFileSync(path.join(base, name), "utf8");
+  }
 
   function read(name) {
     if (cache.has(name)) return cache.get(name);
@@ -121,6 +127,7 @@ ${code}
   return {
     dir,
     read,
+    readPage,
     shieldGuard,
     turbo,
     recovery,

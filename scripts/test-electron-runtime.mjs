@@ -73,7 +73,10 @@ function fakeContents(label = "main") {
     loadFile: async () => {},
     send: () => {},
     close: () => {},
-    focus: () => {},
+    focus: () => {
+      base.__focusCalls += 1;
+    },
+    __focusCalls: 0,
     isDestroyed: () => false,
     isFocused: () => true,
     getURL: () => "https://example.com/",
@@ -121,6 +124,7 @@ class FakeBrowserWindow {
     this.contentView = { addChildView: () => {}, removeChildView: () => {} };
     this.__events = new Map();
     this.shown = false;
+    this.fullscreen = false;
     windows.push(this);
   }
 
@@ -160,6 +164,18 @@ class FakeBrowserWindow {
   setTitle() {}
 
   focus() {}
+
+  setFullScreen(value) {
+    this.fullscreen = Boolean(value);
+  }
+
+  isFullScreen() {
+    return this.fullscreen;
+  }
+
+  isFocused() {
+    return true;
+  }
 }
 
 const fakeSession = {
@@ -272,6 +288,7 @@ check(
   switches.some(([key]) => key === "process-per-site"),
 );
 check("başlatma: IPC kanalı kaydedildi", handlers.has("cn:invoke"));
+check("başlatma: pencere `alwaysOnTop` değil", windows[0].options.alwaysOnTop === false);
 
 const invoke = (cmd, args = {}) => {
   const handler = handlers.get("cn:invoke");
@@ -481,6 +498,91 @@ check("turbo: ayarlar IPC üzerinden kalıcı", turboReloaded?.enabled === false
 
 const quit = await invoke("app_quit");
 check("uygulama: quit komutu yanıtladı", quit !== undefined);
+
+/* ------------------------------------------------------------------ */
+/* 6 · HTML5 tam ekran (video)                                        */
+/* ------------------------------------------------------------------ */
+
+{
+  const shell = windows[0];
+  const sent = [];
+  const originalSend = shell.webContents.send;
+  shell.webContents.send = (channel, payload) => sent.push({ channel, payload });
+
+  // Arayüz `html-fullscreen-change` dinleyicisini kaydeder (main.cjs emit'i
+  // yalnızca kayıtlı dinleyicilere gönderir).
+  await invoke("plugin:event|listen", { event: "html-fullscreen-change", handler: 4242, target: null });
+
+  const tabContents = views[0].webContents;
+  const fire = (name) => {
+    const ornekler = tabContents.__events.get(name) || [];
+    for (const handler of ornekler) handler({}, name === "enter-html-full-screen");
+    return ornekler.length;
+  };
+
+  check("tam ekran: sekme `enter-html-full-screen` dinliyor", (tabContents.__events.get("enter-html-full-screen") || []).length > 0);
+
+  fire("enter-html-full-screen");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  check("tam ekran: pencere tam ekrana alındı", shell.fullscreen === true);
+  const enter = sent.filter((item) => item.payload?.event === "html-fullscreen-change");
+  check("tam ekran: arayüze olay gitti", enter.length === 1, JSON.stringify(enter.length));
+  check("tam ekran: olay gövdesi `fullscreen: true`", enter[0]?.payload?.payload?.fullscreen === true);
+  check("tam ekran: olay sekme etiketini taşır", enter[0]?.payload?.payload?.label === "a", JSON.stringify(enter[0]?.payload?.payload));
+
+  fire("leave-html-full-screen");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  check("tam ekran: pencere tam ekrandan çıktı", shell.fullscreen === false);
+  const exit = sent.filter((item) => item.payload?.event === "html-fullscreen-change");
+  check("tam ekran: çıkış olayı da yayıldı", exit.length === 2 && exit[1]?.payload?.payload?.fullscreen === false);
+
+  // Aynı olay iki kez gelirse arayüz boşuna güncellenmez.
+  fire("leave-html-full-screen");
+  await new Promise((resolve) => setImmediate(resolve));
+  check("tam ekran: yinelenen olay yayılmıyor", sent.filter((item) => item.payload?.event === "html-fullscreen-change").length === 2);
+
+  shell.webContents.send = originalSend;
+}
+
+/* ------------------------------------------------------------------ */
+/* 7 · Odak çalma koruması                                            */
+/* ------------------------------------------------------------------ */
+
+{
+  const shell = windows[0];
+  const tabContents = views[0].webContents;
+  const before = tabContents.__focusCalls;
+
+  // Pencere aktif değilken sekmeye odak verilmemeli.
+  const originalIsFocused = shell.isFocused;
+  shell.isFocused = () => false;
+  await invoke("tab_sync", {
+    request: {
+      panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
+      visible: true,
+      focus: "a",
+      topInset: 96,
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  check("odak: pencere pasifken sayfaya odak verilmez", tabContents.__focusCalls === before, `${tabContents.__focusCalls} vs ${before}`);
+
+  // Pencere aktifken odak verilir (kullanıcı tıkladığında beklenti bu).
+  shell.isFocused = () => true;
+  await invoke("tab_sync", {
+    request: {
+      panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
+      visible: true,
+      focus: "a",
+      topInset: 96,
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  check("odak: pencere aktifken odak verilir", tabContents.__focusCalls > before);
+  shell.isFocused = originalIsFocused;
+}
 
 /* ------------------------------------------------------------------ */
 /* Rapor                                                              */

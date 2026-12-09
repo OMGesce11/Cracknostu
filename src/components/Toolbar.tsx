@@ -36,6 +36,7 @@ import { LayoutPopover } from "./LayoutPopover";
 import { ToolbarDate } from "./ToolbarDate";
 import { ShieldPopover } from "./ShieldPopover";
 import { ExtensionsPanel } from "./ExtensionsPanel";
+import { PinnedExtensions } from "./PinnedExtensions";
 import type { BridgeTarget, PopularCard } from "../lib/extensionBridge";
 import { ZapperPopover } from "./ZapperPopover";
 import { MainMenu, type SidebarMode } from "./MainMenu";
@@ -438,6 +439,11 @@ export function Toolbar({
           </button>
           )}
         </form>
+
+        {/* Sabitlenmiş Chrome uzantıları: adres çubuğunun hemen sağı */}
+        <div className={cn("flex shrink-0 items-center", isMobileShell && "hidden")}>
+          <PinnedExtensions />
+        </div>
 
         {/* Tarih: yüzen saatin üstünden kaldırıldı; araç çubuğunda,
             pencere başlığıyla çakışmayan sağ hizada bir etiket. */}

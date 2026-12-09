@@ -1,0 +1,172 @@
+/**
+ * Chrome uzantıları (.crx) — arayüz köprüsü.
+ *
+ * Electron ana süreci gerçek Chromium uzantılarını `userData/extensions/<ID>`
+ * altında tutar (`electron/lib/crx.cjs`). Bu modül o kayıt defterini okur ve
+ * panelden gelen eylemleri komutlara çevirir:
+ *
+ * ```
+ *  crx_list            → CrxExtension[]
+ *  crx_install {url}   → indir · CRX3 başlığını at · aç · yükle
+ *  crx_install_file    → dosya seçici (.crx/.zip)
+ *  crx_install_folder  → açılmış klasör seçici
+ *  crx_toggle/pin/access/remove/popup
+ * ```
+ *
+ * Tauri (Android) kabuğunda `.crx` çalıştırılamaz; komutlar hata verir ve
+ * panel "yalnızca masaüstü" durumunu gösterir. Tarayıcı önizlemesinde
+ * (`vite dev`) liste sessizce boş döner.
+ */
+
+import { callCommand, onEvent } from "./bridge";
+
+export type CrxAccess = "full" | "request";
+
+export type CrxExtension = {
+  id: string;
+  name: string;
+  version: string;
+  path: string;
+  enabled: boolean;
+  pinned: boolean;
+  access: CrxAccess;
+  installedAt: string;
+  manifestVersion: number | null;
+  loaded: boolean;
+  hasPopup: boolean;
+};
+
+export type CrxProgress = {
+  id: string;
+  stage: "downloading" | "installing" | "done" | "error";
+  label: string;
+  name?: string;
+};
+
+/** Electron kabuğunda mıyız? (`.crx` kurulumu yalnızca burada gerçek) */
+export function isCrxRuntime(): boolean {
+  if (typeof window === "undefined") return false;
+  const shell = (window as unknown as { cracknostuShell?: { kind?: string } }).cracknostuShell;
+  return Boolean(shell && shell.kind === "electron");
+}
+
+/** Mağaza adresinden 32 karakterlik uzantı kimliğini çıkarır. */
+export function extensionIdFromUrl(url: string): string | null {
+  const match = String(url || "").match(/\/([a-p]{32})(?:[/?#]|$)/);
+  return match ? match[1] : null;
+}
+
+const ID_PATTERN = /^[a-p]{32}$/;
+
+function normalize(raw: unknown): CrxExtension[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const list: CrxExtension[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const id = String(record.id ?? "");
+    if (!ID_PATTERN.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    list.push({
+      id,
+      name: String(record.name ?? id),
+      version: String(record.version ?? "0"),
+      path: String(record.path ?? ""),
+      enabled: record.enabled !== false,
+      pinned: record.pinned === true,
+      access: record.access === "request" ? "request" : "full",
+      installedAt: String(record.installedAt ?? ""),
+      manifestVersion:
+        typeof record.manifestVersion === "number" ? record.manifestVersion : null,
+      loaded: record.loaded === true,
+      hasPopup: record.hasPopup === true,
+    });
+  }
+  return list;
+}
+
+/** Kurulu uzantıları okur; masaüstü değilsek boş liste. */
+export async function listCrxExtensions(): Promise<CrxExtension[]> {
+  if (!isCrxRuntime()) return [];
+  try {
+    return normalize(await callCommand<unknown>("crx_list"));
+  } catch {
+    return [];
+  }
+}
+
+/** Mağaza sayfası adresini veya kimliği kurar (indir → yükle). */
+export async function installCrxFromUrl(url: string): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_install", { url }));
+}
+
+/** Dosya seçiciden `.crx`/`.zip` kurar. */
+export async function installCrxFromFile(): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_install_file"));
+}
+
+/** Açılmış klasörden (paketlenmemiş) kurar. */
+export async function installCrxFromFolder(): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_install_folder"));
+}
+
+export async function toggleCrxExtension(id: string, enabled: boolean): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_toggle", { id, enabled }));
+}
+
+export async function pinCrxExtension(id: string, pinned: boolean): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_pin", { id, pinned }));
+}
+
+export async function setCrxAccess(id: string, access: CrxAccess): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_access", { id, access }));
+}
+
+export async function removeCrxExtension(id: string): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_remove", { id }));
+}
+
+/** Uzantının kendi açılır penceresini ayrı küçük pencerede açar. */
+export async function openCrxPopup(id: string): Promise<string | null> {
+  if (!isCrxRuntime()) return null;
+  try {
+    return await callCommand<string | null>("crx_popup", { id });
+  } catch {
+    return null;
+  }
+}
+
+/** Kurulum ilerlemesi (`cn:crx-progress`). */
+export function onCrxProgress(handler: (progress: CrxProgress) => void): () => void {
+  return onEvent<CrxProgress>("cn:crx-progress", (payload) => {
+    if (payload && typeof payload.id === "string") handler(payload);
+  });
+}
+
+/** Başka bir pencerede kurulum olduğunda liste tazelenir. */
+export function onCrxChanged(handler: (payload: { id?: string }) => void): () => void {
+  return onEvent<{ id?: string }>("crx-changed", (payload) => handler(payload ?? {}));
+}
+
+/** Panelleri iki başlığa ayırır: tam erişim / erişim isteği. */
+export function splitCrxByAccess(list: CrxExtension[]): {
+  full: CrxExtension[];
+  request: CrxExtension[];
+} {
+  return {
+    full: list.filter((item) => item.access !== "request"),
+    request: list.filter((item) => item.access === "request"),
+  };
+}
+
+/** Sabitlenmiş ve etkin uzantılar (araç çubuğu simgeleri). */
+export function pinnedCrxExtensions(list: CrxExtension[]): CrxExtension[] {
+  return list.filter((item) => item.pinned && item.enabled);
+}
+
+/** Simge yerine kullanılan tek harf (Chromium'un ilk harf kuralı). */
+export function crxInitial(name: string): string {
+  const first = Array.from(String(name || "?").trim())[0] ?? "?";
+  return first.toLocaleUpperCase("tr-TR");
+}

@@ -65,6 +65,12 @@ const {
   sanitizeAction,
 } = require("./lib/sites.cjs");
 const { createTabManager } = require("./lib/tabs.cjs");
+const {
+  createCrxStore,
+  extensionIdFromUrl,
+  isValidExtensionId,
+  crxUrlFor,
+} = require("./lib/crx.cjs");
 
 /* ------------------------------------------------------------------ */
 /* Yollar                                                              */
@@ -124,6 +130,8 @@ protocol.registerSchemesAsPrivileged([
 
 /** label → { label, win, tabs, bootUrl, urls, private } */
 const windows = new Map();
+/** HTML5 tam ekranda olan pencereler (çıkışta arayüz çubukları geri gelir). */
+const htmlFullscreenWindows = new Set();
 /** Etkin eklenti uygulamaları için son URL (uygulama anında). */
 const listeners = new Map();
 /** `convertFileSrc` ile erişime açılan dosyalar (kullanıcı seçimi). */
@@ -131,7 +139,18 @@ const allowedAssets = new Set();
 let windowCounter = 0;
 let quitting = false;
 
-const scripts = createScripts({ dir: scriptsDir() });
+const scripts = createScripts({ dir: scriptsDir(), pagesDir: path.join(__dirname, "pages") });
+
+/** Chrome Web Store alan adları (uzantı kurulum düğmesi burada enjekte edilir). */
+const STORE_HOSTS = new Set(["chromewebstore.google.com", "chrome.google.com"]);
+function isStoreUrl(url) {
+  try {
+    const parsed = new URL(String(url));
+    return STORE_HOSTS.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
 const seal = createSeal({
   dir: path.join(dataDir(), "seal"),
   secureStore: {
@@ -168,13 +187,111 @@ const tabBundleFor = (url) => {
     return id ? `vault://localhost/${id}/index.html` : null;
   })();
 
+  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }));
+  if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
+
   return {
-    scripts: scripts.pageBundle(turbo.pageConfig(url, { vaultUrl })),
+    scripts: bundle,
     extensions: extensions.scriptsFor(url).map((item) =>
       item.code ? scripts.wrapExtension(item.id, item.code) : "",
     ),
   };
 };
+
+/* ------------------------------------------------------------------ */
+/* Chrome uzantıları (.crx)                                            */
+/* ------------------------------------------------------------------ */
+
+/** `userData/extensions` — CRX kurulum kökü. */
+const crxStore = createCrxStore({
+  dir: path.join(dataDir(), "extensions"),
+  fetchBuffer: async (url) => {
+    const response = await net.fetch(url, { bypassCustomProtocolHandlers: true });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return Buffer.from(await response.arrayBuffer());
+  },
+});
+
+/** Yüklü Chromium uzantılarını bu oturumda izler (id → uzantı adı). */
+const loadedExtensions = new Map();
+
+/**
+ * Uzantıyı oturuma yükler.
+ *
+ * Electron 33 `session.loadExtension()`, yeni sürümler
+ * `session.extensions.loadExtension()` sunar; ikisi de desteklenir.
+ */
+async function loadChromeExtension(id, dirPath, targetSession = session.defaultSession) {
+  const manager =
+    targetSession.extensions && typeof targetSession.extensions.loadExtension === "function"
+      ? targetSession.extensions
+      : { loadExtension: (p, o) => targetSession.loadExtension(p, o) };
+
+  try {
+    await manager.loadExtension(dirPath, { allowFileAccess: true });
+    loadedExtensions.set(id, dirPath);
+    crxStore.markLoaded(id, true);
+    return true;
+  } catch (error) {
+    crxStore.markLoaded(id, false);
+    throw new Error(`Uzantı yüklenemedi: ${error && error.message ? error.message : error}`);
+  }
+}
+
+/** Uzantıyı oturumdan düşürür (dosyalar silinmeden). */
+function unloadChromeExtension(id, targetSession = session.defaultSession) {
+  const manager =
+    targetSession.extensions && typeof targetSession.extensions.removeExtension === "function"
+      ? targetSession.extensions
+      : { removeExtension: (value) => targetSession.removeExtension(value) };
+  try {
+    manager.removeExtension(id);
+  } catch {
+    /* yüklü değildi */
+  }
+  loadedExtensions.delete(id);
+  crxStore.markLoaded(id, false);
+}
+
+/**
+ * Uzantının kendi açılır penceresini (`action.default_popup`) küçük bir
+ * pencerede açar. Kullanıcı sabitlenmiş simgeye tıkladığında çağrılır.
+ */
+function openExtensionPopup(id, url) {
+  const popup = new BrowserWindow({
+    width: 420,
+    height: 600,
+    show: false,
+    alwaysOnTop: false,
+    title: "Uzantı",
+    autoHideMenuBar: true,
+    backgroundColor: "#0f1720",
+    webPreferences: {
+      session: session.defaultSession,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+
+  popup.once("ready-to-show", () => popup.show());
+  popup.loadURL(url).catch(() => {});
+  popup.on("closed", () => loadedExtensions.delete(`popup:${id}`));
+  loadedExtensions.set(`popup:${id}`, url);
+  return popup;
+}
+
+/** Mağaza kimliğinden indir → kur → yükle (ilerleme `cn:crx-progress`). */
+async function installCrxFromStore(id, notify = () => {}) {
+  if (!isValidExtensionId(id)) throw new Error("Geçersiz uzantı kimliği");
+  notify({ id, stage: "downloading", label: "Uzantı indiriliyor…" });
+  const record = await crxStore.installFromStore(id);
+  notify({ id, stage: "installing", label: "Paket açıldı, yükleniyor…" });
+  await loadChromeExtension(record.id, record.path);
+  notify({ id, stage: "done", label: `${record.name} kuruldu`, name: record.name });
+  return crxStore.list();
+}
 
 /* ------------------------------------------------------------------ */
 /* Olay köprüsü (Tauri `plugin:event`)                                  */
@@ -234,6 +351,9 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     minWidth: 940,
     minHeight: 620,
     show: false,
+    // Pencere asla "hep üstte" olmaz: kullanıcı başka bir uygulamaya geçtiğinde
+    // Cracknostu önde kalmaz ve kendiliğinden odak çalamaz.
+    alwaysOnTop: false,
     backgroundColor: "#0f1720",
     title: APP_NAME,
     autoHideMenuBar: true,
@@ -272,6 +392,15 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       addressFor: util.addressFor,
       isMalwareHost,
       isVaultUrl,
+      // HTML5 tam ekran (video): pencere çerçevesiz tam ekrana geçer/çıkar.
+      // Sekme kapanınca da çağrılır (pencere tam ekranda kalmasın).
+      onHtmlFullscreen: (_label, on) => {
+        if (win.isDestroyed()) return;
+        if (on) htmlFullscreenWindows.add(finalLabel);
+        else htmlFullscreenWindows.delete(finalLabel);
+        if (win.isFullScreen() === on) return;
+        win.setFullScreen(on);
+      },
     },
     tabPreloadPath: path.join(__dirname, "tab-preload.cjs"),
     autoRecoverFor: () => {
@@ -284,7 +413,15 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   windows.set(finalLabel, entry);
 
   win.on("resize", () => entry.tabs?.relayout());
+
+  // Kullanıcı tam ekrandan başka bir yolla (F11, pencere düğmesi) çıkarsa da
+  // arayüz çubukları geri gelsin: HTML5 tam ekran durumu burada sıfırlanır.
+  win.on("leave-full-screen", () => {
+    if (!htmlFullscreenWindows.delete(finalLabel)) return;
+    emit("html-fullscreen-change", { label: finalLabel, fullscreen: false }, finalLabel);
+  });
   win.on("closed", () => {
+    htmlFullscreenWindows.delete(finalLabel);
     entry.tabs?.flush();
     for (const [id, listener] of listeners.entries()) {
       if (listener.webContents === win.webContents) listeners.delete(id);
@@ -829,6 +966,65 @@ const COMMANDS = {
     await requireTabs(event).applyExtensions(label, String(args?.url || ""));
     return null;
   },
+  /* ---- Chrome Web Store uzantıları (.crx) ---- */
+  crx_list: async () => crxStore.list(),
+  crx_install: async (event, args) => {
+    const id = extensionIdFromUrl(String(args?.url || "")) || String(args?.id || "");
+    return installCrxFromStore(id, (progress) => event.sender.send("cn:crx-progress", progress));
+  },
+  crx_install_file: async (event) => {
+    const picked = await dialog.showOpenDialog(activeWindow(), {
+      title: "Uzantı paketi seç (.crx)",
+      properties: ["openFile"],
+      filters: [{ name: "Chrome uzantısı", extensions: ["crx", "zip"] }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return crxStore.list();
+    const record = crxStore.installFromFile(picked.filePaths[0]);
+    await loadChromeExtension(record.id, record.path);
+    event.sender.send("cn:crx-progress", { id: record.id, stage: "done", label: `${record.name} kuruldu` });
+    return crxStore.list();
+  },
+  crx_install_folder: async (event) => {
+    const picked = await dialog.showOpenDialog(activeWindow(), {
+      title: "Açılmış uzantı klasörünü seç",
+      properties: ["openDirectory"],
+    });
+    if (picked.canceled || !picked.filePaths.length) return crxStore.list();
+    const record = crxStore.installFromFolder(picked.filePaths[0]);
+    await loadChromeExtension(record.id, record.path);
+    event.sender.send("cn:crx-progress", { id: record.id, stage: "done", label: `${record.name} kuruldu` });
+    return crxStore.list();
+  },
+  crx_remove: async (_event, args) => {
+    const id = String(args?.id || "");
+    crxStore.remove(id, { onRemove: (value) => unloadChromeExtension(value) });
+    return crxStore.list();
+  },
+  crx_toggle: async (_event, args) => {
+    const id = String(args?.id || "");
+    const enabled = Boolean(args?.enabled);
+    const record = crxStore.toggle(id, enabled);
+    if (enabled) await loadChromeExtension(record.id, record.path);
+    else unloadChromeExtension(id);
+    return crxStore.list();
+  },
+  crx_pin: async (_event, args) => {
+    crxStore.pin(String(args?.id || ""), Boolean(args?.pinned));
+    return crxStore.list();
+  },
+  crx_access: async (_event, args) => {
+    crxStore.setAccess(String(args?.id || ""), String(args?.access || "full"));
+    return crxStore.list();
+  },
+  crx_popup: async (_event, args) => {
+    const id = String(args?.id || "");
+    const url = crxStore.popupUrl(id);
+    if (!url) throw new Error("Bu uzantının açılır penceresi yok");
+    openExtensionPopup(id, url);
+    return url;
+  },
+  crx_url_for: async (_event, args) => crxUrlFor(String(args?.id || "")),
+
   extensions_fetch: async (_event, args) => extensionsFetch(args),
   extensions_search: async (_event, args) => extensionsSearch(args),
 
@@ -1180,6 +1376,30 @@ ipcMain.on("cn:tab-bundle", (event, payload) => {
   }
 });
 
+/**
+ * Mağaza sayfasındaki "⚡ Cracknostu'ya İndir" düğmesinden gelen kurulum
+ * isteği. Kimlik **iki tarafta da** doğrulanır; sayfa yalnızca tek bir kanal
+ * (`cn:crx-install`) açabilir.
+ */
+ipcMain.on("cn:crx-install", (event, payload) => {
+  const id = extensionIdFromUrl(String(payload?.url || "")) || String(payload?.id || "");
+  if (!isValidExtensionId(id)) {
+    event.sender.send("cn:crx-progress", { id, stage: "error", label: "Geçersiz uzantı kimliği" });
+    return;
+  }
+
+  const notify = (progress) => {
+    if (event.sender.isDestroyed()) return;
+    event.sender.send("cn:crx-progress", progress);
+  };
+
+  installCrxFromStore(id, notify)
+    .then(() => emit("crx-changed", { id }))
+    .catch((error) => {
+      notify({ id, stage: "error", label: error && error.message ? error.message : String(error) });
+    });
+});
+
 /* ------------------------------------------------------------------ */
 /* Yaşam döngüsü                                                       */
 /* ------------------------------------------------------------------ */
@@ -1193,6 +1413,11 @@ app.whenReady().then(() => {
   mainSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     callback(allowed.has(permission));
   });
+
+  // Kayıtlı Chromium uzantılarını **her açılışta** yeniden yükle.
+  for (const record of crxStore.autoLoad()) {
+    loadChromeExtension(record.id, record.path, mainSession).catch(() => {});
+  }
 
   createWindow({ label: MAIN_LABEL });
 
