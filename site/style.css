@@ -6,43 +6,24 @@
    ===================================================================== */
 
 /* ------------------------------- 1. Fontlar ------------------------------- */
-/* Google Fonts bağlantısı index.html'de; aynı aile yerelden de yüklenir. */
+/* Press Start 2P, OFL-1.1: Latin ve Türkçe (Latin-ext) alt kümeleri yereldir.
+   Kaynak ve lisans: assets/fonts/PRESS-START-2P-LICENSE.txt */
 @font-face {
-  font-family: "Silkscreen Local";
+  font-family: "Press Start 2P";
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("assets/fonts/silkscreen-latin-400-normal.woff2") format("woff2");
+  src: url("assets/fonts/press-start-2p-latin-400-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
     U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Silkscreen Local";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("assets/fonts/silkscreen-latin-700-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
-    U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Silkscreen Local";
+  font-family: "Press Start 2P";
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("assets/fonts/silkscreen-latin-ext-400-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
-    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
-    U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Silkscreen Local";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("assets/fonts/silkscreen-latin-ext-700-normal.woff2") format("woff2");
+  src: url("assets/fonts/press-start-2p-latin-ext-400-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
     U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
     U+2113, U+2C60-2C7F, U+A720-A7FF;
@@ -71,10 +52,10 @@
   --ink: var(--text);
   --cream: #e2e8f0;
 
-  --font-display: "Press Start 2P", "Silkscreen", monospace;
-  --font-body: "Silkscreen", "Silkscreen Local", monospace;
-  --font-mono: "JetBrains Mono", "Silkscreen", monospace;
-  --font-pixel: "Press Start 2P", "Silkscreen", monospace;
+  --font-pixel: "Press Start 2P", monospace;
+  --font-display: var(--font-pixel);
+  --font-body: var(--font-pixel);
+  --font-mono: var(--font-pixel);
 
   --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);
   --nav-h: 62px;
@@ -98,8 +79,9 @@ html {
 body {
   margin: 0;
   font-family: var(--font-body);
-  font-size: 16px;
-  line-height: 1.65;
+  font-size: 12px;
+  line-height: 1.8;
+  font-synthesis: none;
   color: var(--text);
   background: var(--bg);
   overflow-x: hidden;
@@ -339,9 +321,10 @@ code {
 /* ------------------------------ 6. Hero ---------------------------------- */
 .hero {
   position: relative;
-  height: 92vh;
-  min-height: 730px;
-  padding: 0 24px;
+  display: grid;
+  place-items: center;
+  min-height: 92vh;
+  padding: 64px 24px 96px;
   overflow: hidden;
   background: linear-gradient(to bottom, #131a29 0%, #1d2942 58%, var(--bg) 100%);
   isolation: isolate;
@@ -368,15 +351,11 @@ code {
     linear-gradient(to bottom, rgba(9, 12, 18, 0) 50%, rgba(9, 12, 18, 0.4) 100%);
 }
 
-/* İçerik, ufuk çizgisine asılır: logonun MERKEZİ tam ufukta durur,
-   slogan ve indirme alanı siyah ufkun üzerine iner. */
+/* İçerik doğal akışta büyür: uzun özgün sloganlar kısa ekranlarda kesilmez. */
 .hero-inner {
-  position: absolute;
-  top: 50%;
-  left: 50%;
+  position: relative;
   z-index: 2;
-  width: min(880px, 100%);
-  transform: translate(-50%, -50%);
+  width: min(960px, 100%);
   display: grid;
   justify-items: center;
   gap: 16px;
@@ -411,7 +390,7 @@ code {
 /* Daktilo kutusu */
 .typewriter {
   display: block;
-  width: min(428px, 100%);
+  width: min(680px, 100%);
   text-align: left;
   padding: 16px 20px 18px;
   border: 1px solid rgba(247, 197, 102, 0.26);
@@ -423,15 +402,17 @@ code {
     0 10px 0 -6px rgba(9, 12, 18, 0.55),
     inset 0 0 0 1px rgba(9, 12, 18, 0.35);
   font-family: var(--font-pixel);
-  font-size: clamp(11px, 1.5vw, 16px);
+  font-size: clamp(9px, 1.45vw, 15px);
   line-height: 1.95;
   color: var(--text);
   min-height: calc(2 * 1.95em + 34px);
 }
 
 .tw-line {
-  white-space: nowrap;
-  overflow: hidden;
+  min-height: 1.95em;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tw-text {
@@ -726,8 +707,8 @@ code {
 }
 
 .section-lead {
-  font-size: 16px;
-  line-height: 1.75;
+  font-size: 12px;
+  line-height: 1.9;
   color: var(--muted);
   max-width: 62ch;
 }
@@ -765,12 +746,12 @@ code {
 .feature-copy h3 {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(17px, 1.9vw, 22px);
+  font-size: clamp(14px, 1.65vw, 18px);
   line-height: 1.28;
 }
 
 .feature-copy p {
-  font-size: 15px;
+  font-size: 11px;
   line-height: 1.78;
   color: var(--muted);
 }
@@ -785,16 +766,19 @@ code {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 13.5px;
-  line-height: 1.65;
-  color: #b9c7d6;
+  font-size: 10px;
+  line-height: 1.9;
+  color: #cbd5e1;
 }
 
 .feature-list .ico {
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
   color: var(--accent);
+  opacity: 1;
+  stroke-width: 2;
 }
 
 .feature-media {
@@ -803,8 +787,8 @@ code {
 }
 
 .feature-media figcaption {
-  font-family: var(--font-body);
-  font-size: 12px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
   line-height: 1.5;
   letter-spacing: 0.01em;
   color: #8da2ba;
@@ -893,9 +877,8 @@ code {
 .browser-url {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   padding: 4px 8px;
   background: #070c14;
   border: 1px solid #22304a;
@@ -1208,6 +1191,7 @@ code {
 }
 
 .cipher-arrow {
+  transform: rotate(-90deg);
   color: #60a5fa;
   font-size: 19px;
   line-height: 1;
@@ -1729,8 +1713,8 @@ code {
 .cta-lead {
   max-width: 56ch;
   margin: 16px auto 28px;
-  font-size: 16px;
-  line-height: 1.75;
+  font-size: 12px;
+  line-height: 1.9;
   color: var(--muted);
 }
 
@@ -2071,8 +2055,8 @@ html:not(.js) [data-reveal] {
 }
 
 .session-lead {
-  max-width: 68ch;
-  font-size: 15px;
+  max-width: 88ch;
+  font-size: 11px;
   line-height: 1.8;
   color: var(--muted);
 }
@@ -2782,13 +2766,14 @@ html.cb-open {
 .cta-type {
   display: block;
   width: min(720px, 100%);
-  min-height: calc(2 * 1.6em + 28px);
+  min-height: calc(3 * 1.8em + 28px);
+  overflow-wrap: anywhere;
   margin: 4px auto 26px;
   padding: 14px 18px;
   text-align: left;
   font-family: var(--font-pixel);
-  font-size: clamp(11px, 1.5vw, 15px);
-  line-height: 1.6;
+  font-size: clamp(9px, 1.3vw, 13px);
+  line-height: 1.8;
   color: #dbeafe;
   background: rgba(3, 6, 12, 0.66);
   border: 1px solid rgba(96, 165, 250, 0.28);
@@ -2950,62 +2935,9 @@ html.cb-open {
   opacity: 1;
 }
 
-.p2p-sim {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 14px;
-  padding: 18px;
-  border-radius: 16px;
-  background: rgba(15, 23, 42, 0.68);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  margin-top: 22px;
-}
-.p2p-node {
-  padding: 12px;
-  border-radius: 12px;
-  background: rgba(30, 41, 59, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  font-size: 12px;
-  color: #cbd5e1;
-}
-.p2p-lane {
-  position: relative;
-  width: 96px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.p2p-packet {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: rgba(56, 189, 248, 0.22);
-  border: 1px solid rgba(56, 189, 248, 0.65);
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  animation: p2p-fly 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-@keyframes p2p-fly {
-  0% { transform: translateX(-34px) scale(0.85); opacity: 0.2; }
-  50% { transform: translateX(0px) scale(1.06); opacity: 1; }
-  100% { transform: translateX(34px) scale(0.85); opacity: 0.2; }
-}
-
 /* =====================================================================
    23. Tipografi, sahne geçişi ve etkileşimli vitrin cilası
    ===================================================================== */
-:root {
-  --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);
-  --font-display: "Press Start 2P", "Silkscreen", monospace;
-  --font-body: "Silkscreen", "Silkscreen Local", monospace;
-  --font-mono: "JetBrains Mono", "Silkscreen", monospace;
-  --font-pixel: "Press Start 2P", "Silkscreen", monospace;
-}
-
 body,
 button,
 input,
@@ -3057,8 +2989,9 @@ h3 {
 }
 
 .browser-url {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  line-height: 1.8;
 }
 
 .browser-tag {
@@ -3299,7 +3232,6 @@ code,
   font-family: var(--font-body);
   font-size: 14px;
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.24);
-  animation: p2p-fly 2.8s var(--ease-slide) infinite;
 }
 
 .p2p-file-card {
@@ -3381,13 +3313,8 @@ code,
   transform-origin: left;
   background: linear-gradient(90deg, #38bdf8, #93c5fd);
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
-  animation: transfer-progress 3.4s ease-in-out infinite alternate;
 }
 
-@keyframes transfer-progress {
-  from { transform: scaleX(0.72); }
-  to { transform: scaleX(1); }
-}
 
 .p2p-demo-foot {
   color: #7892ad;
@@ -3535,7 +3462,6 @@ code,
   align-items: flex-start;
   gap: 3px;
   filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.2));
-  animation: cursor-drift 4.5s ease-in-out infinite alternate;
 }
 
 .room-cursor i {
@@ -3559,14 +3485,10 @@ code,
 }
 
 .room-cursor--ahmet { top: 56%; left: 22%; }
-.room-cursor--zeynep { top: 37%; left: 68%; animation-delay: -2.2s; }
+.room-cursor--zeynep { top: 37%; left: 68%; }
 .room-cursor--zeynep i { border-bottom-color: #fbbf24; }
 .room-cursor--zeynep b { background: #fbbf24; color: #342108; }
 
-@keyframes cursor-drift {
-  from { transform: translate(0, 0); }
-  to { transform: translate(12px, 6px); }
-}
 
 .room-demo-footer {
   min-height: 32px;
@@ -3585,14 +3507,11 @@ code,
 
 .room-voice { color: #a6d8ff; }
 .voice-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
-.voice-bars i { width: 2px; height: 4px; border-radius: 2px; background: #60a5fa; animation: voice-wave 0.72s ease-in-out infinite alternate; }
-.voice-bars i:nth-child(2), .voice-bars i:nth-child(4) { height: 9px; animation-delay: -0.38s; }
-.voice-bars i:nth-child(3) { height: 12px; animation-delay: -0.18s; }
-.voice-bars i:nth-child(5) { animation-delay: -0.52s; }
+.voice-bars i { width: 2px; height: 4px; border-radius: 2px; background: #60a5fa; }
+.voice-bars i:nth-child(2), .voice-bars i:nth-child(4) { height: 9px; }
+.voice-bars i:nth-child(3) { height: 12px; }
+.voice-bars i:nth-child(5) { }
 
-@keyframes voice-wave {
-  to { transform: scaleY(0.42); opacity: 0.55; }
-}
 
 /* ----------------------- Chrome uzantı önizlemesi ------------------------ */
 .extensions-body {
@@ -3779,14 +3698,14 @@ code,
 }
 
 /* =====================================================================
-   24. Piksel-tipografi geri dönüşü + güvenli indirme kartı hizası
+   24. Tek piksel ailesi + uzun özgün metinler için güvenli yerleşim
    ===================================================================== */
 body,
 button,
 input,
 select,
 textarea {
-  font-family: "Silkscreen", "Silkscreen Local", monospace;
+  font-family: var(--font-pixel);
   line-height: 1.65;
 }
 
@@ -3801,13 +3720,13 @@ h3,
 .cb-head h2,
 .cb-card h3,
 .room-demo-page h4 {
-  font-family: "Press Start 2P", "Silkscreen", monospace;
+  font-family: var(--font-pixel);
   letter-spacing: 0;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
-/* Uzun açıklamalar Silkscreen'de kalır; satır aralığı rahat okuma sağlar. */
+/* Başlıklar ve uzun açıklamalar aynı piksel ailesinden gelir. */
 .hero-lead,
 .section-lead,
 .session-lead,
@@ -3816,7 +3735,7 @@ h3,
 .footer-brand p,
 .cb-lead,
 .cb-info p {
-  font-family: "Silkscreen", "JetBrains Mono", monospace;
+  font-family: var(--font-pixel);
   line-height: 1.8;
 }
 
@@ -3846,6 +3765,7 @@ h3,
 .dl-text strong,
 .dl-text small {
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 #hero-title {
@@ -3880,7 +3800,7 @@ h3,
   }
 
   .nav-links a {
-    font-size: clamp(8px, 2.5vw, 10px);
+    font-size: clamp(7px, 1.9vw, 9px);
   }
 
   .dl-btn {
@@ -3929,7 +3849,7 @@ h3,
 }
 
 /* =====================================================================
-   25. Son rötuşlar: beyaz hero başlığı, kısa yazılar ve etkileşimli demolar
+   25. Beyaz hero başlığı ve etkileşimli kontroller
    ===================================================================== */
 #hero-title {
   background: none;
@@ -3942,17 +3862,6 @@ h3,
   background:
     radial-gradient(ellipse at center, rgba(9, 12, 18, 0.16) 0%, rgba(9, 12, 18, 0.36) 52%, rgba(9, 12, 18, 0.72) 100%),
     linear-gradient(to bottom, rgba(9, 12, 18, 0.34) 0%, transparent 18%, transparent 54%, rgba(9, 12, 18, 0.36) 100%);
-}
-
-.typewriter {
-  overflow: hidden;
-}
-
-.tw-line {
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip;
 }
 
 /* Fare/kalem için gök mavisi, düşük kontrastlı spotlight. */
@@ -4038,7 +3947,6 @@ h3,
 .p2p-progress span {
   width: 0;
   transform: none;
-  transition: width 100ms linear;
   animation: none;
 }
 
@@ -4091,12 +3999,9 @@ h3,
   transition: opacity 180ms ease, transform 180ms var(--ease-slide);
 }
 
-.p2p-packet.is-transferring {
-  animation: p2p-flight 1.1s var(--ease-slide) 1 both;
-}
-
 .p2p-packet.is-transferring .p2p-packet-trail {
-  animation: p2p-trail 1.1s ease-out 1 both;
+  opacity: 0.85;
+  transform: translateY(-50%) scaleX(1);
 }
 
 .p2p-packet.is-complete {
@@ -4104,19 +4009,6 @@ h3,
   background: #123426;
   color: #bbf7d0;
   box-shadow: 0 0 14px rgba(74, 222, 128, 0.32);
-}
-
-@keyframes p2p-flight {
-  0% { transform: translateX(-34px) scale(0.84); opacity: 0.25; }
-  15% { opacity: 1; }
-  70% { transform: translateX(22px) scale(1.08); opacity: 1; }
-  100% { transform: translateX(34px) scale(0.94); opacity: 0.95; }
-}
-
-@keyframes p2p-trail {
-  0% { opacity: 0; transform: translateY(-50%) scaleX(0.2); }
-  25%, 72% { opacity: 1; transform: translateY(-50%) scaleX(1); }
-  100% { opacity: 0; transform: translateY(-50%) scaleX(0.15); }
 }
 
 .p2p-file-check {
@@ -4146,52 +4038,17 @@ h3,
   display: none;
 }
 
-/* Ortak tarayıcı imleçleri yörüngede; ekolayzır pikselli çubuklar olarak akar. */
-.room-cursor.is-orbiting {
-  animation: cursor-orbit 7.2s ease-in-out infinite;
-  animation-delay: var(--orbit-phase, 0s);
-}
-
-@keyframes cursor-orbit {
-  0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(12px, -4px); }
-  45% { transform: translate(17px, 7px); }
-  70% { transform: translate(6px, 13px); }
-  86% { transform: translate(-5px, 6px); }
-}
-
+/* İmleç, tıklama halkası ve ses çubuklarını app.js birlikte çizer. */
 .voice-bars i {
   width: 3px;
   border-radius: 0;
-  animation-delay: var(--bar-delay, 0s);
-}
-
-@media (max-width: 640px) {
-  .typewriter {
-    font-size: clamp(9px, 2.8vw, 12px);
-  }
-
-  .p2p-progress-meta {
-    font-size: 7px;
-  }
-
-  .p2p-packet.is-transferring {
-    animation-name: p2p-flight-mobile;
-  }
-
-  @keyframes p2p-flight-mobile {
-    0% { transform: translateX(-12px) scale(0.88); opacity: 0.3; }
-    18% { opacity: 1; }
-    75% { transform: translateX(10px) scale(1.04); opacity: 1; }
-    100% { transform: translateX(12px) scale(0.96); opacity: 0.95; }
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .p2p-packet,
   .p2p-packet.is-transferring,
   .p2p-packet.is-transferring .p2p-packet-trail,
-  .room-cursor.is-orbiting,
+  .room-cursor,
   .voice-bars i {
     animation: none !important;
   }
@@ -4201,4 +4058,291 @@ h3,
   .p2p-progress span {
     transition: none !important;
   }
+}
+
+/* Piksel fontu dışındaki Unicode ikonlarının cihaz fontuna düşmesini önle. */
+.pixel-check {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  clip-path: polygon(0 3px, 2px 3px, 2px 5px, 6px 1px, 8px 1px, 8px 3px, 3px 8px, 0 5px);
+}
+.p2p-packet-file .ico { width: 16px; height: 16px; }
+.p2p-file-icon .ico { width: 18px; height: 18px; }
+.p2p-download-badge,
+.cipher-badge--open { display: inline-flex; align-items: center; gap: 4px; }
+.p2p-download-badge[hidden] { display: none; }
+.cipher-record-icon .ico { width: 10px; height: 10px; }
+.room-page-live::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 5px;
+  background: currentColor;
+}
+
+/* ------------------- Ortak piksel ritmi: 01–07 --------------------------- */
+.feature,
+.feature-copy,
+.feature-media,
+.browser {
+  min-width: 0;
+}
+
+.feature-copy .feature-index {
+  color: #93c5fd;
+  font-size: 9px;
+  line-height: 1.9;
+}
+
+.feature-copy p,
+.feature-list li,
+.section-lead,
+.session-lead,
+.cta-lead {
+  overflow-wrap: anywhere;
+}
+
+.dl-primary {
+  max-width: 100%;
+  font-size: clamp(8px, 1.1vw, 11px);
+  line-height: 1.9;
+}
+
+.dl-detect {
+  max-width: 100%;
+  font-size: 8px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.counter {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.counter-label { font-size: 9px; }
+.counter-src { font-size: 7px; }
+
+/* Pencere içeriği genişliğe göre büyür; sabit oran, metinleri kesemez. */
+.p2p-body,
+.cobrowse-body,
+.extensions-body,
+.browser[data-demo="cipher"] .browser-body {
+  aspect-ratio: auto;
+  min-height: 0;
+}
+
+.p2p-demo-head,
+.p2p-demo-foot,
+.room-demo-toolbar,
+.room-demo-footer,
+.cipher-live-head,
+.cipher-records-head {
+  flex-wrap: wrap;
+}
+
+.p2p-demo-title { font-size: 9px; }
+.p2p-demo-foot { gap: 4px 8px; line-height: 1.8; }
+
+/* Paket tüm şeridi kaplayan katmanda gerçek iki avatarın arasından geçer. */
+.p2p-transfer { position: relative; }
+.p2p-node--receiver { grid-column: 3; }
+.p2p-lane {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  pointer-events: none;
+}
+.p2p-lane-line { right: auto; }
+.p2p-packet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition: none;
+  will-change: transform;
+}
+.p2p-packet-name {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  padding: 3px 4px;
+  border: 1px solid #386385;
+  background: #07111d;
+  color: #dbeafe;
+  font-size: 6px;
+  line-height: 1.8;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.p2p-packet-paste { top: calc(100% + 4px); }
+.p2p-node { border-radius: 2px; padding-top: 28px; }
+.p2p-file-card {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 20px;
+  grid-template-rows: auto 14px;
+  gap: 4px 8px;
+}
+.p2p-file-icon { width: 26px; height: 26px; }
+.p2p-file-meta { grid-column: 2; }
+.p2p-file-meta strong { font-size: 7px; }
+.p2p-file-meta small { font-size: 6px; line-height: 1.8; }
+.p2p-file-check { grid-column: 3; }
+.p2p-download-badge { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
+.p2p-file-meta strong,
+.p2p-file-meta small,
+.p2p-progress-meta > span,
+.extension-copy strong,
+.extension-copy small,
+.extension-theme-copy strong,
+.extension-theme-copy small {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.p2p-progress-meta { align-items: flex-start; line-height: 1.8; }
+.p2p-progress-meta strong { padding-top: 1px; }
+.p2p-progress span { transition: none; }
+
+/* İki bağımsız piksel ok; halkalar sabit tıklama noktasında genişler. */
+.room-cursor {
+  --cursor-color: #38bdf8;
+  color: var(--cursor-color);
+  pointer-events: none;
+  transform: none;
+}
+.room-cursor--zeynep { --cursor-color: #fbbf24; }
+.room-cursor i {
+  width: 12px;
+  height: 18px;
+  border: 0;
+  background: currentColor;
+  transform: none;
+  clip-path: polygon(0 0, 3px 0, 3px 3px, 6px 3px, 6px 6px, 9px 6px, 9px 9px, 12px 9px,
+    12px 12px, 8px 12px, 8px 18px, 5px 18px, 5px 12px, 3px 12px, 3px 15px, 0 15px);
+}
+.room-cursor b { background: var(--cursor-color); font-size: 7px; line-height: 1.8; }
+.room-cursor.is-clicking i { filter: brightness(1.35); }
+.room-click-ring {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #38bdf8;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.room-click-ring--zeynep { border-color: #fbbf24; }
+.room-voice { font-size: 7px; white-space: normal; line-height: 1.8; }
+.room-demo-page { min-height: 200px; }
+.room-demo-page h4 { font-size: 13px; }
+.room-demo-page-head { font-size: 6px; line-height: 1.8; flex-wrap: wrap; }
+.room-highlight { font-style: normal; font-size: 8px; line-height: 1.8; }
+.voice-bars { flex: none; height: 14px; }
+.voice-bars i { transition: none; animation: none; }
+
+/* Harfler tek tek dönüşür; kilit mandalı ancak dönüşüm bitince kapanır. */
+.browser[data-demo="cipher"] .demo-cipher {
+  position: relative;
+  inset: auto;
+  grid-template-rows: auto auto;
+}
+.browser[data-demo="cipher"] .demo-video { height: auto; aspect-ratio: 16 / 10; }
+.cipher-live-title { font-size: 8px; line-height: 1.8; }
+.cipher-label { white-space: normal; overflow: visible; line-height: 1.8; }
+.cipher-plain,
+.cipher-symbols {
+  min-height: 3.6em;
+  overflow: visible;
+  font-size: 8px;
+  font-weight: 400;
+  line-height: 1.8;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cipher-glyph { color: #e2e8f0; }
+.cipher-glyph.is-encoded { color: #7dd3fc; }
+.cipher-live-panel[data-cipher-stage="typing"] .cipher-plain::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 8px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: var(--gold);
+}
+.cipher-live-panel[data-cipher-stage="encoding"] .cipher-symbols { animation: none; }
+.cipher-seal { display: grid; grid-template-columns: 25px minmax(0, 1fr) auto; }
+.cipher-seal-copy small { white-space: normal; line-height: 1.8; font-size: 7px; }
+.cipher-seal-status { grid-column: 2 / -1; border: 0; padding: 2px 0 0; text-align: left; white-space: normal; line-height: 1.8; }
+.cipher-lock { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.cipher-lock-shackle {
+  transform: translateY(-2px) rotate(-24deg);
+  transform-origin: 7px 11px;
+  transition: transform 420ms var(--ease-slide);
+}
+.cipher-live-panel[data-cipher-stage="sealing"] .cipher-lock-shackle,
+.cipher-live-panel[data-cipher-stage="sealed"] .cipher-lock-shackle { transform: none; }
+.cipher-live-panel[data-cipher-stage="sealed"] .cipher-lock-mark { color: #86efac; border-color: #4ade80; }
+.cipher-live-dot,
+.cipher-arrow { animation: none; }
+.cipher-records-head { font-size: 6px; line-height: 1.8; }
+.cipher-record { grid-template-columns: 12px minmax(0, 1fr); }
+.cipher-record-name { white-space: normal; overflow: visible; font-size: 8px; line-height: 1.8; }
+.cipher-badge { grid-column: 2; justify-self: start; font-size: 6px; line-height: 1.8; }
+
+.extensions-demo-head { flex-wrap: wrap; }
+.extensions-demo-head strong { font-size: 9px; line-height: 1.8; }
+.extensions-demo-head small { font-size: 7px; line-height: 1.8; }
+.extension-copy strong,
+.extension-theme-copy strong { font-size: 8px; line-height: 1.8; }
+.extension-copy small,
+.extension-theme-copy small { font-size: 6px; line-height: 1.8; }
+.extension-theme { flex-wrap: wrap; }
+
+@media (max-width: 640px) {
+  .tw-line { min-height: 3.9em; }
+  .cta-type { min-height: calc(6 * 1.8em + 28px); }
+  .hero-lead { font-size: 10px; }
+  .section-lead,
+  .cta-lead { font-size: 11px; }
+  .feature-copy p { font-size: 10px; }
+  .feature-list li { font-size: 9px; }
+  .p2p-transfer { grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr); }
+  .p2p-node strong { font-size: 7px; white-space: normal; }
+  .p2p-node code { font-size: 6px; letter-spacing: -0.03em; }
+  .cipher-flow { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cipher-arrow { justify-self: center; transform: none; }
+  .cipher-plain,
+  .cipher-symbols { min-height: 1.8em; }
+  .room-demo-location { font-size: 6px; }
+  .cb-lead { font-size: 10px; }
+  .cb-info p,
+  .cb-hint { font-size: 9px; }
+  .cb-info b { font-size: 8px; line-height: 1.8; }
+  .cb-code { font-size: 11px; letter-spacing: 0.02em; }
+  .cb-head { flex-wrap: wrap; }
+  .cb-card,
+  .cb-info { min-width: 0; }
+}
+
+@media (max-width: 380px) {
+  .brand-name { font-size: 7px; }
+  .nav-links a { font-size: 7px; }
+  .nav-session { padding: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-click-ring { opacity: 0 !important; }
+  .cipher-lock-shackle { transition: none; }
+  .caret,
+  .cta-caret { animation: none; }
 }

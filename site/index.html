@@ -28,30 +28,23 @@
     <link rel="icon" type="image/png" href="assets/logo-mark.png" />
     <link rel="apple-touch-icon" href="assets/logo-mark.png" />
 
-    <!-- Pikselli başlık, gövde ve mono kod fontları; Silkscreen yerel yedeği korunur. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap"
-      rel="stylesheet"
-    />
-
+    <!-- Tek piksel ailesi; Türkçe glifler dâhil yerel, üçüncü taraf font isteği yok. -->
     <link
       rel="preload"
-      href="assets/fonts/silkscreen-latin-ext-400-normal.woff2"
+      href="assets/fonts/press-start-2p-latin-ext-400-normal.woff2"
       as="font"
       type="font/woff2"
       crossorigin
     />
     <link
       rel="preload"
-      href="assets/fonts/silkscreen-latin-400-normal.woff2"
+      href="assets/fonts/press-start-2p-latin-400-normal.woff2"
       as="font"
       type="font/woff2"
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=10" />
+    <link rel="stylesheet" href="style.css?v=12" />
   </head>
 
   <body id="top">
@@ -136,6 +129,19 @@
           <path d="M7.5 10.5V7.5a4.5 4.5 0 0 1 8.7-1.6" />
           <path d="M5.5 10.5h13v9.5h-13z" />
           <path d="M12 14v2.5" />
+        </symbol>
+        <symbol id="i-file" viewBox="0 0 24 24">
+          <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 17l3-4 2 2 2-2 2 4M9 9h.01" />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M19.5 14A8 8 0 0 1 10 4.5 8 8 0 1 0 19.5 14Z" />
+        </symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24">
+          <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h5a4 4 0 0 0 4-4c0-3-4-6-9-6Z" />
+          <path d="M7 10h.01M9 6.5h.01M14 6h.01M17 9h.01" />
+        </symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24">
+          <path d="m15 3 6 6-4 1-3 5-5-5 5-3 1-4ZM3 21l7-7" />
         </symbol>
         <symbol id="i-monitor" viewBox="0 0 24 24">
           <path d="M3.5 4.5h17v11h-17z" />
@@ -340,8 +346,8 @@
             <h2 id="features-title">Tarayıcı değil, senin alanın.</h2>
             <p class="section-lead">
               Cracknostu'nun her parçası tek bir soruyla yazıldı: bu, kullanıcıya ne kazandırıyor?
-              İşte seni bekleyen yedi güç — canlı web stüdyosu, gizli dil şifrelemesi,
-              çevrimdışı kasa, bölünmüş ekran, P2P dosya aktarımı, ortak tarayıcı ve gerçek Chrome uzantıları.
+              İşte seni bekleyen yedi güç — canlı web stüdyosu, gerçek Chrome uzantıları,
+              çevrimdışı kasa, bölünmüş ekran, P2P dosya aktarımı, ortak tarayıcı ve gizli dil şifrelemesi.
             </p>
           </header>
 
@@ -419,114 +425,54 @@
           <!-- 2. satır: Sol video / Sağ yazı -->
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
-              <p class="feature-index">02 · Gizli dil şifrelemesi</p>
-              <h3>Cihaza Özgü Gizli Dil Şifrelemesi</h3>
+              <p class="feature-index">02 · Uzantılar &amp; +100 ayar</p>
+              <h3>Gerçek Chrome Uzantıları &amp; +100 Kişiselleştirme</h3>
               <p>
-                Geçmişin, parolaların ve notların yalnızca kendi cihazında çözülebilen özel sembol
-                diline dönüştürülür; her kayıt <code>AES-256-GCM</code> ile mühürlenir. Anahtar
-                kullanımı bittiğinde bellekten sıfırlanır (<code>Zeroize</code>); hiçbir anahtar buluta çıkmaz.
+                Popüler uzantıları kur, araç çubuğuna sabitle; sol kenar çubuğundan yazı tiplerine,
+                bulanıklıktan kenar çubuğu fotoğrafına kadar 100'den fazla ayarla tarayıcını baştan yarat.
               </p>
               <ul class="feature-list">
                 <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg>
-                  Zeroize: anahtar işi bitince bellekte sıfırlanır.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
-                  Her kayıt tek kullanımlık nonce ile şifrelenir.
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Araç çubuğuna sabitlenebilir uzantı ikonları.
                 </li>
                 <li>
                   <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  Cihazdan çıkmayan veri: bulutta kopyası yok.
+                  201+ görünüm ve ince ayar seçeneği.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Kenar çubuğu ve sekme çubuğu için özel fotoğraf/GIF.
                 </li>
               </ul>
             </div>
 
             <figure class="feature-media" data-reveal>
-              <div class="browser" data-demo="cipher">
+              <div class="browser" data-demo="extensions">
                 <div class="browser-bar">
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-addr">cracknostu://sifre-kasasi</span>
-                  <span class="browser-tag">yerel kasa</span>
+                  <span class="browser-url">cracknostu://gorunum-studyosu</span>
                 </div>
-                <div class="browser-body">
-                  <video
-                    class="demo-video"
-                    data-demo-video
-                    src="videos/demo2.mp4"
-                    autoplay
-                    loop
-                    muted
-                    playsinline
-                    preload="metadata"
-                    aria-label="Gizli dil şifreleme demosu"
-                  ></video>
-
-                  <div class="demo-fallback demo-cipher">
-                    <section
-                      class="cipher-live-panel"
-                      data-cipher-panel
-                      data-cipher-stage="plain"
-                      aria-label="Canlı şifreleme örneği"
-                    >
-                      <div class="cipher-live-head">
-                        <span class="cipher-live-title">
-                          <i class="cipher-live-dot" aria-hidden="true"></i>
-                          Canlı şifreleme
-                        </span>
-                        <span class="cipher-device-label">BU CİHAZ</span>
-                      </div>
-
-                      <div class="cipher-flow">
-                        <div class="cipher-value cipher-value--plain">
-                          <span class="cipher-label">DÜZ NOT</span>
-                          <span class="cipher-plain" data-cipher-plain>“Gizli notum: 1453”</span>
-                        </div>
-                        <span class="cipher-arrow" aria-hidden="true">→</span>
-                        <div class="cipher-value cipher-value--symbols">
-                          <span class="cipher-label">CİHAZA ÖZGÜ GİZLİ DİL</span>
-                          <span class="cipher-symbols" data-cipher-symbols aria-live="off">◈ ᚦ ⟁ ⋇ ⟡</span>
-                        </div>
-                      </div>
-
-                      <div class="cipher-seal">
-                        <span class="cipher-lock-mark" aria-hidden="true">🔒</span>
-                        <span class="cipher-seal-copy">
-                          <strong>AES-256-GCM</strong>
-                          <small>Mühürlü şifreli blok</small>
-                        </span>
-                        <span class="cipher-seal-block" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                        <span class="cipher-seal-status" data-cipher-status role="status" aria-live="polite">Metin hazır</span>
-                      </div>
-                    </section>
-
-                    <section class="cipher-records" aria-label="Şifreli kayıtlar">
-                      <div class="cipher-records-head">
-                        <span>YEREL KAYITLAR</span>
-                        <span>3 KAYIT · BU CİHAZDA</span>
-                      </div>
-                      <div class="cipher-record-list">
-                        <div class="cipher-record">
-                          <span class="cipher-record-icon" aria-hidden="true">◈</span>
-                          <span class="cipher-record-name">GitHub Hesabı <span class="cipher-mask">••••••••</span></span>
-                          <span class="cipher-badge cipher-badge--open">Çözüldü ✓</span>
-                        </div>
-                        <div class="cipher-record">
-                          <span class="cipher-record-icon" aria-hidden="true">◈</span>
-                          <span class="cipher-record-name">Kişisel Notlar <span class="cipher-record-note">[Mühürlü]</span></span>
-                          <span class="cipher-badge cipher-badge--sealed">Mühürlü 🔒</span>
-                        </div>
-                        <div class="cipher-record">
-                          <span class="cipher-record-icon" aria-hidden="true">◈</span>
-                          <span class="cipher-record-name">Yerel Kimlik Anahtarı</span>
-                          <span class="cipher-badge cipher-badge--open">Çözüldü ✓</span>
-                        </div>
-                      </div>
-                    </section>
+                <div class="browser-body extensions-body">
+                  <div class="extensions-demo">
+                    <div class="extensions-demo-head">
+                      <span class="extensions-demo-mark" aria-hidden="true"><svg class="ico"><use href="#i-wand" /></svg></span>
+                      <span><strong>Uzantı merkezi</strong><small>Tarayıcını dilediğin gibi genişlet</small></span>
+                      <span class="extensions-count">3 ETKİN</span>
+                    </div>
+                    <div class="extension-list">
+                      <div class="extension-row"><span class="extension-icon extension-icon--shield" aria-hidden="true"><svg class="ico"><use href="#i-shield" /></svg></span><span class="extension-copy"><strong>uBlock Origin</strong><small>Gizlilik koruması</small></span><span class="extension-toggle is-on"><i></i></span></div>
+                      <div class="extension-row"><span class="extension-icon extension-icon--moon" aria-hidden="true"><svg class="ico"><use href="#i-moon" /></svg></span><span class="extension-copy"><strong>Dark Reader</strong><small>Her yerde gece modu</small></span><span class="extension-toggle is-on"><i></i></span></div>
+                      <div class="extension-row"><span class="extension-icon extension-icon--color" aria-hidden="true"><svg class="ico"><use href="#i-palette" /></svg></span><span class="extension-copy"><strong>Renk seçici</strong><small>Hızlı erişim araç çubuğunda</small></span><span class="extension-pin" aria-hidden="true"><svg class="ico"><use href="#i-pin" /></svg></span></div>
+                    </div>
+                    <div class="extension-theme">
+                      <div class="extension-theme-copy"><strong>Görünüm stüdyosu</strong><small>201 ince ayar · canlı önizleme</small></div>
+                      <div class="theme-swatches"><i></i><i></i><i></i><i></i><span>+</span></div>
+                    </div>
                   </div>
                 </div>
               </div>
-              <figcaption>Gizli dil kasası · AES-256-GCM + Zeroize</figcaption>
+              <figcaption>Uzantı merkezi &amp; canlı tema önizlemesi</figcaption>
             </figure>
           </article>
 
@@ -694,7 +640,7 @@
               <div class="browser" data-demo="p2p">
                 <div class="browser-bar">
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-addr">cracknostu://p2p-transfer</span>
+                  <span class="browser-url">cracknostu://p2p-transfer</span>
                 </div>
                 <div class="browser-body p2p-body">
                   <div class="p2p-demo">
@@ -712,7 +658,8 @@
                         <span class="p2p-lane-line"></span>
                         <span class="p2p-packet" aria-hidden="true">
                           <i class="p2p-packet-trail"></i>
-                          <b class="p2p-packet-file">▧</b>
+                          <b class="p2p-packet-file"><svg class="ico" aria-hidden="true"><use href="#i-file" /></svg></b>
+                          <span class="p2p-packet-name">GECE-YOLCULUGU.PNG</span>
                           <small class="p2p-packet-paste">Ctrl+V</small>
                         </span>
                       </div>
@@ -723,10 +670,10 @@
                       </div>
                     </div>
                     <div class="p2p-file-card">
-                      <span class="p2p-file-icon" aria-hidden="true">▧</span>
-                      <span class="p2p-file-meta"><strong>gece-yolculugu.png</strong><small>8,4 MB · uçtan uca aktarım</small></span>
-                      <span class="p2p-file-check" data-p2p-check aria-hidden="true">✓</span>
-                      <span class="p2p-download-badge" data-p2p-badge hidden>İndirildi</span>
+                      <span class="p2p-file-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-file" /></svg></span>
+                      <span class="p2p-file-meta"><strong>GECE-YOLCULUGU.PNG</strong><small>8,4 MB · uçtan uca aktarım</small></span>
+                      <span class="p2p-file-check" data-p2p-check aria-hidden="true"><i class="pixel-check"></i></span>
+                      <span class="p2p-download-badge" data-p2p-badge hidden><i class="pixel-check" aria-hidden="true"></i><span class="visually-hidden">✓ </span>İNDİRİLDİ</span>
                     </div>
                     <div class="p2p-progress-meta">
                       <span data-p2p-status role="status" aria-live="polite" aria-atomic="true">Ctrl+V · gönderilmeye hazır</span>
@@ -779,16 +726,16 @@
               <div class="browser" data-demo="cobrowse">
                 <div class="browser-bar">
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-addr">cracknostu://oda/CRK-9F2A</span>
+                  <span class="browser-url">cracknostu://ortak-oda</span>
                 </div>
                 <div class="browser-body cobrowse-body">
                   <div class="room-demo">
                     <div class="room-demo-toolbar">
-                      <span class="room-demo-location"><i></i> cracknostu://ortak-oda</span>
+                      <span class="room-voice"><span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> DTLS-SRTP · Şifreli ses</span>
                       <span class="room-demo-members"><b>A</b><b>Z</b><b>+1</b></span>
                     </div>
                     <div class="room-demo-page">
-                      <div class="room-demo-page-head"><span>ORTAK OKUMA ODASI</span><span>● CANLI</span></div>
+                      <div class="room-demo-page-head"><span>ORTAK OKUMA ODASI</span><span class="room-page-live">CANLI</span></div>
                       <h4>Birlikte keşfet.</h4>
                       <span class="room-line room-line--long"></span>
                       <span class="room-line room-line--medium"></span>
@@ -798,10 +745,12 @@
                       <span class="room-line room-line--long"></span>
                       <span class="room-cursor room-cursor--ahmet"><i></i><b>Ahmet</b></span>
                       <span class="room-cursor room-cursor--zeynep"><i></i><b>Zeynep</b></span>
+                      <span class="room-click-ring room-click-ring--ahmet" aria-hidden="true"></span>
+                      <span class="room-click-ring room-click-ring--zeynep" aria-hidden="true"></span>
                     </div>
                     <div class="room-demo-footer">
                       <span class="room-sync"><i></i> Sayfa eş zamanlı</span>
-                      <span class="room-voice"><span class="voice-bars"><i></i><i></i><i></i><i></i><i></i></span> DTLS-SRTP · Şifreli ses</span>
+                      <span class="room-demo-location">CRK-9F2A · 3 KİŞİ</span>
                     </div>
                   </div>
                 </div>
@@ -813,54 +762,119 @@
           <!-- 7. satır: Sol yazı / Sağ vitrin -->
           <article class="feature">
             <div class="feature-copy" data-reveal>
-              <p class="feature-index">07 · Uzantılar &amp; +100 ayar</p>
-              <h3>Gerçek Chrome Uzantıları &amp; +100 Kişiselleştirme</h3>
+              <p class="feature-index">07 · Gizli dil şifrelemesi</p>
+              <h3>Cihaza Özgü Gizli Dil Şifrelemesi</h3>
               <p>
-                Popüler uzantıları kur, araç çubuğuna sabitle; sol kenar çubuğundan yazı tiplerine,
-                bulanıklıktan kenar çubuğu fotoğrafına kadar 100'den fazla ayarla tarayıcını baştan yarat.
+                Geçmişin, parolaların ve notların yalnızca kendi cihazında çözülebilen özel sembol
+                diline dönüştürülür; her kayıt <code>AES-256-GCM</code> ile mühürlenir. Anahtar
+                kullanımı bittiğinde bellekten sıfırlanır (<code>Zeroize</code>); hiçbir anahtar buluta çıkmaz.
               </p>
               <ul class="feature-list">
                 <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  Araç çubuğuna sabitlenebilir uzantı ikonları.
+                  <svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg>
+                  Zeroize: anahtar işi bitince bellekte sıfırlanır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
+                  Her kayıt tek kullanımlık nonce ile şifrelenir.
                 </li>
                 <li>
                   <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  201+ görünüm ve ince ayar seçeneği.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  Kenar çubuğu ve sekme çubuğu için özel fotoğraf/GIF.
+                  Cihazdan çıkmayan veri: bulutta kopyası yok.
                 </li>
               </ul>
             </div>
 
             <figure class="feature-media" data-reveal>
-              <div class="browser" data-demo="extensions">
+              <div class="browser" data-demo="cipher">
                 <div class="browser-bar">
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-addr">cracknostu://gorunum-studyosu</span>
+                  <span class="browser-url">cracknostu://sifre-kasasi</span>
+                  <span class="browser-tag">yerel kasa</span>
                 </div>
-                <div class="browser-body extensions-body">
-                  <div class="extensions-demo">
-                    <div class="extensions-demo-head">
-                      <span class="extensions-demo-mark">◆</span>
-                      <span><strong>Uzantı merkezi</strong><small>Tarayıcını dilediğin gibi genişlet</small></span>
-                      <span class="extensions-count">3 ETKİN</span>
-                    </div>
-                    <div class="extension-list">
-                      <div class="extension-row"><span class="extension-icon extension-icon--shield">⬡</span><span class="extension-copy"><strong>uBlock Origin</strong><small>Gizlilik koruması</small></span><span class="extension-toggle is-on"><i></i></span></div>
-                      <div class="extension-row"><span class="extension-icon extension-icon--moon">◐</span><span class="extension-copy"><strong>Dark Reader</strong><small>Her yerde gece modu</small></span><span class="extension-toggle is-on"><i></i></span></div>
-                      <div class="extension-row"><span class="extension-icon extension-icon--color">✳</span><span class="extension-copy"><strong>Renk seçici</strong><small>Hızlı erişim araç çubuğunda</small></span><span class="extension-pin">⌖</span></div>
-                    </div>
-                    <div class="extension-theme">
-                      <div class="extension-theme-copy"><strong>Görünüm stüdyosu</strong><small>201 ince ayar · canlı önizleme</small></div>
-                      <div class="theme-swatches"><i></i><i></i><i></i><i></i><span>＋</span></div>
-                    </div>
+                <div class="browser-body">
+                  <video
+                    class="demo-video"
+                    data-demo-video
+                    src="videos/demo2.mp4"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    preload="metadata"
+                    aria-label="Gizli dil şifreleme demosu"
+                  ></video>
+
+                  <div class="demo-fallback demo-cipher">
+                    <section
+                      class="cipher-live-panel"
+                      data-cipher-panel
+                      data-cipher-stage="typing"
+                      aria-label="Canlı şifreleme örneği"
+                    >
+                      <div class="cipher-live-head">
+                        <span class="cipher-live-title">
+                          <i class="cipher-live-dot" aria-hidden="true"></i>
+                          Canlı şifreleme
+                        </span>
+                        <span class="cipher-device-label">BU CİHAZ</span>
+                      </div>
+
+                      <div class="cipher-flow">
+                        <div class="cipher-value cipher-value--plain">
+                          <span class="cipher-label">DÜZ NOT</span>
+                          <span class="cipher-plain" data-cipher-plain aria-live="off">“Gizli notum: 1453”</span>
+                        </div>
+                        <span class="cipher-arrow" aria-hidden="true"><svg class="ico"><use href="#i-arrow-down" /></svg></span>
+                        <div class="cipher-value cipher-value--symbols">
+                          <span class="cipher-label">CİHAZA ÖZGÜ GİZLİ DİL</span>
+                          <span class="cipher-symbols" data-cipher-symbols aria-live="off">§ ¶ ¤ ¥ # % &amp; *</span>
+                        </div>
+                      </div>
+
+                      <div class="cipher-seal">
+                        <span class="cipher-lock-mark" aria-hidden="true">
+                          <svg class="cipher-lock" viewBox="0 0 24 24" focusable="false">
+                            <path class="cipher-lock-shackle" d="M7 11V5h10v6" />
+                            <path d="M4 11h16v10H4zM12 15v3" />
+                          </svg>
+                        </span>
+                        <span class="cipher-seal-copy">
+                          <strong>AES-256-GCM</strong>
+                          <small>Mühürlü şifreli blok</small>
+                        </span>
+                        <span class="cipher-seal-block" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                        <span class="cipher-seal-status" data-cipher-status role="status" aria-live="polite">Metin hazır</span>
+                      </div>
+                    </section>
+
+                    <section class="cipher-records" aria-label="Şifreli kayıtlar">
+                      <div class="cipher-records-head">
+                        <span>YEREL KAYITLAR</span>
+                        <span>3 KAYIT · BU CİHAZDA</span>
+                      </div>
+                      <div class="cipher-record-list">
+                        <div class="cipher-record">
+                          <span class="cipher-record-icon" aria-hidden="true"><svg class="ico"><use href="#i-lock" /></svg></span>
+                          <span class="cipher-record-name">GitHub Hesabı <span class="cipher-mask">••••••••</span></span>
+                          <span class="cipher-badge cipher-badge--open">Çözüldü <i class="pixel-check" aria-hidden="true"></i><span class="visually-hidden">✓</span></span>
+                        </div>
+                        <div class="cipher-record">
+                          <span class="cipher-record-icon" aria-hidden="true"><svg class="ico"><use href="#i-lock" /></svg></span>
+                          <span class="cipher-record-name">Kişisel Notlar <span class="cipher-record-note">[Mühürlü]</span></span>
+                          <span class="cipher-badge cipher-badge--sealed">Mühürlü</span>
+                        </div>
+                        <div class="cipher-record">
+                          <span class="cipher-record-icon" aria-hidden="true"><svg class="ico"><use href="#i-lock" /></svg></span>
+                          <span class="cipher-record-name">Yerel Kimlik Anahtarı</span>
+                          <span class="cipher-badge cipher-badge--open">Çözüldü <i class="pixel-check" aria-hidden="true"></i><span class="visually-hidden">✓</span></span>
+                        </div>
+                      </div>
+                    </section>
                   </div>
                 </div>
               </div>
-              <figcaption>Uzantı merkezi &amp; canlı tema önizlemesi</figcaption>
+              <figcaption>Gizli dil kasası · AES-256-GCM + Zeroize</figcaption>
             </figure>
           </article>
 
@@ -1067,8 +1081,8 @@
       </div>
     </div>
 
-    <script src="scenes.js?v=10" defer></script>
-    <script src="app.js?v=10" defer></script>
-    <script src="cobrowse.js?v=10" defer></script>
+    <script src="scenes.js?v=12" defer></script>
+    <script src="app.js?v=12" defer></script>
+    <script src="cobrowse.js?v=12" defer></script>
   </body>
 </html>

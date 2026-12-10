@@ -44,23 +44,27 @@ test("tema: gece paleti tokenları birebir", () => {
   }
 });
 
-test("tipografi: Press Start 2P + Silkscreen, kodlarda JetBrains Mono", () => {
-  assert.match(html, /family=JetBrains\+Mono:wght@400;500;600;700/);
-  assert.match(html, /family=Press\+Start\+2P/);
-  assert.match(html, /family=Silkscreen:wght@400;700/);
-  assert.doesNotMatch(html, /Space\+Grotesk|Inter:wght|Plus\+Jakarta/);
-  assert.match(css, /--font-display: "Press Start 2P", "Silkscreen", monospace/);
-  assert.match(css, /--font-body: "Silkscreen"/);
-  assert.match(css, /--font-mono: "JetBrains Mono"/);
-  assert.match(css, /h1,\s*h2,\s*h3 \{[\s\S]*?font-family: var\(--font-display\)/);
-  assert.match(css, /body \{[\s\S]*?font-family: var\(--font-body\)[\s\S]*?line-height: 1\.65/);
+test("tipografi: başlık, gövde, kod ve denetimlerde tek yerel Press Start 2P ailesi", async () => {
+  assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic|Silkscreen|JetBrains|Space\+Grotesk|family=Inter/);
+  assert.doesNotMatch(css, /Silkscreen|JetBrains|Space Grotesk|Plus Jakarta Sans|font-family:.*(?:Inter|sans-serif)/);
+  assert.match(css, /--font-pixel: "Press Start 2P", monospace;/);
+  for (const name of ["display", "body", "mono"]) {
+    assert.ok(css.includes(`--font-${name}: var(--font-pixel);`), `${name} aynı aileye bağlanmalı`);
+  }
+  const faces = [...css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g)];
+  assert.equal(faces.length, 2);
+  for (const face of faces) assert.match(face[1], /font-family: "Press Start 2P"/);
+  for (const subset of ["latin", "latin-ext"]) {
+    const name = `press-start-2p-${subset}-400-normal.woff2`;
+    assert.ok(html.includes(`href="assets/fonts/${name}"`));
+    assert.ok(css.includes(`url("assets/fonts/${name}")`));
+    const bytes = await readFile(site(`assets/fonts/${name}`));
+    assert.equal(bytes.subarray(0, 4).toString(), "wOF2", `${name} geçerli WOFF2 olmalı`);
+  }
+  assert.match(await readFile(site("assets/fonts/PRESS-START-2P-LICENSE.txt"), "utf8"), /SIL OPEN FONT LICENSE/);
   assert.match(css, /button,\s*input,\s*select,\s*textarea \{\s*font: inherit;/);
-  assert.match(css, /\.feature-index \{[\s\S]*?font-family: var\(--font-pixel\)/);
-  assert.match(css, /\.typewriter \{[\s\S]*?font-family: var\(--font-pixel\)/);
-  assert.match(css, /\.cb-code \{[\s\S]*?font-family: var\(--font-mono\)/);
-  assert.match(css, /\.scene-btn \{[\s\S]*?font-family: var\(--font-body\)/);
-  assert.match(css, /\.dl-primary \{[\s\S]*?font-family: var\(--font-body\)/);
-  assert.match(css, /h1,\s*h2,\s*h3,[\s\S]*?font-family: "Press Start 2P"/);
+  assert.equal((html.match(/class="browser-url"/g) || []).length, 7, "01–07 aynı adres sınıfını kullanmalı");
+  assert.doesNotMatch(html, /browser-addr/);
 });
 
 test("polish: browser cards and CTA use restrained light and layered depth", () => {
@@ -170,10 +174,10 @@ test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v10 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=10"\s*\/>/);
+test("cache: yerel stil ve betikler v12 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=12"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=10" defer></script>`), `${file} v10 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=12" defer></script>`), `${file} v12 bağlantısı eksik`);
   }
 });
 
@@ -184,32 +188,49 @@ test("hero: başlık saf beyaz ve tam gölgeyle vignette üzerinde okunaklı", (
   assert.match(css, /\.brand-name \{[\s\S]*?font-family: var\(--font-pixel\)/);
 });
 
-test("daktilo: kısa sloganlar kutuda tek satıra sığar ve taşma kesilir", () => {
-  assert.match(app, /\{ a: "\[özgür\] ol", b: "gezintin senin" \}/);
-  assert.match(app, /\{ a: "\[gizli\] kal", b: "gizliliğin senin" \}/);
-  assert.match(app, /\{ a: "\[sınırları\] aş", b: "keşfet özgürce" \}/);
-  assert.match(css, /\.typewriter \{[\s\S]*?overflow: hidden/);
-  assert.match(css, /\.tw-line \{[\s\S]*?overflow: hidden;[\s\S]*?white-space: nowrap/);
+test("daktilo: kısaltma öncesi dört özgün çift harfi harfine ve doğru sırada korunur", () => {
+  const block = app.match(/const SLOGANS = \[([\s\S]*?)\n  \];/)[1];
+  const actual = [...block.matchAll(/\{ a: "([^"]+)", b: "([^"]+)" \}/g)].map((m) => [m[1], m[2]]);
+  // 4b073ce^:site/app.js — kısaltma öncesi kullanıcı metinleri.
+  assert.deepEqual(actual, [
+    ["[özgür] olmalısın neden mi", "çünkü [özgürlük] senin hakkın"],
+    ["[gizli] olmalısın neden mi", "çünkü [gizlilik] senin hakkın"],
+    ["[sınır tanımaz] olmalısın neden mi", "çünkü [hız] senin hakkın"],
+    ["[kontrol sahibi] olmalısın neden mi", "çünkü [internet] senin hakkın"],
+  ]);
+  assert.doesNotMatch(app, /\[kontrol\] sende|gezintin senin|keşfet özgürce/);
+  assert.match(css, /\.tw-line \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere/s);
+  for (const rule of css.matchAll(/\.(?:tw-line|typewriter) \{([^}]*)\}/g)) {
+    assert.doesNotMatch(rule[1], /overflow: hidden|text-overflow: clip|white-space: nowrap/, "özgün yazı kesilemez");
+  }
 });
 
-test("P2P: Ctrl+V uçuşu, ilerleme, tamamlanma rozeti ve erişilebilir durumlar bağlandı", () => {
+test("P2P: dosya adı, ölçülen uçuş, ortak ilerleme saati ve yeşil tamamlanma rozeti", () => {
   assert.match(html, /class="p2p-packet-paste">Ctrl\+V/);
+  assert.match(html, /class="p2p-packet-name">GECE-YOLCULUGU\.PNG/);
   assert.match(html, /data-p2p-progressbar[\s\S]*?role="progressbar"/);
   assert.match(html, /data-p2p-status role="status" aria-live="polite"/);
-  assert.match(html, /data-p2p-badge hidden>İndirildi/);
+  assert.match(html, /data-p2p-badge hidden><i class="pixel-check"/);
+  assert.match(html, />✓ <\/span>İNDİRİLDİ/);
   assert.match(app, /p2p\(frame\)/);
-  assert.match(app, /setProgress\(ratio \* 100\)/);
+  assert.match(app, /sender\.getBoundingClientRect\(\)/);
+  assert.match(app, /receiver\.getBoundingClientRect\(\)/);
+  assert.match(app, /Math\.floor\(ratio \* 100\)/);
   assert.match(app, /aria-valuenow/);
-  assert.match(css, /\.p2p-packet\.is-transferring \{[\s\S]*?animation: p2p-flight/);
   assert.match(css, /\.p2p-download-badge\[hidden\] \{[\s\S]*?display: none/);
+  assert.doesNotMatch(css, /animation: (?:p2p-fly|p2p-flight|transfer-progress)/, "CSS ikinci bir aktarım saati çalıştırmamalı");
 });
 
-test("ortak oda: imleçler yörüngede, ekolayzır piksel çubukları ve hareket azaltma var", () => {
+test("ortak oda: iki imleç, tıklama halkaları ve JS ile güncellenen üst ekolayzır", () => {
   assert.match(app, /cobrowse\(frame\)/);
-  assert.match(app, /cursor\.classList\.add\("is-orbiting"\)/);
-  assert.match(css, /@keyframes cursor-orbit/);
-  assert.match(css, /@keyframes voice-wave/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.room-cursor\.is-orbiting/);
+  assert.match(app, /\.room-click-ring/);
+  assert.match(app, /ring\.style\.opacity/);
+  assert.match(app, /bar\.style\.height/);
+  assert.match(css, /\.room-cursor i \{[\s\S]*?clip-path: polygon/);
+  assert.equal((html.match(/class="room-click-ring /g) || []).length, 2);
+  assert.match(html, /class="room-demo-toolbar">\s*<span class="room-voice">/);
+  assert.doesNotMatch(css, /animation: cursor-(?:drift|orbit)|animation: voice-wave/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.room-click-ring/);
 });
 
 test("vitrin: reveal yay eğrisi ve kart/düğme spotlight imleci izler", () => {
@@ -238,8 +259,10 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
   for (const name of ["GitHub Hesabı", "Kişisel Notlar", "Yerel Kimlik Anahtarı"]) {
     assert.equal((html.match(new RegExp(name, "g")) || []).length, 1, `${name} yinelenmemeli`);
   }
-  assert.match(html, /Mühürlü 🔒/);
-  assert.equal((html.match(/Çözüldü ✓/g) || []).length, 2);
+  assert.match(html, /Mühürlü/);
+  assert.match(html, /class="cipher-lock-shackle"/);
+  assert.match(app, /cell\.classList\.toggle\("is-encoded"/);
+  assert.equal((html.match(/cipher-badge cipher-badge--open/g) || []).length, 2);
   assert.match(app, /cipher\(frame\)/);
   assert.match(css, /\.cipher-live-panel\[data-cipher-stage="sealed"\]/);
 });
@@ -249,7 +272,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=10" defer><\/script>\s*<script src="app\.js\?v=10" defer><\/script>\s*<script src="cobrowse\.js\?v=10" defer>/,
+    /<script src="scenes\.js\?v=12" defer><\/script>\s*<script src="app\.js\?v=12" defer><\/script>\s*<script src="cobrowse\.js\?v=12" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -309,15 +332,15 @@ test("metin: başlık, açıklama, footer birebir", () => {
   );
 });
 
-test("CTA: kısa, taşmayan sloganlar piksel font + yanıp sönen imleçle yazılır", () => {
-  const lines = [
-    "Özgürlük senin hakkın.",
-    "Gizlilik senin hakkın.",
-    "İnternet senin.",
-  ];
-  for (const line of lines) {
-    assert.ok(app.includes(`"${line}"`), `CTA cümlesi eksik: ${line}`);
-  }
+test("CTA: üç özgün cümle harfi harfine ve taşmadan döner", () => {
+  const block = app.match(/const CTA_LINES = \[([\s\S]*?)\n  \];/)[1];
+  const actual = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(actual, [
+    "Senin özgürlüğün çok önemli.",
+    "Senin mutlu olman çok değerli.",
+    "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
+  ]);
+  assert.match(css, /\.cta-type \{[^}]*overflow-wrap: anywhere/s);
   assert.match(css, /\.cta-type \{[\s\S]*?font-family: var\(--font-pixel\)/);
   assert.match(html, /<span class="cta-caret">\|<\/span>/);
   assert.match(css, /\.cta-caret \{[\s\S]*?animation: blink 1s steps\(1, end\) infinite/);
@@ -337,7 +360,7 @@ test("videolar: dört pencere gerçek mp4 oynatıcı", () => {
 test("vitrin: P2P, ortak oda ve uzantı önizlemeleri içerik ve durumla dolu", () => {
   for (const token of [
     'data-demo="p2p"',
-    "gece-yolculugu.png",
+    "GECE-YOLCULUGU.PNG",
     "WebRTC DataChannel",
     'data-demo="cobrowse"',
     "room-cursor--ahmet",
@@ -365,11 +388,11 @@ test("sahneler: önceki piksel katmanı ile kesintisiz geçiş yapılır", () =>
   assert.match(css, /\.hero-canvas \{[\s\S]*?transition: opacity 760ms var\(--ease-slide\)/);
 });
 
-test("piksel kimliği: ana içerik Press Start 2P/Silkscreen, modern font zorlaması yok", () => {
-  assert.match(css, /font-family: "Press Start 2P", "Silkscreen", monospace/);
-  assert.match(css, /font-family: "Silkscreen", "Silkscreen Local", monospace/);
-  assert.doesNotMatch(css, /Space Grotesk|Plus Jakarta Sans|Inter/);
-  assert.doesNotMatch(html, /Space Grotesk|Plus Jakarta Sans|family=Inter/);
+test("piksel kimliği: tek aile, soluk olmayan ve küçülmeyen ortak liste ikonları", () => {
+  assert.match(css, /--font-pixel: "Press Start 2P", monospace/);
+  assert.doesNotMatch(css, /Silkscreen|JetBrains|Space Grotesk|Plus Jakarta Sans|font-family:.*Inter/);
+  assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic/);
+  assert.match(css, /\.feature-list \.ico \{[^}]*flex: none;[^}]*opacity: 1;[^}]*stroke-width: 2;/s);
 });
 
 test("hero: güneş önündeki başlık ve açıklamada koyu piksel kontrastı", () => {
@@ -381,4 +404,14 @@ test("hero: güneş önündeki başlık ve açıklamada koyu piksel kontrastı",
 test("indirme: platform kartları ortalı, satıra saran flex düzeninde", () => {
   assert.match(css, /\.dl-grid,\s*\.dl-wrap--cta \.dl-grid \{[\s\S]*?display: flex;[\s\S]*?flex-wrap: wrap;[\s\S]*?justify-content: center;[\s\S]*?gap: 12px;[\s\S]*?max-width: 1120px;[\s\S]*?margin: 0 auto/);
   assert.match(css, /\.dl-btn \{\s*flex: 1 1 156px;[\s\S]*?min-width: 0/);
+});
+
+
+test("demolar: gizli sekme/ekran dışı/video sırasında durur; eski kare zamanı birikmez", () => {
+  assert.match(app, /const animateDemo =/);
+  assert.match(app, /inView && pageActive && !document\.hidden/);
+  assert.match(app, /lastTime = window\.performance\.now\(\)/);
+  assert.match(app, /window\.cancelAnimationFrame\(raf\)/);
+  assert.match(app, /document\.addEventListener\("visibilitychange", sync\)/);
+  assert.match(app, /window\.addEventListener\("pageshow", show\)/);
 });
