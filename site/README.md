@@ -23,10 +23,10 @@ npx wrangler pages deploy site --project-name cracknostu
 
 ```
 site/
-├── index.html      # tek sayfa (nav, hero, 4 özellik, CTA, footer)
+├── index.html      # tek sayfa (nav, hero, 7 özellik, CTA, footer)
 ├── style.css       # piksel sanatı, cam efektleri, animasyonlar, responsive
 ├── app.js          # daktilo, GitHub sayacı, OS algılama, süzülme, demolar
-├── assets/         # logo (public/'ten kopya) + Silkscreen woff2 + lisans
+├── assets/         # logo + yerel Press Start 2P WOFF2 + OFL lisansları
 └── videos/         # demo1..demo4.mp4 buraya (README.txt açıklar)
 ```
 
@@ -37,11 +37,36 @@ site/
   paleti) `style.css` içinde saf CSS olarak yazıldı. Tek satırla Tailwind Play
   CDN eklemek isterseniz `<head>`e `cdn.tailwindcss.com` betiğini ekleyebilirsiniz;
   mevcut sınıflar çakışmaz.
-- Google Fonts başlıklarda Press Start 2P, gövde ve arayüz metinlerinde Silkscreen,
-  kodlarda JetBrains Mono yükler. Silkscreen'in yerel `@font-face` yedeği sayesinde
-  CDN kapalıyken de piksel estetiği korunur.
+- **Tek font ailesi:** bütün başlıklar, açıklamalar, listeler, pencere etiketleri
+  ve kodlar `'Press Start 2P', monospace` kullanır. Latin ve Türkçe/Latin-ext
+  WOFF2 alt kümeleri yerelden yüklenir; Google Fonts/CDN isteği yoktur.
+  Dosyalar `@fontsource/press-start-2p@5.3.1` paketinin değiştirilmemiş
+  kopyalarıdır; lisans `assets/fonts/PRESS-START-2P-LICENSE.txt` içindedir.
+- Daktilonun dört slogan çifti ve üç kapanış cümlesi `4b073ce^:site/app.js`
+  sürümünden harfi harfine geri alınmıştır. Dar ekranlarda metin kesilmez,
+  satıra sarılır; sloganları sığdırmak için kısaltmayın.
 - İndirme sayacı `api.github.com` üzerinden tüm sürümlerin
   `assets[].download_count` toplamını okur. API limiti/CORS hatasında son
   bilinen değeri gösterir, o da yoksa zarif bir “—” durumuna düşer.
 - Videolar yoksa her özellik kartı kendi canlı CSS/JS simülasyonunu oynatır;
   `videos/README.txt` dosyaları eklemeyi anlatır.
+
+## Canlı vitrinler ve testler
+
+- Sıra: **01** stüdyo, **02** uzantılar/kişiselleştirme, **03** çevrimdışı kasa,
+  **04** bölünmüş ekran, **05** P2P, **06** ortak oda, **07** gizli dil kasası.
+  Uzantı ve kasa içerikleri yer değiştirmiştir; hiçbir özellik/kayıt silinmez.
+- P2P'nin dosya uçuşu, yüzde ve tamamlanma rozeti aynı JS zaman çizelgesini
+  kullanır. Uç noktalar avatar merkezlerinden ölçülür, yeniden boyutlandırmada
+  güncellenir. Tamamlanınca `✓ İNDİRİLDİ` yanıp söner ve döngü sıfırlanır.
+- Ortak odada iki bağımsız imleç, sabit tıklama noktasından genişleyen halkalar
+  ve **üst çubukta** canlı ses ekolayzırı vardır.
+- Kasada metin yazılır, her karakter sırayla piksel sembolüne dönüşür, sonra
+  kilit mühürlenir. Bu bir **görsel simülasyondur**, sitede şifre kasası açmaz.
+- Yeni demolar ekran dışında, gizli sekmede ve video oynarken durur; geri
+  gelince süre atlamadan devam eder. `prefers-reduced-motion` tercihinde P2P
+  yüzde 0'da, imleçler sabit, kasa mühürlü kalır.
+- `npm run test:site`: birebir metin/font/cache kontrolleri ve jsdom'da
+  deterministik saatle ara aşamalar, tamamlanma, sıfırlama ve dur/devam testleri.
+  `npm run test:session`, site/uygulama kimlik uyumluluğunu ayrıca doğrular.
+- Yerel stil ve üç betiğin cache anahtarı birlikte **`?v=12`** olmalıdır.

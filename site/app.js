@@ -124,10 +124,10 @@
      2. PİKSEL DAKTİLO (typewriter)
      ================================================================== */
   const SLOGANS = [
-    { a: "[özgür] ol", b: "gezintin senin" },
-    { a: "[gizli] kal", b: "gizliliğin senin" },
-    { a: "[sınırları] aş", b: "keşfet özgürce" },
-    { a: "[kontrol] sende", b: "internet senin" },
+    { a: "[özgür] olmalısın neden mi", b: "çünkü [özgürlük] senin hakkın" },
+    { a: "[gizli] olmalısın neden mi", b: "çünkü [gizlilik] senin hakkın" },
+    { a: "[sınır tanımaz] olmalısın neden mi", b: "çünkü [hız] senin hakkın" },
+    { a: "[kontrol sahibi] olmalısın neden mi", b: "çünkü [internet] senin hakkın" },
   ];
 
   const typewriter = (() => {
@@ -516,6 +516,80 @@
     });
   };
 
+  /* Yeni vitrinler tek bir zaman çizelgesinden çizilir. Ekran dışında veya
+     gizli sekmede rAF yoktur; dönüşte süre atlamaz, kaldığı kareden sürer.
+     Video yedeği sonradan gelirse alttaki simülasyon da durur. */
+  const demoControllers = [];
+  const animateDemo = (frame, duration, paint, cleanup = () => {}) => {
+    let elapsed = 0;
+    let lastTime = 0;
+    let raf = 0;
+    let inView = !("IntersectionObserver" in window);
+    let pageActive = true;
+    let stopped = false;
+    let observer = null;
+    let videoObserver = null;
+
+    const tick = (now) => {
+      elapsed += Math.max(0, now - lastTime);
+      lastTime = now;
+      paint(elapsed % duration);
+      raf = window.requestAnimationFrame(tick);
+    };
+
+    const sync = () => {
+      if (stopped) return;
+      const running = inView && pageActive && !document.hidden && !frame.classList.contains("has-video");
+      frame.dataset.demoRunning = String(running);
+      if (running && !raf) {
+        lastTime = window.performance.now();
+        raf = window.requestAnimationFrame(tick);
+      } else if (!running && raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    const hide = () => { pageActive = false; sync(); };
+    const show = () => { pageActive = true; sync(); };
+
+    paint(0);
+    if ("IntersectionObserver" in window) {
+      observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.target !== frame) return;
+          inView = entry.isIntersecting;
+          sync();
+        });
+      }, { threshold: 0 });
+      observer.observe(frame);
+    }
+    if ("MutationObserver" in window && $("[data-demo-video]", frame)) {
+      videoObserver = new MutationObserver(sync);
+      videoObserver.observe(frame, { attributes: true, attributeFilter: ["class"] });
+    }
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    sync();
+
+    const controller = {
+      stop() {
+        stopped = true;
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+        frame.dataset.demoRunning = "false";
+        if (observer) observer.disconnect();
+        if (videoObserver) videoObserver.disconnect();
+        document.removeEventListener("visibilitychange", sync);
+        window.removeEventListener("pagehide", hide);
+        window.removeEventListener("pageshow", show);
+        cleanup();
+      },
+    };
+    demoControllers.push(controller);
+    return controller;
+  };
+
   const demos = {
     studio(frame) {
       const photo = $("[data-studio-photo]", frame);
@@ -551,57 +625,72 @@
 
     cipher(frame) {
       const panel = $("[data-cipher-panel]", frame);
+      const plain = $("[data-cipher-plain]", frame);
       const symbols = $("[data-cipher-symbols]", frame);
       const status = $("[data-cipher-status]", frame);
-      if (!panel || !symbols || !status) return;
+      if (!panel || !plain || !symbols || !status) return;
 
-      const symbolFrames = [
-        "◈ · · · ·",
-        "◈ ᚦ · · ·",
-        "◈ ᚦ ⟁ · ·",
-        "◈ ᚦ ⟁ ⋇ ·",
-        "◈ ᚦ ⟁ ⋇ ⟡",
-        "◈ ᚦ ⟁ ⋇ ⟡ ᚦ",
-      ];
+      // Yalnızca görsel anlatım; gerçek AES-256-GCM motoru uygulamadadır.
+      // Bu alfabenin tüm glifleri yerel piksel fontunun Latin alt kümesindedir.
+      const alphabet = ["§", "¶", "¤", "¥", "#", "%", "&", "*", "+", "=", "<", ">"];
+      const chars = Array.from(plain.textContent);
+      const encoded = chars.map((ch, i) => /\s/.test(ch) ? ch : alphabet[(ch.codePointAt(0) + i) % alphabet.length]);
+      const cells = chars.map(() => {
+        const cell = document.createElement("span");
+        cell.className = "cipher-glyph";
+        return cell;
+      });
+      symbols.replaceChildren(...cells);
+
+      const TYPE_MS = chars.length * 75;
+      const ENCODE_AT = TYPE_MS + 650;
+      const SEAL_AT = ENCODE_AT + chars.length * 110;
+      const SEALED_AT = SEAL_AT + 420;
+      const DURATION = SEALED_AT + 2200;
+      let previousTyped = -1;
+      let previousEncoded = -1;
+
+      const paint = (time) => {
+        const typed = reduceMotion ? chars.length : Math.min(chars.length, Math.floor(time / 75));
+        const count = reduceMotion ? chars.length : Math.max(0, Math.min(chars.length, Math.floor((time - ENCODE_AT) / 110)));
+        const stage = reduceMotion || time >= SEALED_AT ? "sealed"
+          : time >= SEAL_AT ? "sealing" : time >= ENCODE_AT ? "encoding"
+          : time >= TYPE_MS ? "plain" : "typing";
+
+        if (typed !== previousTyped) {
+          plain.textContent = chars.slice(0, typed).join("");
+          previousTyped = typed;
+        }
+        if (typed !== Number(panel.dataset.typed) || count !== previousEncoded) {
+          cells.forEach((cell, i) => {
+            cell.textContent = i < typed ? (i < count ? encoded[i] : chars[i]) : "";
+            cell.classList.toggle("is-encoded", i < count);
+          });
+          previousEncoded = count;
+          panel.dataset.typed = String(typed);
+          panel.dataset.encoded = String(count);
+        }
+        if (panel.dataset.cipherStage !== stage) {
+          panel.dataset.cipherStage = stage;
+          status.textContent = {
+            typing: "Not yazılıyor",
+            plain: "Düz not · bu cihazda",
+            encoding: "Sembollere dönüşüyor",
+            sealing: "Kilit mühürleniyor",
+            sealed: "Mühürlü",
+          }[stage];
+        }
+      };
 
       if (reduceMotion) {
-        symbols.textContent = symbolFrames[symbolFrames.length - 1];
-        panel.dataset.cipherStage = "sealed";
-        status.textContent = "Mühürlü 🔒";
-        return;
+        // HTML'in ilk aşamasıyla aynı olsa da sabit son durum mutlaka çizilir.
+        panel.dataset.cipherStage = "";
+        paint(SEALED_AT);
+        frame.dataset.demoRunning = "false";
+      } else {
+        panel.dataset.cipherStage = "";
+        animateDemo(frame, DURATION, paint);
       }
-
-      let timer = 0;
-      const showPlain = () => {
-        panel.dataset.cipherStage = "plain";
-        symbols.textContent = symbolFrames[0];
-        status.textContent = "Düz not · bu cihazda";
-        timer = window.setTimeout(showSymbols, 900);
-      };
-
-      const showSymbols = () => {
-        panel.dataset.cipherStage = "encoding";
-        status.textContent = "Cihaza özgü semboller";
-        let frameIndex = 0;
-        const revealNext = () => {
-          symbols.textContent = symbolFrames[frameIndex];
-          frameIndex += 1;
-          if (frameIndex < symbolFrames.length) {
-            timer = window.setTimeout(revealNext, 150);
-          } else {
-            timer = window.setTimeout(showSealed, 420);
-          }
-        };
-        revealNext();
-      };
-
-      const showSealed = () => {
-        panel.dataset.cipherStage = "sealed";
-        status.textContent = "Mühürlü 🔒";
-        timer = window.setTimeout(showPlain, 1800);
-      };
-
-      showPlain();
     },
 
     offline(frame) {
@@ -650,77 +739,145 @@
 
     p2p(frame) {
       const packet = $(".p2p-packet", frame);
+      const lane = $(".p2p-lane", frame);
+      const sender = $(".p2p-node--sender .demo-avatar", frame);
+      const receiver = $(".p2p-node--receiver .demo-avatar", frame);
+      const line = $(".p2p-lane-line", frame);
       const progressbar = $("[data-p2p-progressbar]", frame);
       const progressFill = $("[data-p2p-progress]", frame);
       const percentLabel = $("[data-p2p-percent]", frame);
       const statusLabel = $("[data-p2p-status]", frame);
       const fileCheck = $("[data-p2p-check]", frame);
       const downloadBadge = $("[data-p2p-badge]", frame);
-      if (!packet || !progressbar || !progressFill || !percentLabel || !statusLabel) return;
+      if (!packet || !lane || !sender || !receiver || !progressbar || !progressFill || !percentLabel || !statusLabel) return;
 
-      const setProgress = (value) => {
-        const progress = Math.max(0, Math.min(100, Math.round(value)));
-        progressFill.style.width = `${progress}%`;
-        percentLabel.textContent = `${progress}%`;
-        progressbar.setAttribute("aria-valuenow", String(progress));
+      // Uçlar gerçek avatar merkezlerinden ölçülür: sabit ±34px uçuş yoktur.
+      let path = { x1: 0, y1: 0, x2: 100, y2: 0 };
+      let ratio = 0;
+      const positionPacket = () => {
+        const x = path.x1 + (path.x2 - path.x1) * ratio;
+        const y = path.y1 + (path.y2 - path.y1) * ratio - Math.sin(ratio * Math.PI) * 14;
+        packet.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
       };
-      const finish = () => {
-        packet.classList.remove("is-paste", "is-transferring");
-        packet.classList.add("is-complete");
-        statusLabel.textContent = "Aktarım tamamlandı · İndirildi";
-        if (fileCheck) fileCheck.classList.add("is-visible");
-        if (downloadBadge) downloadBadge.hidden = false;
-      };
-      const begin = () => {
-        if (reduceMotion) return;
-        packet.classList.remove("is-complete", "is-transferring");
-        packet.classList.add("is-paste");
-        statusLabel.textContent = "Ctrl+V · dosya yapıştırılıyor";
-        setProgress(0);
-        if (fileCheck) fileCheck.classList.remove("is-visible");
-        if (downloadBadge) downloadBadge.hidden = true;
-
-        window.setTimeout(() => {
-          packet.classList.remove("is-paste");
-          packet.classList.add("is-transferring");
-          statusLabel.textContent = "WebRTC · doğrudan gönderiliyor";
-        }, 520);
-
-        if (reduceMotion) return;
-        const started = window.performance.now();
-        const duration = 4800;
-        const update = () => {
-          const ratio = Math.min(1, (window.performance.now() - started) / duration);
-          setProgress(ratio * 100);
-          if (ratio < 1) {
-            window.setTimeout(update, 100);
-          } else {
-            finish();
-            window.setTimeout(begin, 2600);
-          }
+      const measure = () => {
+        const area = lane.getBoundingClientRect();
+        const left = sender.getBoundingClientRect();
+        const right = receiver.getBoundingClientRect();
+        if (!area.width) return;
+        // Reveal'ın üst katmandaki scale geçişi ölçümü küçültmesin.
+        const scaleX = lane.offsetWidth ? area.width / lane.offsetWidth : 1;
+        const scaleY = lane.offsetHeight ? area.height / lane.offsetHeight : 1;
+        path = {
+          x1: (left.left + left.width / 2 - area.left) / scaleX,
+          y1: (left.top + left.height / 2 - area.top) / scaleY,
+          x2: (right.left + right.width / 2 - area.left) / scaleX,
+          y2: (right.top + right.height / 2 - area.top) / scaleY,
         };
-        window.setTimeout(update, 100);
+        if (line) {
+          line.style.left = `${path.x1}px`;
+          line.style.width = `${Math.max(0, path.x2 - path.x1)}px`;
+          line.style.top = `${path.y1}px`;
+        }
+        positionPacket();
+      };
+      const FLIGHT_AT = 650 + 520;
+      const COMPLETE_AT = FLIGHT_AT + 4800;
+      const DURATION = COMPLETE_AT + 2600;
+      let previousProgress = -1;
+
+      const paint = (time) => {
+        ratio = Math.max(0, Math.min(1, (time - FLIGHT_AT) / 4800));
+        const stage = time < 650 ? "ready" : time < FLIGHT_AT ? "paste"
+          : time < COMPLETE_AT ? "transferring" : "complete";
+        const progress = Math.floor(ratio * 100);
+        if (previousProgress !== progress) {
+          progressFill.style.width = `${progress}%`;
+          percentLabel.textContent = `${progress}%`;
+          progressbar.setAttribute("aria-valuenow", String(progress));
+          previousProgress = progress;
+        }
+        positionPacket();
+        if (frame.dataset.demoPhase !== stage) {
+          frame.dataset.demoPhase = stage;
+          packet.classList.toggle("is-paste", stage === "paste");
+          packet.classList.toggle("is-transferring", stage === "transferring");
+          packet.classList.toggle("is-complete", stage === "complete");
+          statusLabel.textContent = reduceMotion ? "Ctrl+V · aktarım simülasyonu hazır" : {
+            ready: "Ctrl+V · gönderilmeye hazır",
+            paste: "Ctrl+V · dosya yapıştırılıyor",
+            transferring: "WebRTC · doğrudan gönderiliyor",
+            complete: "Aktarım tamamlandı · İndirildi",
+          }[stage];
+          if (fileCheck) fileCheck.classList.toggle("is-visible", stage === "complete");
+          if (downloadBadge) downloadBadge.hidden = stage !== "complete";
+        }
+        if (downloadBadge) {
+          downloadBadge.style.opacity = stage === "complete" && Math.floor((time - COMPLETE_AT) / 400) % 2 ? "0.35" : "1";
+        }
       };
 
-      if (reduceMotion) {
-        statusLabel.textContent = "Ctrl+V · aktarım simülasyonu hazır";
-        setProgress(0);
-        return;
+      measure();
+      let resizeObserver = null;
+      if ("ResizeObserver" in window) {
+        resizeObserver = new ResizeObserver(measure);
+        resizeObserver.observe(lane);
+      } else {
+        window.addEventListener("resize", measure);
       }
-      window.setTimeout(begin, 650);
+      if (reduceMotion) {
+        paint(0);
+        frame.dataset.demoRunning = "false";
+      } else {
+        animateDemo(frame, DURATION, paint, () => {
+          if (resizeObserver) resizeObserver.disconnect();
+          else window.removeEventListener("resize", measure);
+        });
+      }
     },
 
     cobrowse(frame) {
       const cursors = $$(".room-cursor", frame);
+      const rings = $$(".room-click-ring", frame);
       const bars = $$(".voice-bars i", frame);
-      cursors.forEach((cursor, index) => {
-        cursor.classList.add("is-orbiting");
-        cursor.style.setProperty("--orbit-phase", `${index * -2.4}s`);
-      });
-      if (!reduceMotion) {
-        bars.forEach((bar, index) => {
-          bar.style.setProperty("--bar-delay", `${index * -0.11}s`);
+      const paths = [
+        [[18, 54], [43, 35], [64, 64], [31, 72]],
+        [[66, 30], [52, 66], [24, 43], [58, 24]],
+      ];
+      const SEGMENT_MS = 2100;
+      const paint = (time) => {
+        cursors.forEach((cursor, index) => {
+          const path = paths[index % paths.length];
+          const clock = reduceMotion ? 0 : (time + index * 730) / SEGMENT_MS;
+          const segment = Math.floor(clock) % path.length;
+          const part = clock % 1;
+          const from = path[segment];
+          const to = path[(segment + 1) % path.length];
+          const t = Math.min(1, part / 0.65);
+          const eased = t * t * (3 - 2 * t);
+          cursor.style.left = `${(from[0] + (to[0] - from[0]) * eased).toFixed(2)}%`;
+          cursor.style.top = `${(from[1] + (to[1] - from[1]) * eased).toFixed(2)}%`;
+          const click = (part - 0.7) / 0.28;
+          const clicking = !reduceMotion && click >= 0 && click < 1;
+          cursor.classList.toggle("is-clicking", clicking);
+          const ring = rings[index];
+          if (ring) {
+            ring.style.left = `${to[0]}%`;
+            ring.style.top = `${to[1]}%`;
+            ring.style.opacity = clicking ? String(1 - click) : "0";
+            ring.style.transform = `translate(-50%, -50%) scale(${clicking ? 0.35 + click * 1.5 : 0.35})`;
+          }
         });
+        bars.forEach((bar, index) => {
+          const wave = reduceMotion ? [0, 0.5, 1, 0.5, 0][index % 5]
+            : (Math.sin(time / 135 + index * 1.7) + Math.sin(time / 237 + index)) / 4 + 0.5;
+          bar.style.height = `${4 + Math.round(wave * 9)}px`;
+        });
+      };
+      if (reduceMotion) {
+        paint(0);
+        frame.dataset.demoRunning = "false";
+      } else {
+        animateDemo(frame, paths[0].length * SEGMENT_MS, paint);
       }
     },
   };
@@ -821,9 +978,9 @@
      7. CTA DAKTİLO DÖNGÜSÜ (yaz / bekle / sil, yanıp sönen kalın imleç)
      ================================================================== */
   const CTA_LINES = [
-    "Özgürlük senin hakkın.",
-    "Gizlilik senin hakkın.",
-    "İnternet senin.",
+    "Senin özgürlüğün çok önemli.",
+    "Senin mutlu olman çok değerli.",
+    "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
   ];
 
   const ctaType = (() => {
@@ -904,6 +1061,9 @@
     typewriter,
     reveal,
     counter,
+    demos: {
+      stop() { demoControllers.forEach((controller) => controller.stop()); },
+    },
     get hasVideo() {
       return Boolean($(".browser.has-video"));
     },
