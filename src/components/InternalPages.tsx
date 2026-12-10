@@ -47,6 +47,8 @@ import { PerformancePanel } from "./PerformancePanel";
 import { SecurePanel } from "./SecurePanel";
 import { Segmented } from "./Segmented";
 import { ToggleRow } from "./ToggleRow";
+import { UpdateSettings } from "./UpdateNotification";
+import type { UpdatesApi } from "../lib/updateClient";
 import {
   clockTime,
   hostOf,
@@ -122,6 +124,7 @@ export type InternalPageProps = {
   onRefreshVault: () => void;
   /** Sürüm ve kısayollar */
   version: InternalVersion;
+  updates?: UpdatesApi;
   shortcuts: ShortcutInfo[];
   /** `cracknostu://newtab` için hazır ana sayfa düğümü. */
   home: ReactNode;
@@ -389,11 +392,11 @@ export function SettingsPage(props: InternalPageProps) {
   }, [searching]);
 
   return (
-    <div data-settings-page className="flex h-full min-h-0 w-full overflow-hidden bg-content">
+    <div data-settings-page className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-content md:flex-row">
       {/* Sol kenar çubuğu */}
       <aside
         data-settings-sidebar
-        className="flex w-[268px] shrink-0 flex-col gap-3 border-r border-ink/8 bg-panel/60 px-3 py-4"
+        className="flex w-full shrink-0 flex-col gap-3 border-b border-ink/8 bg-panel/60 px-3 py-3 md:w-[268px] md:border-b-0 md:border-r md:py-4"
       >
         <div className="flex items-center gap-2 px-1">
           <img src={LOGO_INK} alt="Cracknostu" className="h-7 w-7 rounded-lg" />
@@ -405,7 +408,7 @@ export function SettingsPage(props: InternalPageProps) {
           </div>
         </div>
 
-        <nav aria-label="Ayar kategorileri" className="flex flex-col gap-0.5 overflow-y-auto scroll-quiet">
+        <nav aria-label="Ayar kategorileri" className="flex flex-row gap-0.5 overflow-x-auto scroll-quiet md:flex-col md:overflow-y-auto">
           {SETTINGS_SECTIONS.map((entry) => {
             const Icon = SECTION_ICONS[entry.icon] ?? Info;
             const active = activeSection === entry.id;
@@ -418,7 +421,7 @@ export function SettingsPage(props: InternalPageProps) {
                 aria-current={active ? "page" : undefined}
                 onClick={() => pickSection(entry.id)}
                 className={cn(
-                  "flex items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors",
+                  "flex shrink-0 items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors",
                   active ? "bg-accent/14 text-accent ring-1 ring-accent/25" : "text-inkmuted hover:bg-ink/6 hover:text-ink",
                   hidden && "opacity-40",
                 )}
@@ -438,7 +441,7 @@ export function SettingsPage(props: InternalPageProps) {
           })}
         </nav>
 
-        <div className="mt-auto rounded-xl bg-ink/4 px-2.5 py-2 text-[calc(9.5px*var(--cn-text))] leading-relaxed text-inkmuted/70">
+        <div className="mt-auto hidden rounded-xl bg-ink/4 px-2.5 py-2 text-[calc(9.5px*var(--cn-text))] leading-relaxed text-inkmuted/70 md:block">
           <p className="font-semibold text-inkmuted">cracknostu://settings</p>
           <p>chrome://settings yazımı da çalışır.</p>
         </div>
@@ -1027,6 +1030,17 @@ export function SettingsPage(props: InternalPageProps) {
                     >
                       cracknostu://version <ArrowRight size={12} strokeWidth={1.5} />
                     </button>
+                  </SettingCard>
+                )}
+                {show("about-updates") && (
+                  <SettingCard
+                    id="about-updates"
+                    icon={Download}
+                    title="Güncellemeler"
+                    description="Yeni sürüm ve paketleri GitHub Releases üzerinden güvenle indir."
+                    query={query}
+                  >
+                    <UpdateSettings api={props.updates} />
                   </SettingCard>
                 )}
                 {show("about-links") && (

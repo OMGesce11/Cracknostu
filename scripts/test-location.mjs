@@ -115,7 +115,7 @@ check("App: yerleşim payı eklenmez", !appTsx.includes("menuInset") && !appTsx.
 /* ------------------------- Belge ------------------------- */
 
 check("README: sıfır enjeksiyon notu", /enjeksiyon/i.test(readme));
-check("README: ADIM 19 duruyor", readme.includes("ADIM 19"));
+check("README: adresin yerleşik gezinme olaylarından geldiği belgelenir", /yerleşik gezinme olayları/.test(readme));
 
 const failed = results.filter(([ok]) => !ok);
 const line = "─".repeat(58);

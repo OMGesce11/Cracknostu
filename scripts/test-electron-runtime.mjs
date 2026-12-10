@@ -656,6 +656,59 @@ check("uygulama: quit komutu yanıtladı", quit !== undefined);
 }
 
 /* ------------------------------------------------------------------ */
+/* 8 · Güncelleme komutları: gerçek IPC + sahte GitHub + gerçek disk     */
+/* ------------------------------------------------------------------ */
+
+if (["win32", "linux"].includes(process.platform) && process.arch === "x64") {
+  const { createHash } = await import("node:crypto");
+  const { pathToFileURL } = await import("node:url");
+  const content = Buffer.from("verified native update package");
+  const sha256 = createHash("sha256").update(content).digest("hex");
+  const name = process.platform === "win32" ? "Cracknostu-1.0.0-setup.exe" : "Cracknostu-1.0.0-x86_64.AppImage";
+  const assetUrl = `https://github.com/OMGesce11/Cracknostu/releases/download/latest/${name}`;
+  const originalFetch = fakeElectron.net.fetch;
+  const originalReveal = fakeElectron.shell.showItemInFolder;
+  const requested = [];
+  const revealed = [];
+  fakeElectron.net.fetch = async (url) => {
+    requested.push(url);
+    if (url === assetUrl) return new Response(content);
+    return Response.json({ id: 1, tag_name: "latest", published_at: "2026-12-10T00:00:00Z", draft: false, prerelease: false,
+      assets: [{ id: 10, name, size: content.length, state: "uploaded", updated_at: "2026-12-10T00:00:00Z", browser_download_url: assetUrl, digest: `sha256:${sha256}` }] });
+  };
+  fakeElectron.shell.showItemInFolder = (file) => revealed.push(file);
+  const sender = windows[0].webContents;
+  const frame = { url: pathToFileURL(path.join(root, "dist", "index.html")).href, parent: null };
+  sender.mainFrame = frame;
+  const updateInvoke = (cmd, args = {}, event = { sender, senderFrame: frame }) => handlers.get("cn:invoke")(event, cmd, args);
+  for (const event of [
+    { sender: views[0].webContents, senderFrame: { url: "https://evil.test/" } },
+    { sender, senderFrame: { url: "https://evil.test/", parent: frame } },
+    { sender },
+  ]) await assert.rejects(updateInvoke("update_check", {}, event));
+  check("güncelleme: uzak sayfa/alt çerçeve IPC isteği reddedildi", requested.length === 0);
+  const localUrl = frame.url;
+  frame.url = "https://evil.test/";
+  await assert.rejects(updateInvoke("update_check"));
+  frame.url = localUrl;
+  check("güncelleme: ana çerçeve uzak adrese gezinmişse yetki verilmez", requested.length === 0);
+  const checked = await updateInvoke("update_check", { force: true, url: "https://evil.test/" });
+  check("güncelleme: sabit GitHub latest API'si ve ana pencere kimliği", requested.length === 1 && requested[0] === "https://api.github.com/repos/OMGesce11/Cracknostu/releases/latest" && checked.primary === true);
+  await assert.rejects(updateInvoke("update_download", { assetId: 999 }));
+  check("güncelleme: uydurma asset kimliği indirme başlatmaz", requested.length === 1);
+  await invoke("plugin:event|listen", { event: "update-progress", handler: 9898, target: null });
+  const saved = await updateInvoke("update_download", { assetId: 10, url: "https://evil.test/", path: "/etc/passwd" });
+  check("güncelleme: renderer URL/yol argümanını değiştiremez", requested.at(-1) === assetUrl && saved.path.startsWith(path.join(sandbox, "CracknostuUpdates")));
+  check("güncelleme: gerçek dosya akışlı yazıldı ve doğrulandı", saved.sha256 === sha256 && fs.readFileSync(saved.path).equals(content));
+  check("güncelleme: indirme yükleyiciyi kendiliğinden çalıştırmaz", revealed.length === 0);
+  check("güncelleme: native ilerleme olayı IPC'den ulaştı", sends.some(([channel, message]) => channel === "cn:event" && message?.event === "update-progress" && message.payload?.phase === "verifying"));
+  const opened = await updateInvoke("update_open", { path: "/etc/passwd" });
+  check("güncelleme: yalnız bellekte tutulan doğrulanmış dosya gösterilir", opened === "revealed" && revealed[0] === saved.path);
+  fakeElectron.net.fetch = originalFetch;
+  fakeElectron.shell.showItemInFolder = originalReveal;
+}
+
+/* ------------------------------------------------------------------ */
 /* Rapor                                                              */
 /* ------------------------------------------------------------------ */
 

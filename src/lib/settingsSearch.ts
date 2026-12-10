@@ -40,7 +40,7 @@ export const SETTINGS_SECTIONS: {
   { id: "downloads", label: "İndirilenler", icon: "download", hint: "Dosyalar ve kayıtlar" },
   { id: "system", label: "Sistem & Performans", icon: "gauge", hint: "RAM modu, Turbo, ağ" },
   { id: "reset", label: "Ayarları Sıfırla", icon: "rotate", hint: "Görünüm ve tercihleri sıfırla" },
-  { id: "about", label: "Cracknostu Hakkında", icon: "info", hint: "Sürüm ve motor" },
+  { id: "about", label: "Cracknostu Hakkında", icon: "info", hint: "Sürüm, motor ve güncellemeler" },
 ];
 
 export type SettingsEntry = {
@@ -282,6 +282,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   },
 
   // Hakkında
+  {
+    id: "about-updates",
+    section: "about",
+    title: "Güncellemeleri Denetle",
+    description: "GitHub Releases üzerinden yeni sürümü veya yenilenen paketi denetle ve indir.",
+    keywords: ["güncelleme", "güncellemeler", "update", "sürüm", "indir", "apk", "hakkında"],
+  },
   {
     id: "about-version",
     section: "about",

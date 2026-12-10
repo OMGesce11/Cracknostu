@@ -258,7 +258,7 @@ check(
 );
 check("npm: test:memory betiği", pkg.scripts["test:memory"] === "node scripts/test-memory.mjs");
 check("npm: npm test zincirine bağlı", pkg.scripts.test.includes("npm run test:memory"));
-check("belge: README ADIM 19", readme.includes("ADIM 19"));
+check("belge: kısa README RAM özelliğini ve derleme rehberini korur", /düşük RAM modu|RAM profilleri/.test(readme) && readme.includes("BUILD.md"));
 
 /* --------------------------------- özet --------------------------------- */
 
