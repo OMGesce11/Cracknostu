@@ -286,8 +286,17 @@ jobs:
           if [ "$status" -ne 0 ]; then
             node <<'NODE'
           const fs = require("node:fs");
-          const text = fs.readFileSync(process.env.RUNNER_TEMP + "/android-build.log", "utf8")
-            .replace(/\x1b\[[0-9;]*m/g, "").split("\n").slice(-110).join("\n").slice(-16000);
+          const lines = fs.readFileSync(process.env.RUNNER_TEMP + "/android-build.log", "utf8")
+            .replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+          // Paralel Rust uyarıları Kotlin hatasını logun sonundan uzaklaştırabilir.
+          const selected = new Set();
+          lines.forEach((line, index) => {
+            if (/^(?:e:|error(?:\[|:)|FAILURE:)|Execution failed for task|^\* What went wrong:/i.test(line)) {
+              for (let i = Math.max(0, index - 2); i <= Math.min(lines.length - 1, index + 6); i++) selected.add(i);
+            }
+          });
+          const errors = [...selected].sort((a, b) => a - b).map((i) => lines[i]).join("\n");
+          const text = (errors + "\n--- log sonu ---\n" + lines.slice(-30).join("\n")).slice(0, 18000);
           const escaped = text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
           console.log("::error title=Android derleyici çıktısı::" + escaped);
           NODE

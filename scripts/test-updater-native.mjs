@@ -219,6 +219,8 @@ test("Android kaynak sözleşmesi: özel cache FileProvider + sistem izni", asyn
   const manifest = await read("src-tauri/plugins/update-installer/android/src/main/AndroidManifest.xml");
   const paths = await read("src-tauri/plugins/update-installer/android/src/main/res/xml/cracknostu_update_paths.xml");
   const kotlin = await read("src-tauri/plugins/update-installer/android/src/main/java/UpdateInstallerPlugin.kt");
+  assert.match(kotlin, /import app\.tauri\.plugin\.JSObject/);
+  assert.doesNotMatch(kotlin, /import app\.tauri\.JSObject/);
   assert.match(manifest, /android.permission.REQUEST_INSTALL_PACKAGES/);
   assert.match(manifest, /android:exported="false"/); assert.match(manifest, /android:grantUriPermissions="true"/);
   assert.match(paths, /<cache-path[^>]+path="updates\/"/); assert.doesNotMatch(paths, /<root-path|<external-path|<files-path/);

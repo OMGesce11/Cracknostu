@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://cracknostu.pages.dev/"><strong>Web sitesi ↗</strong></a> ·
-  <a href="#-indir">İndir</a> ·
+  <a href="#indir">İndir</a> ·
   <a href="#-geliştir">Geliştir</a> ·
   <a href="BUILD.md">Derleme rehberi</a> ·
   <a href="https://github.com/OMGesce11/Cracknostu/issues">Hata bildir</a>
@@ -37,6 +37,8 @@
 | ⚡ | **100+ kişiselleştirme & düşük RAM modu** | Tema, tipografi, imleç, hareket ve yerleşim ayarları anında uygulanır. Electron'da RAM profilleri ve arka plan sekmesi uyutma bulunur; sabit bir RAM tüketimi vaat edilmez. |
 
 **Dosya paylaşımının hedefi:** Ctrl+V veya sürükle-bırak ile, aynı Wi‑Fi şartı olmadan, buluta yüklemesiz ve aboneliksiz doğrudan aktarım. Bugünkü yardımcılar dosyayı bellekte biriktirir; bu nedenle **“çalışan sınırsız dosya transferi” iddiası yoktur**. NAT/güvenlik duvarı koşulları doğrudan WebRTC bağlantısını engelleyebilir.
+
+<a id="indir"></a>
 
 ## 📦 İndir
 
