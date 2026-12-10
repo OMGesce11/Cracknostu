@@ -17,10 +17,9 @@ import { VideoExitDialog } from "./components/VideoExitDialog";
 import { SplitPickerModal } from "./components/SplitPickerModal";
 import { PasswordSavePrompt } from "./components/PasswordSavePrompt";
 import { FloatingTabBubble } from "./components/FloatingTabBubble";
-import { IncomingTransferDialog } from "./components/IncomingTransferDialog";
+import { FriendActivity } from "./components/FriendActivity";
 import { UpdateNotification } from "./components/UpdateNotification";
 import { useUpdates } from "./hooks/useUpdates";
-import type { P2PFileOffer } from "./lib/p2pTransfer";
 import { saveCredential } from "./lib/passwordVault";
 import { VaultPage } from "./components/VaultPage";
 import { WebStage } from "./components/WebStage";
@@ -228,8 +227,6 @@ export default function App() {
   const [splitPickerOpen, setSplitPickerOpen] = useState(false);
   const [pendingPassword, setPendingPassword] = useState<{ origin: string; username: string; password: string } | null>(null);
   const [floatingTab, setFloatingTab] = useState<{ id: string; title: string; url: string } | null>(null);
-  const [incomingOffer, setIncomingOffer] = useState<P2PFileOffer | null>(null);
-  const [transferProgress, setTransferProgress] = useState<number | null>(null);
   const [sidebarAuto, setSidebarAuto] = usePersistentFlag("cracknostu.sidebar.auto", false);
   const [sidebarHover, setSidebarHover] = useState(false);
 
@@ -1220,7 +1217,7 @@ export default function App() {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest("[data-cobrowse-panel]") || target.closest("[data-cobrowse-toggle]")) return;
+      if (target.closest("[data-cobrowse-panel]") || target.closest("[data-cobrowse-toggle]") || target.closest("[data-friend-activity]")) return;
       setCoBrowseOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2289,7 +2286,7 @@ export default function App() {
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}
-      coBrowseCount={coBrowse.state.participants.length}
+      coBrowseCount={Math.max(coBrowse.state.participants.length, coBrowse.friends.hasRoom ? 1 + coBrowse.friends.state.sessions.filter((session) => session.room).length : 0)}
       onToggleCoBrowse={() => setCoBrowseOpen((value) => !value)}
       extensions={extensions}
       extensionsBusy={extensionsBusy}
@@ -2409,15 +2406,7 @@ export default function App() {
         api={updates}
         visible={updates.state.noticeOpen && !welcomeOpen && !lockOpen && !htmlFullscreen}
       />
-      <IncomingTransferDialog
-        offer={incomingOffer}
-        progress={transferProgress}
-        onAccept={() => setTransferProgress(0)}
-        onReject={() => {
-          setIncomingOffer(null);
-          setTransferProgress(null);
-        }}
-      />
+      <FriendActivity api={coBrowse.friends} />
       <FloatingTabBubble
         tab={floatingTab}
         onRestore={(id) => {
@@ -2703,7 +2692,7 @@ export default function App() {
         {compact && !htmlFullscreen && mobileNav}
 
         {/* Canlı çoklu imleç + uzak ses/ekran katmanları */}
-        {(coBrowse.state.status === "live" || coBrowse.direct.state === "ready") && (
+        {(coBrowse.state.status === "live" || coBrowse.direct.state === "ready" || coBrowse.friends.hasRoom) && (
           <>
             <CoBrowseCursors cursors={coBrowse.cursors} selfId={coBrowse.state.selfId} />
             {coBrowse.direct.role === "guest" && (
@@ -2713,6 +2702,9 @@ export default function App() {
                 onClose={coBrowse.leaveDirect}
               />
             )}
+            {coBrowse.friends.state.sessions.filter((session) => session.room && !session.hosting).map((session) => (
+              <CoBrowseStage key={session.code} frame={session.remoteFrame} name={session.name} onClose={() => coBrowse.friends.leaveRoom(session.code)} />
+            ))}
             <CoBrowseMedia
               streams={coBrowse.remoteStreams}
               names={Object.fromEntries(

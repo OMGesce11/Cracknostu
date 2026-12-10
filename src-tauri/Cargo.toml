@@ -38,6 +38,8 @@ reqwest = { version = "0.12", default-features = false, features = [
   "deflate",
 ] }
 base64 = "0.22"
+# Arkadaş dosyaları: bağımsız Downloads/MediaStore köprüsü.
+tauri-plugin-p2p-downloads = { path = "plugins/p2p-downloads" }
 # Yerel dosya seçici (arka plan videosu yalnızca yol olarak saklanır).
 tauri-plugin-dialog = "2"
 # APK yalnız özel önbellekten, Android FileProvider + sistem onayı ile açılır.

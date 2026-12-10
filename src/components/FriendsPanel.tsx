@@ -43,7 +43,7 @@ export function FriendsPanel({
   };
 
   const targetFriend =
-    friends.find((f) => f.id === selectedFriendId) ?? friends[0] ?? null;
+    friends.find((f) => f.id === selectedFriendId) ?? null;
 
   return (
     <div
@@ -54,10 +54,15 @@ export function FriendsPanel({
         event.preventDefault();
         const file = event.dataTransfer.files?.[0];
         if (file && targetFriend) onSendFile(targetFriend, file);
+        else if (file) setError("Önce bir arkadaş seçin veya dosyayı arkadaşın kartına bırakın");
       }}
       onPaste={(event) => {
         const file = event.clipboardData.files?.[0];
-        if (file && targetFriend) onSendFile(targetFriend, file);
+        if (file && targetFriend) {
+          event.preventDefault();
+          event.stopPropagation();
+          onSendFile(targetFriend, file);
+        }
       }}
       className="rounded-2xl bg-panel/90 p-3.5 ring-1 ring-ink/10 outline-none"
     >
@@ -119,7 +124,24 @@ export function FriendsPanel({
           {friends.map((friend) => (
             <div
               key={friend.id}
+              data-friend-row={friend.code}
+              tabIndex={0}
+              onFocus={() => setSelectedFriendId(friend.id)}
               onClick={() => setSelectedFriendId(friend.id)}
+              onKeyDown={(event) => {
+                if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
+                  event.preventDefault();
+                  setSelectedFriendId(friend.id);
+                }
+              }}
+              onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setSelectedFriendId(friend.id);
+                const file = event.dataTransfer.files?.[0];
+                if (file) onSendFile(friend, file);
+              }}
               className={`flex items-center gap-2 rounded-xl px-2.5 py-2 transition ${
                 selectedFriendId === friend.id
                   ? "bg-accent/10 ring-1 ring-accent/30"
@@ -164,6 +186,7 @@ export function FriendsPanel({
                 aria-label={`${friend.name} dosya gönder`}
                 onClick={(e) => {
                   e.stopPropagation();
+                  setSelectedFriendId(friend.id);
                   activeFriendRef.current = friend;
                   fileInputRef.current?.click();
                 }}
@@ -178,6 +201,7 @@ export function FriendsPanel({
                 onClick={(e) => {
                   e.stopPropagation();
                   setFriends(removeFriend(friends, friend.id));
+                  if (selectedFriendId === friend.id) setSelectedFriendId(null);
                 }}
                 className="grid h-7 w-7 place-items-center rounded-lg text-inkmuted transition hover:bg-[#f6e2e2] hover:text-[#7a1d24]"
               >

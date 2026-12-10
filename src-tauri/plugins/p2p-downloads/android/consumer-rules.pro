@@ -1,0 +1,1 @@
+-keep class app.cracknostu.p2p.** { *; }

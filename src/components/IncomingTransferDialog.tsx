@@ -6,6 +6,7 @@ type IncomingTransferDialogProps = {
   progress: number | null;
   onAccept: () => void;
   onReject: () => void;
+  inline?: boolean;
 };
 
 /**
@@ -17,6 +18,7 @@ export function IncomingTransferDialog({
   progress,
   onAccept,
   onReject,
+  inline = false,
 }: IncomingTransferDialogProps) {
   if (!offer) return null;
 
@@ -28,7 +30,7 @@ export function IncomingTransferDialog({
       role="dialog"
       aria-modal="true"
       aria-label="Gelen dosya transferi"
-      className="fixed bottom-5 right-5 z-[115] w-[min(360px,calc(100vw-32px))] rounded-2xl bg-panel p-4 shadow-lift ring-1 ring-ink/14 animate-pop"
+      className={`${inline ? "relative w-full" : "fixed bottom-5 right-5 z-[115] w-[min(360px,calc(100vw-32px))]"} rounded-2xl bg-panel p-4 shadow-lift ring-1 ring-ink/14 animate-pop`}
     >
       <div className="flex items-start gap-2.5">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">

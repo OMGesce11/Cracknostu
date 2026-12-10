@@ -44,7 +44,8 @@ import {
   saveIdentityLabel,
   type ImportResult,
 } from "../lib/identityStore";
-import { isTauriRuntime } from "../lib/bridge";
+import { isTauriRuntime, readPageCursor } from "../lib/bridge";
+import { useFriendSessions, type FriendSessionsApi } from "./useFriendSessions";
 
 /** Oturum durumu başlangıç değeri. */
 const IDLE: CoBrowseState = {
@@ -101,6 +102,7 @@ const DIRECT_IDLE: DirectView = {
 
 export type CoBrowseApi = {
   state: CoBrowseState;
+  friends: FriendSessionsApi;
   identity: CracknostuIdentity | null;
   name: string;
   busy: "identity" | "host" | "join" | "voice" | "screen" | null;
@@ -166,6 +168,9 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
   nameRef.current = name;
   pageLabelsRef.current = pageLabels;
   actionLabelRef.current = actionLabel;
+
+  const friends = useFriendSessions({ identity, name, actionLabel, notify });
+  const allCursors = useMemo(() => ({ ...state.cursors, ...direct.cursors, ...friends.state.cursors }), [state.cursors, direct.cursors, friends.state.cursors]);
 
   /* ---------------- istemci ---------------- */
 
@@ -243,7 +248,7 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
   /* ---------------- imleçleri sayfaya çiz ---------------- */
 
   useEffect(() => {
-    if (state.status !== "live") {
+    if (state.status !== "live" && direct.state !== "ready" && !friends.hasRoom) {
       if (pageLabelsRef.current.length > 0) void clearPageCursors(pageLabelsRef.current);
       return;
     }
@@ -251,7 +256,7 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
     const push = () => {
       const labels = pageLabelsRef.current;
       if (labels.length === 0) return;
-      const spots = Object.values(state.cursors).map((cursor) => ({
+      const spots = Object.values(allCursors).map((cursor) => ({
         id: cursor.id,
         name: cursor.name,
         color: cursor.color,
@@ -267,7 +272,32 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
       window.clearInterval(timer);
       void clearPageCursors(pageLabelsRef.current);
     };
-  }, [state.status, state.cursors]);
+  }, [state.status, direct.state, friends.hasRoom, allCursors, pageLabels.join(",")]);
+
+  // Native sayfa odağın altındayken kabuk pointermove alamaz. Sadece açık
+  // oturumda aktif sayfanın son imlecini yokla; tek çizici tüm yolları birleştirir.
+  useEffect(() => {
+    if (!isTauriRuntime || (state.status !== "live" && direct.state !== "ready" && !friends.hasRoom)) return;
+    let stopped = false;
+    let busy = false;
+    let last = 0;
+    const tick = async () => {
+      const label = actionLabelRef.current;
+      if (busy || !label) return;
+      busy = true;
+      try {
+        const cursor = await readPageCursor(label);
+        if (!stopped && cursor && cursor.at > last) {
+          last = cursor.at;
+          if (state.status === "live") clientRef.current?.sendCursor(cursor.x, cursor.y);
+          if (direct.state === "ready") directRef.current?.send(cursorMessage(directIdRef.current, cursor.x, cursor.y));
+          friends.sendCursor(cursor.x, cursor.y);
+        }
+      } finally { busy = false; }
+    };
+    const timer = window.setInterval(() => void tick(), 80);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [state.status, direct.state, friends.hasRoom, friends.sendCursor]);
 
   /* ---------------- eski imleçleri temizle ---------------- */
 
@@ -720,9 +750,10 @@ export function useCoBrowse({ pageLabels, actionLabel, notify }: UseCoBrowseOpti
     name,
     busy,
     error,
-    // Doğrudan kanal imleçleri de aynı katmanda gösterilir.
-    cursors: { ...state.cursors, ...direct.cursors },
-    remoteStreams,
+    // Oda, manuel oda ve arkadaş imleçlerini aynı çizici yönetir.
+    cursors: allCursors,
+    remoteStreams: [...remoteStreams, ...friends.state.streams],
+    friends,
     direct,
     startDirectHost,
     joinDirectRoom,

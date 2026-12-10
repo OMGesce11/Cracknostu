@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { FriendsPanel } from "./FriendsPanel";
+import { FriendConnections } from "./FriendConnections";
+import { useOverlayLayer } from "../lib/overlay";
 import { copyText } from "../lib/clipboard";
 import {
   describeMode,
@@ -40,6 +42,7 @@ type CoBrowsePanelProps = {
  * oturum (katılımcılar, izin modu, mikrofon, ekran paylaşımı).
  */
 export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
+  useOverlayLayer("cobrowse-panel", true);
   const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -119,16 +122,11 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
 
       {/* Arkadaşlarım: kalıcı liste + tek tıkla sesli arama, ortak oturum, P2P dosya */}
       <FriendsPanel
-        onVoiceCall={() => {
-          if (state.status === "idle") void api.startHost();
-        }}
-        onCoBrowseInvite={() => {
-          if (state.status === "idle") void api.startHost();
-        }}
-        onSendFile={() => {
-          if (state.status === "idle") void api.startHost();
-        }}
+        onVoiceCall={(friend) => api.friends?.invite(friend, "voice")}
+        onCoBrowseInvite={(friend) => api.friends?.invite(friend, "room")}
+        onSendFile={(friend, file) => api.friends?.sendFile(friend, file)}
       />
+      {api.friends && <FriendConnections api={api.friends} />}
 
       <section
         className="rounded-xl bg-surface/70 p-2.5 ring-1 ring-ink/10"

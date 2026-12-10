@@ -149,6 +149,15 @@ pub async fn co_page_action(
     Ok(webview.eval(&script).is_ok())
 }
 
+/// Native sayfa odağındayken kabuğun alamadığı son pointermove.
+#[tauri::command]
+pub async fn co_cursor_read(app: AppHandle, webview: tauri::Webview, state: tauri::State<'_, crate::state::AppState>, label: String) -> Result<serde_json::Value, String> {
+    if !state.owned_webviews(webview.label()).contains(&label) { return Ok(serde_json::Value::Null); }
+    let Some(page) = app.get_webview(&label) else { return Ok(serde_json::Value::Null); };
+    let raw = crate::jsbridge::eval_json(&page, "JSON.stringify(window.__cnCursors?.position?.() ?? null)", std::time::Duration::from_millis(600)).await?;
+    Ok(serde_json::from_str(&crate::jsbridge::plain(&raw)).unwrap_or(serde_json::Value::Null))
+}
+
 /// Sayfadaki imleçleri temizler (oturum kapanınca).
 #[tauri::command]
 pub async fn co_cursor_clear(app: AppHandle, labels: Vec<String>) -> Result<(), String> {
