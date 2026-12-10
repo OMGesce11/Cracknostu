@@ -227,16 +227,16 @@ test("tema: hesaplanan renkler gece paletiyle uygulanır", () => {
   assert.equal(computed(".footer-brand p").color, "rgb(148, 163, 184)");
 });
 
-test("dom: Space Grotesk, Inter ve JetBrains Mono doğru rollere uygulanır", () => {
+test("dom: Press Start 2P başlıklarda, Silkscreen arayüzde ve JetBrains Mono kodlarda", () => {
   const family = (element) => window.getComputedStyle(element).fontFamily;
   assert.equal(window.getComputedStyle(doc.body).lineHeight, "26.4px");
   for (const heading of doc.querySelectorAll("h1, h2, h3")) {
-    assert.match(family(heading), /Space Grotesk/);
+    assert.match(family(heading), /Press Start 2P/);
   }
   for (const button of doc.querySelectorAll("button")) {
-    assert.match(family(button), /Inter/);
+    assert.match(family(button), /Silkscreen/);
   }
-  assert.match(family(doc.querySelector(".feature-list li")), /Inter/);
+  assert.match(family(doc.querySelector(".feature-list li")), /Silkscreen/);
   assert.match(family(doc.querySelector(".cb-code")), /JetBrains Mono/);
 });
 

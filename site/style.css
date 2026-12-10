@@ -71,11 +71,10 @@
   --ink: var(--text);
   --cream: #e2e8f0;
 
-  --font-display: "Space Grotesk", "Inter", "Helvetica Neue", Arial, sans-serif;
-  --font-body: "Inter", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-  --font-pixel: "Silkscreen", "Silkscreen Local", ui-monospace, "SFMono-Regular", Menlo,
-    Consolas, monospace;
+  --font-display: "Press Start 2P", "Silkscreen", monospace;
+  --font-body: "Silkscreen", "Silkscreen Local", monospace;
+  --font-mono: "JetBrains Mono", "Silkscreen", monospace;
+  --font-pixel: "Press Start 2P", "Silkscreen", monospace;
 
   --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);
   --nav-h: 62px;
@@ -391,7 +390,7 @@ code {
   font-size: clamp(19px, 3vw, 34px);
   line-height: 1.2;
   letter-spacing: -0.01em;
-  text-shadow: 0 4px 0 rgba(9, 12, 18, 0.55), 0 14px 30px rgba(9, 12, 18, 0.7);
+  text-shadow: 0 3px 0 #090c12, 0 0 18px rgba(9, 12, 18, 0.95);
 }
 
 .hero-lead {
@@ -399,8 +398,8 @@ code {
   margin-top: -4px;
   font-size: clamp(13px, 1.5vw, 15.5px);
   line-height: 1.7;
-  color: #cbd5e1;
-  text-shadow: 0 2px 10px rgba(9, 12, 18, 0.9);
+  color: #f1f5f9;
+  text-shadow: 0 2px 0 #090c12, 0 0 12px rgba(9, 12, 18, 0.98), 0 3px 18px rgba(9, 12, 18, 0.9);
 }
 
 .hero-logo {
@@ -3001,9 +3000,10 @@ html.cb-open {
    ===================================================================== */
 :root {
   --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);
-  --font-body: "Inter", "Helvetica Neue", Arial, sans-serif;
-  --font-pixel: "Silkscreen", "Silkscreen Local", ui-monospace, "SFMono-Regular", Menlo,
-    Consolas, monospace;
+  --font-display: "Press Start 2P", "Silkscreen", monospace;
+  --font-body: "Silkscreen", "Silkscreen Local", monospace;
+  --font-mono: "JetBrains Mono", "Silkscreen", monospace;
+  --font-pixel: "Press Start 2P", "Silkscreen", monospace;
 }
 
 body,
@@ -3776,4 +3776,154 @@ code,
     animation: none;
   }
   .p2p-progress span { transform: scaleX(0.82); }
+}
+
+/* =====================================================================
+   24. Piksel-tipografi geri dönüşü + güvenli indirme kartı hizası
+   ===================================================================== */
+body,
+button,
+input,
+select,
+textarea {
+  font-family: "Silkscreen", "Silkscreen Local", monospace;
+  line-height: 1.65;
+}
+
+h1,
+h2,
+h3,
+#hero-title,
+.section-head h2,
+.session-band h2,
+.cta h2,
+.feature-copy h3,
+.cb-head h2,
+.cb-card h3,
+.room-demo-page h4 {
+  font-family: "Press Start 2P", "Silkscreen", monospace;
+  letter-spacing: 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* Uzun açıklamalar Silkscreen'de kalır; satır aralığı rahat okuma sağlar. */
+.hero-lead,
+.section-lead,
+.session-lead,
+.feature-copy > p:not(.feature-index),
+.cta-lead,
+.footer-brand p,
+.cb-lead,
+.cb-info p {
+  font-family: "Silkscreen", "JetBrains Mono", monospace;
+  line-height: 1.8;
+}
+
+.brand-name {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.dl-grid,
+.dl-wrap--cta .dl-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.dl-btn {
+  flex: 1 1 156px;
+  min-width: 0;
+  max-width: 216px;
+}
+
+.dl-text strong,
+.dl-text small {
+  overflow-wrap: anywhere;
+}
+
+#hero-title {
+  text-shadow: 0 3px 0 #090c12, 0 0 18px rgba(9, 12, 18, 0.95);
+}
+
+.hero-lead {
+  color: #f1f5f9;
+  text-shadow: 0 2px 0 #090c12, 0 0 12px rgba(9, 12, 18, 0.98), 0 3px 18px rgba(9, 12, 18, 0.9);
+}
+
+.hero-inner {
+  isolation: isolate;
+}
+
+.hero-inner::before {
+  content: "";
+  position: absolute;
+  inset: -18px -30px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(9, 12, 18, 0.58) 0%, rgba(9, 12, 18, 0.3) 52%, transparent 78%);
+}
+
+@media (max-width: 640px) {
+  .brand-name {
+    font-size: clamp(8px, 2.5vw, 10px);
+  }
+
+  .nav-links {
+    gap: clamp(4px, 1.3vw, 7px);
+  }
+
+  .nav-links a {
+    font-size: clamp(8px, 2.5vw, 10px);
+  }
+
+  .dl-btn {
+    flex-basis: 142px;
+    padding-inline: 8px;
+  }
+
+  .dl-text strong {
+    font-size: 10px;
+  }
+
+  .dl-text small {
+    font-size: 8px;
+  }
+
+  .feature-copy h3 {
+    font-size: clamp(12px, 3.4vw, 16px);
+  }
+
+  .section-head h2,
+  .session-band h2 {
+    font-size: clamp(13px, 3.8vw, 19px);
+  }
+
+  .cta h2 {
+    font-size: clamp(14px, 4vw, 22px);
+  }
+}
+
+@media (max-width: 380px) {
+  .dl-btn {
+    flex-basis: 100%;
+  }
+
+  .nav-inner {
+    gap: 4px;
+  }
+
+  .brand {
+    gap: 4px;
+  }
+
+  .nav-links {
+    gap: 4px;
+  }
 }
