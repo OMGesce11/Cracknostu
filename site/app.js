@@ -27,6 +27,7 @@
 
   const scenes = (() => {
     const canvas = $("#sunset");
+    const previousCanvas = $("#sunset-previous");
     const buttons = $$("[data-scene]");
     const library = window.CracknostuScenes;
     if (!canvas || !library) return { available: false, mount: () => false, current: () => null };
@@ -43,11 +44,17 @@
 
     canvas.width = SCENE_W;
     canvas.height = SCENE_H;
+    if (previousCanvas) {
+      previousCanvas.width = SCENE_W;
+      previousCanvas.height = SCENE_H;
+    }
 
     let scene = null;
     let currentId = null;
     let raf = 0;
+    let transitionTimer = 0;
     let startedAt = 0;
+    const previousCtx = previousCanvas && previousCanvas.getContext("2d");
 
     const tick = (now) => {
       const t = reduceMotion ? 0 : (now - startedAt) / 1000;
@@ -60,13 +67,34 @@
       const next = typeof library.create === "function" ? library.create(id) : null;
       if (!next || !ctx) return false;
       window.cancelAnimationFrame(raf);
+      window.clearTimeout(transitionTimer);
       raf = 0;
+
+      // Sakla ve üst üste bindir: yeni piksel sahnesi eskisinin üzerine
+      // yumuşakça çözünür; düşük çözünürlüklü çizim keskinliğini korur.
+      const crossfade = Boolean(currentId && previousCanvas && previousCtx);
+      if (crossfade) {
+        previousCtx.clearRect(0, 0, SCENE_W, SCENE_H);
+        previousCtx.drawImage(canvas, 0, 0);
+        previousCanvas.classList.add("is-visible");
+        canvas.classList.add("is-scene-hidden");
+      }
+
       scene = next;
       currentId = id;
-
       scene.build(baseCtx, SCENE_W, SCENE_H);
       ctx.drawImage(base, 0, 0);
       scene.frame(ctx, SCENE_W, SCENE_H, 0);
+
+      if (crossfade) {
+        window.requestAnimationFrame(() => {
+          canvas.classList.remove("is-scene-hidden");
+          previousCanvas.classList.remove("is-visible");
+        });
+        transitionTimer = window.setTimeout(() => {
+          previousCtx.clearRect(0, 0, SCENE_W, SCENE_H);
+        }, 820);
+      }
 
       if (!reduceMotion) {
         startedAt = window.performance.now();
@@ -518,7 +546,7 @@
       };
 
       apply();
-      window.setInterval(apply, 2400);
+      if (!reduceMotion) window.setInterval(apply, 2400);
     },
 
     cipher(frame) {
@@ -604,7 +632,7 @@
       };
 
       run();
-      window.setInterval(run, 6000);
+      if (!reduceMotion) window.setInterval(run, 6000);
     },
 
     split(frame) {
@@ -810,36 +838,13 @@
   };
 })();
 
-/* ---- Mikro-animasyonlar: IntersectionObserver yay görünümü + spotlight hale ---- */
-(function initMicroAnimations() {
-  if (typeof document === "undefined") return;
-
-  const revealTargets = Array.from(document.querySelectorAll("[data-reveal], .feature-card, .card"));
-  revealTargets.forEach((el, idx) => {
-    if (!el.hasAttribute("data-reveal")) el.setAttribute("data-reveal", "");
-    el.style.transitionDelay = `${Math.min(idx % 6, 5) * 60}ms`;
-  });
-
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12 },
-    );
-    revealTargets.forEach((el) => observer.observe(el));
-  } else {
-    revealTargets.forEach((el) => el.classList.add("is-visible"));
-  }
-
-  document.querySelectorAll(".feature-card, .card, .spotlight-card").forEach((card) => {
+/* Vitrin pencerelerindeki ışık imleci yalnızca fare/kalem hareketinde izler;
+   dokunmatik ekranlarda statik kalır ve küçük cihazlara gereksiz iş yüklemez. */
+(() => {
+  document.querySelectorAll(".browser").forEach((card) => {
     card.classList.add("spotlight-card");
     card.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch") return;
       const rect = card.getBoundingClientRect();
       card.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
       card.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);

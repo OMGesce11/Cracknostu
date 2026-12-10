@@ -180,6 +180,7 @@
       <!-- ==================== Karşılama: pikselli gün batımı ==================== -->
       <section class="hero" aria-labelledby="hero-title">
         <canvas id="sunset" class="hero-canvas" width="384" height="216" aria-hidden="true"></canvas>
+        <canvas id="sunset-previous" class="hero-canvas hero-canvas--previous" width="384" height="216" aria-hidden="true"></canvas>
         <div class="hero-veil" aria-hidden="true"></div>
 
         <div class="hero-inner">
@@ -695,19 +696,35 @@
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                   <span class="browser-addr">cracknostu://p2p-transfer</span>
                 </div>
-                <div class="browser-body" style="padding: 18px;">
-                  <div class="p2p-sim" style="margin-top: 0;">
-                    <div class="p2p-node">
-                      <strong>Senin Cihazın</strong>
-                      <div>CRK-A1B2-C3D4 · Ctrl+V</div>
+                <div class="browser-body p2p-body">
+                  <div class="p2p-demo">
+                    <div class="p2p-demo-head">
+                      <span class="p2p-demo-title">Doğrudan aktarım</span>
+                      <span class="demo-live"><i></i> EŞLEŞTİ</span>
                     </div>
-                    <div class="p2p-lane">
-                      <div class="p2p-packet" title="WebRTC DataChannel">📄</div>
+                    <div class="p2p-transfer">
+                      <div class="p2p-node p2p-node--sender">
+                        <span class="demo-avatar demo-avatar--blue">S</span>
+                        <strong>Senin cihazın</strong>
+                        <code>CRK-A1B2-C3D4</code>
+                      </div>
+                      <div class="p2p-lane" aria-label="WebRTC DataChannel">
+                        <span class="p2p-lane-line"></span>
+                        <span class="p2p-packet" aria-hidden="true">↗</span>
+                      </div>
+                      <div class="p2p-node p2p-node--receiver">
+                        <span class="demo-avatar demo-avatar--gold">Z</span>
+                        <strong>Zeynep</strong>
+                        <code>Arkadaşın</code>
+                      </div>
                     </div>
-                    <div class="p2p-node">
-                      <strong>Arkadaşının Cihazı</strong>
-                      <div>Downloads/ · %100 Şifreli</div>
+                    <div class="p2p-file-card">
+                      <span class="p2p-file-icon" aria-hidden="true">▧</span>
+                      <span class="p2p-file-meta"><strong>gece-yolculugu.png</strong><small>8,4 MB · uçtan uca aktarım</small></span>
+                      <span class="p2p-file-check" aria-label="Aktarım tamamlandı">✓</span>
                     </div>
+                    <div class="p2p-progress" role="img" aria-label="Dosya aktarımı yüzde 78 tamamlandı"><span></span></div>
+                    <div class="p2p-demo-foot"><span>WebRTC DataChannel</span><span>Buluta yüklenmedi</span></div>
                   </div>
                 </div>
               </div>
@@ -747,13 +764,28 @@
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                   <span class="browser-addr">cracknostu://oda/CRK-9F2A</span>
                 </div>
-                <div class="browser-body" style="padding: 18px; display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #cbd5e1;">
-                    <span>🖱️ Ahmet · 🖱️ Zeynep (Canlı)</span>
-                    <span style="color: #38bdf8;">🎙️ DTLS-SRTP Şifreli</span>
-                  </div>
-                  <div style="height: 8px; border-radius: 999px; background: rgba(56,189,248,0.18); overflow: hidden;">
-                    <div style="width: 68%; height: 100%; background: #38bdf8; border-radius: 999px;"></div>
+                <div class="browser-body cobrowse-body">
+                  <div class="room-demo">
+                    <div class="room-demo-toolbar">
+                      <span class="room-demo-location"><i></i> cracknostu://ortak-oda</span>
+                      <span class="room-demo-members"><b>A</b><b>Z</b><b>+1</b></span>
+                    </div>
+                    <div class="room-demo-page">
+                      <div class="room-demo-page-head"><span>ORTAK OKUMA ODASI</span><span>● CANLI</span></div>
+                      <h4>Birlikte keşfet.</h4>
+                      <span class="room-line room-line--long"></span>
+                      <span class="room-line room-line--medium"></span>
+                      <span class="room-line room-line--short"></span>
+                      <div class="room-highlight">“En güzel yolculuk, merakla başlar.”</div>
+                      <span class="room-line room-line--medium"></span>
+                      <span class="room-line room-line--long"></span>
+                      <span class="room-cursor room-cursor--ahmet"><i></i><b>Ahmet</b></span>
+                      <span class="room-cursor room-cursor--zeynep"><i></i><b>Zeynep</b></span>
+                    </div>
+                    <div class="room-demo-footer">
+                      <span class="room-sync"><i></i> Sayfa eş zamanlı</span>
+                      <span class="room-voice"><span class="voice-bars"><i></i><i></i><i></i><i></i><i></i></span> DTLS-SRTP · Şifreli ses</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -792,11 +824,22 @@
                   <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                   <span class="browser-addr">cracknostu://gorunum-studyosu</span>
                 </div>
-                <div class="browser-body" style="padding: 18px; display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; gap: 8px; align-items: center; font-size: 12px; color: #e2e8f0;">
-                    <span style="padding: 4px 10px; border-radius: 8px; background: rgba(56,189,248,0.16); color: #38bdf8;">🧩 uBlock</span>
-                    <span style="padding: 4px 10px; border-radius: 8px; background: rgba(56,189,248,0.16); color: #38bdf8;">🌙 Dark Reader</span>
-                    <span style="padding: 4px 10px; border-radius: 8px; background: rgba(148,163,184,0.14);">🎨 201 Ayar</span>
+                <div class="browser-body extensions-body">
+                  <div class="extensions-demo">
+                    <div class="extensions-demo-head">
+                      <span class="extensions-demo-mark">◆</span>
+                      <span><strong>Uzantı merkezi</strong><small>Tarayıcını dilediğin gibi genişlet</small></span>
+                      <span class="extensions-count">3 ETKİN</span>
+                    </div>
+                    <div class="extension-list">
+                      <div class="extension-row"><span class="extension-icon extension-icon--shield">⬡</span><span class="extension-copy"><strong>uBlock Origin</strong><small>Gizlilik koruması</small></span><span class="extension-toggle is-on"><i></i></span></div>
+                      <div class="extension-row"><span class="extension-icon extension-icon--moon">◐</span><span class="extension-copy"><strong>Dark Reader</strong><small>Her yerde gece modu</small></span><span class="extension-toggle is-on"><i></i></span></div>
+                      <div class="extension-row"><span class="extension-icon extension-icon--color">✳</span><span class="extension-copy"><strong>Renk seçici</strong><small>Hızlı erişim araç çubuğunda</small></span><span class="extension-pin">⌖</span></div>
+                    </div>
+                    <div class="extension-theme">
+                      <div class="extension-theme-copy"><strong>Görünüm stüdyosu</strong><small>201 ince ayar · canlı önizleme</small></div>
+                      <div class="theme-swatches"><i></i><i></i><i></i><i></i><span>＋</span></div>
+                    </div>
                   </div>
                 </div>
               </div>
