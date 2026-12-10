@@ -60,6 +60,7 @@ function createTabManager({
   bundleFor,
   emit,
   hooks,
+  shellView = null,
   tabPreloadPath,
   autoRecoverFor = () => ({ enabled: false, retryMs: 3000 }),
   turboEnabledFor = () => true,
@@ -71,14 +72,52 @@ function createTabManager({
   /** Sekme başına son adres (adres çubuğu filtresi için). */
   const lastAddress = new Map();
   let lastRequest = null;
-  /** Arayüze donmuş görüntü gönderildi mi? (görünür olunca temizlenir) */
-  let snapshotShown = false;
-  /**
-   * Sekme başına **hazır** son kare: `label → { dataUrl, x, y, width, height }`.
-   * Sayfa yüklendiğinde arka planda tazelenir; menü açılınca beklemeden
-   * gösterilir (ekranda boş kare oluşmaz).
-   */
-  const snapshots = new Map();
+  let overlayOnTop = false;
+  let activeLabel = null;
+
+  function show(entry, visible) {
+    if (entry.visible === visible) return;
+    entry.visible = visible;
+    entry.view.setVisible(visible);
+  }
+
+  function place(entry, area) {
+    const old = entry.bounds;
+    if (old && ["x", "y", "width", "height"].every((key) => old[key] === area[key])) return;
+    entry.bounds = { ...area };
+    entry.view.setBounds(area);
+  }
+
+  /** Sayfa görünürlüğünden bağımsız: yalnızca kabuk ekranlarında medya molası. */
+  function suspendMedia(entry, suspended, force = false) {
+    if (!force && entry.mediaSuspended === suspended) return;
+    const wc = entry.view.webContents;
+    if (wc.isDestroyed()) return;
+    if (suspended && !entry.mediaSuspended) {
+      entry.wasMuted = Boolean(wc.isAudioMuted?.());
+      wc.setAudioMuted?.(true); // IPC/iframe tamamlanana kadar dahi ses sızmaz.
+    }
+    entry.mediaSuspended = suspended;
+    const code = `${hooks.mediaPauseScript || ""}; window.__cnMediaPause && window.__cnMediaPause.setSuspended(${Boolean(suspended)})`;
+    entry.mediaQueue = (entry.mediaQueue || Promise.resolve()).catch(() => {}).then(async () => {
+      if (wc.isDestroyed()) return;
+      const frames = wc.mainFrame?.framesInSubtree;
+      if (Array.isArray(frames) && frames.length) {
+        await Promise.allSettled(frames.map((frame) => frame.executeJavaScript(code, true)));
+      } else {
+        await wc.executeJavaScript(code, true).catch(() => {});
+      }
+      if (!entry.mediaSuspended && !wc.isDestroyed()) wc.setAudioMuted?.(entry.wasMuted || false);
+    });
+  }
+
+  /** Sayfalar canlı kalır; yalnızca saydam arayüz görünümü üste alınır. */
+  function overlay(open) {
+    if (!shellView || overlayOnTop === open || win.isDestroyed()) return;
+    overlayOnTop = open;
+    const count = win.contentView.children?.length || views.size + 1;
+    win.contentView.addChildView(shellView, open ? Math.max(0, count - 1) : 0);
+  }
 
   /* ---------------- yardımcılar ---------------- */
 
@@ -201,7 +240,7 @@ function createTabManager({
       scheme === "about" ||
       scheme === "data" ||
       scheme === "blob" ||
-      hooks.isVaultUrl(url);
+      hooks.isVaultUrl(url) || hooks.isExtensionUrl?.(url);
 
     // Çevrimdışı kasa adresi bir web adresidir; engellenmez.
     if (!allowed) return { block: true, kind: "blocked" };
@@ -264,7 +303,6 @@ function createTabManager({
         safeSend(label, "navigate", address, entry.title);
       }
       // Yeni sayfa: eski kare artık yanlış içerik gösterirdi.
-      snapshots.delete(label);
       markLoading(label, entry, url, entry.title);
     });
 
@@ -279,7 +317,7 @@ function createTabManager({
           .catch(() => {});
       }
       sleeping.delete(label);
-      scheduleSnapshot(label);
+      if (entry.mediaSuspended) suspendMedia(entry, true, true);
     });
 
     // Ağ durdu: yükleme **kesin** biter (çerçeve/alt kaynak olsa da).
@@ -287,7 +325,7 @@ function createTabManager({
       const address = hooks.addressFor(webContents.getURL(), lastAddress.get(label));
       if (address) lastAddress.set(label, address);
       settle(label, entry, address || entry.url, webContents.getTitle?.() || entry.title);
-      scheduleSnapshot(label);
+      if (entry.mediaSuspended) suspendMedia(entry, true, true);
     });
 
     // SPA geçişi (YouTube Shorts kaydırma, History API): yeni belge yüklenmez
@@ -300,6 +338,15 @@ function createTabManager({
         safeSend(label, "navigate", address, entry.title);
       }
       settle(label, entry, address || entry.url, entry.title);
+    });
+
+    webContents.on("did-frame-finish-load", () => {
+      if (entry.mediaSuspended) suspendMedia(entry, true, true);
+    });
+    webContents.on("focus", () => {
+      activeLabel = label;
+      hooks.onTabSelected?.(webContents, label);
+      safeSend(label, "focus", entry.url, entry.title);
     });
 
     webContents.on("page-title-updated", (_event, title) => {
@@ -368,13 +415,11 @@ function createTabManager({
       }
     });
 
-    // `target=_blank` / `window.open`: yeni sekmede açılır.
-    webContents.setWindowOpenHandler(({ url }) => {
-      if (url && (url.startsWith("http://") || url.startsWith("https://"))) {
-        safeSend(label, "new-window", url, "");
-      } else {
-        safeSend(label, "blocked", url || "", "");
-      }
+    // Aynı sekme oluşturucusu chrome.tabs.create ve window.open için kullanılır.
+    webContents.setWindowOpenHandler((details) => {
+      if (hooks.openWindow) return hooks.openWindow(webContents, details);
+      if (/^https?:\/\//i.test(details.url || "")) safeSend(label, "new-window", details.url, "");
+      else safeSend(label, "blocked", details.url || "", "");
       return { action: "deny" };
     });
 
@@ -389,12 +434,10 @@ function createTabManager({
       webPreferences: {
         session,
         preload: tabPreloadPath,
-        // `contextIsolation: false` + `nodeIntegration: false`: preload belge
-        // başında sayfanın kendi bağlamına betik enjekte edebilir, sayfa ise
-        // `require` göremez.
-        contextIsolation: false,
+        // MV3 servis çalışanı ön yüklemeleri sandbox ister. Sayfaya Node/IPC yok.
+        contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
+        sandbox: true,
         webSecurity: true,
         spellcheck: false,
         backgroundThrottling: true,
@@ -409,6 +452,10 @@ function createTabManager({
       title: "",
       loading: true,
       attached: false,
+      visible: false,
+      bounds: null,
+      mediaSuspended: false,
+      wasMuted: false,
       htmlFullscreen: false,
     };
     views.set(label, entry);
@@ -419,8 +466,11 @@ function createTabManager({
 
     win.contentView.addChildView(view);
     entry.attached = true;
-    view.setBounds(area);
-    view.setVisible(true);
+    place(entry, area);
+    show(entry, true);
+    hooks.onTabCreated?.(view.webContents, label);
+    // Yeni sekme/popup açık bir katmanın üstünü kapatamaz.
+    if (overlayOnTop && shellView) win.contentView.addChildView(shellView);
 
     view.webContents.loadURL(url.toString()).catch(() => {});
     return entry;
@@ -456,7 +506,6 @@ function createTabManager({
   }
 
   function destroy(label, { keepMeta = false } = {}) {
-    snapshots.delete(label);
     const entry = views.get(label);
     if (!entry) return;
     // Tam ekran video açıkken sekme kapanırsa pencere tam ekranda kalmasın.
@@ -469,6 +518,7 @@ function createTabManager({
     } catch {
       /* pencere kapanmış olabilir */
     }
+    hooks.onTabClosed?.(entry.view.webContents, label);
     try {
       entry.view.webContents.close();
     } catch {
@@ -482,213 +532,24 @@ function createTabManager({
 
   /* ---------------- senkronizasyon ---------------- */
 
-  /**
-   * Görünen panelleri senkronize eder (`tab_sync`).
-   *
-   * @param {{panes: object[], visible: boolean, focus: string|null, topInset: number}} request
-   */
-  /**
-   * Görünür panellerin **ekran görüntüsünü** alır (menü açılmadan hemen önce).
-   *
-   * `WebContentsView` katmanı menü/popover açılınca gizlenmek zorunda (native
-   * katman HTML'in üstüne çizilir). Sayfa boş kalmasın diye son kare JPEG
-   * olarak arayüze gönderilir ve menü kapanana kadar arka planda gösterilir.
-   *
-   * - En geniş kenar 1280 px'e ölçeklenir, JPEG kalite 72 → tipik 60–150 KB.
-   * - Yakalama başarısız olursa `null` döner (arayüz katmanı hiç çizilmez).
-   */
-  /**
-   * Sayfa yüklendikten kısa süre sonra kareyi yakalar ve önbelleğe alır.
-   *
-   * `capturePage()` ilk boyamadan önce boş dönebildiği için 300 ms beklenir;
-   * uyuyan/gizli sekmelerde yakalama yapılmaz.
-   */
-  function scheduleSnapshot(label, delay = 300) {
-    setTimeout(() => {
-      const entry = views.get(label);
-      if (!entry || entry.loading) return;
-      try {
-        if (typeof entry.view.getVisible === "function" && !entry.view.getVisible()) return;
-      } catch {
-        return;
-      }
-      refreshSnapshot(entry);
-    }, delay);
-  }
-
-  /** Kareyi yakalar, hata olursa önbellek temizlenir. */
-  function refreshSnapshot(entry) {
-    try {
-      // Gizli görünüm yakalanırsa **boş** kare gelir: önbelleği bozmasın.
-      if (typeof entry.view.getVisible === "function" && !entry.view.getVisible()) return;
-      if (entry.view.webContents?.isDestroyed?.()) return;
-      const bounds = entry.view.getBounds();
-      const image = captureSnapshot(entry);
-      Promise.resolve(image)
-        .then((frame) => {
-          const dataUrl = toSnapshotUrl(frame, bounds);
-          if (!dataUrl || !bounds || bounds.width < 2 || bounds.height < 2) {
-            snapshots.delete(entry.label);
-            return;
-          }
-          snapshots.set(entry.label, {
-            label: entry.label,
-            x: bounds.x,
-            y: bounds.y,
-            width: bounds.width,
-            height: bounds.height,
-            dataUrl,
-          });
-        })
-        .catch(() => snapshots.delete(entry.label));
-    } catch {
-      snapshots.delete(entry.label);
-    }
-  }
-
   function captureSnapshot(entry) {
-    try {
-      const wc = entry?.view?.webContents;
-      if (!wc || wc.isDestroyed()) return null;
-      const image = wc.capturePage();
-      return image;
-    } catch {
-      return null;
-    }
+    const wc = entry?.view?.webContents;
+    if (!wc || wc.isDestroyed()) return null;
+    try { return wc.capturePage(); } catch { return null; }
   }
 
-  /** Yakalamayı JPEG data URL'e çevirir (senkron ya da Promise kabul eder). */
   function toSnapshotUrl(image, size, options = {}) {
-    if (!image || (typeof image.isEmpty === "function" && image.isEmpty())) return null;
+    if (!image || image.isEmpty?.()) return null;
     try {
       const actual = typeof image.getSize === "function" ? image.getSize() : size;
       const maxWidth = Math.min(1920, Math.max(160, Number(options.maxWidth) || 1280));
       const quality = Math.min(95, Math.max(20, Number(options.quality) || 72));
-      const scaled =
-        actual && actual.width > maxWidth && typeof image.resize === "function"
-          ? image.resize({ width: maxWidth, quality: "good" })
-          : image;
+      const scaled = actual && actual.width > maxWidth && typeof image.resize === "function"
+        ? image.resize({ width: maxWidth, quality: "good" }) : image;
       const buffer = scaled.toJPEG(quality);
-      return buffer && buffer.length ? `data:image/jpeg;base64,${buffer.toString("base64")}` : null;
-    } catch {
-      return null;
-    }
+      return buffer?.length ? `data:image/jpeg;base64,${buffer.toString("base64")}` : null;
+    } catch { return null; }
   }
-
-  /**
-   * Tüm görünür panelleri gizler; istenirse **önce** ekran görüntüsü alır.
-   *
-   * Gizleme, yakalama tamamlandıktan (ya da 600 ms zaman aşımından) sonra
-   * yapılır: böylece menü açılırken sayfa bir kare bile boş görünmez.
-   */
-  function hideAll({ snapshot = false, ticket = 0 } = {}) {
-    const visibleEntries = [];
-    for (const entry of views.values()) {
-      try {
-        const bounds = entry.view.getBounds();
-        if (bounds && bounds.width > 0 && bounds.height > 0) visibleEntries.push(entry);
-      } catch {
-        /* görünürlük okunamadı: gizlemeden devam */
-      }
-    }
-
-    const hide = () => {
-      for (const entry of views.values()) {
-        try {
-          entry.view.setVisible(false);
-        } catch {
-          /* yok sayılır */
-        }
-      }
-    };
-
-    if (!snapshot || visibleEntries.length === 0) {
-      hide();
-      return;
-    }
-
-    // 1) **Hazır kare** varsa beklemeden göster ve gizle: menü açılırken ekranda
-    //    tek bir boş kare bile oluşmaz. Geometri güncel sınırlardan alınır.
-    const cached = [];
-    for (const entry of visibleEntries) {
-      const frame = snapshots.get(entry.label);
-      if (!frame || !frame.dataUrl) continue;
-      let bounds = null;
-      try {
-        bounds = entry.view.getBounds();
-      } catch {
-        bounds = null;
-      }
-      if (!bounds) continue;
-      cached.push({ ...frame, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
-    }
-
-    if (ticket && ticket !== syncTicket) return;
-
-    if (cached.length > 0) {
-      snapshotShown = true;
-      try {
-        emit("tab-snapshot", { rects: cached });
-      } catch {
-        /* arayüz yoksa yok sayılır */
-      }
-      hide();
-      return;
-    }
-
-    const frameOf = async (entry) => {
-      let bounds = null;
-      try {
-        bounds = entry.view.getBounds();
-      } catch {
-        return null;
-      }
-      let image = null;
-      try {
-        image = await Promise.resolve(captureSnapshot(entry));
-      } catch {
-        image = null;
-      }
-      const dataUrl = toSnapshotUrl(image, bounds);
-      if (!dataUrl || !bounds) return null;
-      return {
-        label: entry.label,
-        x: bounds.x,
-        y: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
-        dataUrl,
-      };
-    };
-
-    const captured = Promise.all(visibleEntries.map(frameOf)).then((frames) =>
-      frames.filter((frame) => frame && frame.dataUrl),
-    );
-
-    // Yakalama takılırsa gizlemeyi engellemesin.
-    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 600));
-
-    Promise.race([captured, timeout])
-      .then((frames) => {
-        // Bu arada sayfa yeniden görünür olduysa gizlemeyi/karesi boşuna yapma.
-        if (ticket && ticket !== syncTicket) return;
-        if (Array.isArray(frames) && frames.length > 0) {
-          snapshotShown = true;
-          try {
-            emit("tab-snapshot", { rects: frames });
-          } catch {
-            /* arayüz yoksa yok sayılır */
-          }
-        }
-      })
-      .finally(() => {
-        if (!ticket || ticket === syncTicket) hide();
-      });
-  }
-
-  let lastSnapshotAt = 0;
-  /** Her `sync` çağrısında artar: gecikmiş yakalama eski isteği ezmesin. */
-  let syncTicket = 0;
 
   /**
    * **Canlı paylaşım karesi** — oda sahibinin aktif sekmesi.
@@ -729,118 +590,76 @@ function createTabManager({
   function sync(request) {
     const panes = Array.isArray(request?.panes) ? request.panes : [];
     const visible = request?.visible !== false;
-    const topInset = Number(request?.topInset);
-    lastRequest = { panes, visible, topInset: Number.isFinite(topInset) ? topInset : 0 };
-    const ticket = ++syncTicket;
+    const topInset = Number(request?.topInset) || 0;
+    const suspend = request?.suspendMedia === true;
+    // Boyutlandırma, eski odak veya navigate isteğini tekrar oynatamaz.
+    lastRequest = { ...request, panes: panes.map((pane) => ({ ...pane, navigate: false })), focus: null };
+    overlay(Boolean(request?.overlay));
 
+    if (suspend) for (const entry of views.values()) suspendMedia(entry, true);
     if (!visible) {
-      hideAll({ snapshot: request?.snapshot === true, ticket });
+      for (const entry of views.values()) show(entry, false);
       return;
-    }
-
-    // Sayfa yeniden görünür: arayüzdeki donmuş görüntü katmanı temizlenir.
-    if (snapshotShown) {
-      snapshotShown = false;
-      try {
-        emit("tab-snapshot", { rects: [] });
-      } catch {
-        /* yok sayılır */
-      }
     }
 
     const bounds = win.isDestroyed() ? { width: 0, height: 0 } : win.getContentBounds();
     const keep = new Set();
-
     for (const pane of panes) {
       const label = String(pane?.label || "");
       if (!label) continue;
-
       const area = hooks.clampPaneArea(
         { x: Number(pane.x), y: Number(pane.y), width: Number(pane.width), height: Number(pane.height) },
-        lastRequest.topInset,
-        { width: bounds.width, height: bounds.height },
+        topInset, { width: bounds.width, height: bounds.height },
       );
       if (!area) continue;
-
-      const existing = views.get(label);
-      if (existing) {
-        if (pane.navigate && pane.url) {
-          try {
-            const target = hooks.parseUrlInput(String(pane.url));
-            existing.url = target.toString();
-            existing.loading = true;
-            existing.view.webContents.loadURL(target.toString()).catch(() => {});
-          } catch {
-            /* geçersiz adres: mevcut sayfa korunur */
-          }
-        }
-        existing.view.setBounds(area);
-        existing.view.setVisible(true);
-        keep.add(label);
-        continue;
+      let entry = views.get(label);
+      if (entry && pane.navigate && pane.url && String(pane.url) !== entry.url) {
+        try {
+          const target = hooks.parseUrlInput(String(pane.url));
+          entry.url = target.toString();
+          entry.view.webContents.loadURL(entry.url).catch(() => {});
+        } catch { /* geçersiz adres mevcut sayfayı bozmaz */ }
       }
-
-      // Uyuyan sekme: kayıtlı adresle yeniden oluşturulur, konum korunur.
-      const asleep = sleeping.get(label);
-      const rawUrl = asleep?.url || pane.url;
-      if (!rawUrl) continue;
-
-      let target;
-      try {
-        target = hooks.parseUrlInput(String(rawUrl));
-      } catch {
-        continue;
+      if (!entry) {
+        const asleep = sleeping.get(label);
+        const raw = asleep?.url || pane.url;
+        if (!raw) continue;
+        try { entry = create(label, hooks.parseUrlInput(String(raw)), area); }
+        catch { continue; }
+        if (asleep) entry.title = asleep.title || "";
       }
-
-      create(label, target, area);
-      if (asleep) {
-        const entry = views.get(label);
-        if (entry) entry.title = asleep.title || "";
-      }
+      place(entry, area);
+      show(entry, true);
+      if (!suspend && entry.mediaSuspended) suspendMedia(entry, false);
       keep.add(label);
     }
+    for (const [label, entry] of views) if (!keep.has(label)) show(entry, false);
 
-    for (const [label, entry] of views.entries()) {
-      if (keep.has(label)) continue;
-      try {
-        entry.view.setVisible(false);
-      } catch {
-        /* yok sayılır */
-      }
+    if (request?.active && keep.has(request.active) && activeLabel !== request.active) {
+      activeLabel = request.active;
+      hooks.onTabSelected?.(views.get(activeLabel).view.webContents, activeLabel);
     }
-
-    // Menü açılmadan önce hazır kare bulunsun: görünür paneller 2 sn'de bir
-    // tazelenir (yakalama yalnızca görünür ve yüklemesi bitmiş panellerde).
-    const now = Date.now();
-    if (now - lastSnapshotAt > 2000) {
-      lastSnapshotAt = now;
-      for (const label of keep) {
-        const entry = views.get(label);
-        if (entry) refreshSnapshot(entry);
-      }
+    // İstatistik/başlık/menü/resize hiçbir zaman odak vermez. Zaten odaklı bir
+    // webview (özellikle Duck.ai) varsa başka panele focus()/blur() yapılmaz.
+    const focus = request?.focus;
+    if (focus && keep.has(focus) && !request?.overlay && win.isFocused()) {
+      const target = views.get(focus).view.webContents;
+      if (!target.isFocused?.()) target.focus();
     }
-
-    const focusLabel = request?.focus;
-    if (focusLabel && keep.has(focusLabel)) {
-      const entry = views.get(focusLabel);
-      if (entry) {
-        try {
-          win.contentView.addChildView(entry.view);
-          entry.view.setVisible(true);
-          // Yalnızca pencere zaten aktifken odak verilir: arka planda çalışan
-          // senkronizasyon, başka bir uygulamadayken pencereyi öne çıkarmasın.
-          if (win.isFocused()) entry.view.webContents.focus();
-        } catch {
-          /* yok sayılır */
-        }
-      }
+    if (overlayOnTop && shellView) {
+      const children = win.contentView.children || [];
+      if (children[children.length - 1] !== shellView) win.contentView.addChildView(shellView);
     }
   }
 
-  /** Pencere yeniden boyutlandığında panelleri yeniden yerleştirir. */
   function relayout() {
-    if (!lastRequest) return;
-    sync(lastRequest);
+    if (lastRequest) sync(lastRequest);
+  }
+
+  function createBackground(label, url) {
+    const entry = create(label, hooks.parseUrlInput(url), { x: 0, y: 0, width: 2, height: 2 });
+    show(entry, false);
+    return entry.view.webContents;
   }
 
   /* ---------------- komutlar ---------------- */
@@ -891,6 +710,7 @@ function createTabManager({
     if (sleeping.has(label)) return true;
     const entry = views.get(label);
     if (!entry) return true;
+    if (entry.mediaSuspended) return false; // dönüşte aynı medya kaldığı yerden sürer.
 
     const probe = await evalJson(label, SLEEP_PROBE, 1000);
     if (probe && probe.playing) return false;
@@ -986,6 +806,9 @@ function createTabManager({
   return {
     sync,
     frame,
+    createBackground,
+    activeWebContents: () => webContentsOf(activeLabel),
+    labelOf: (contents) => [...views.values()].find((entry) => entry.view.webContents === contents)?.label || null,
     relayout,
     close,
     closeAll,

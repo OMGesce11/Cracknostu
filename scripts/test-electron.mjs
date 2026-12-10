@@ -159,7 +159,8 @@ function decryptFails(seal, collection, code) {
   check("kasa sayfası: kimlik üretildi", /^[a-z0-9-]+-\d+$/.test(entry.id), entry.id);
   check("kasa sayfası: meta.json yazıldı", fs.existsSync(path.join(dir, entry.id, "meta.json")));
   check("kasa sayfası: index.html yazıldı", fs.existsSync(path.join(dir, entry.id, "index.html")));
-  check("kasa sayfası: adres vault://localhost/<id>/index.html", vault.pageUrl(entry.id) === `vault://localhost/${entry.id}/index.html`);
+  check("kasa sayfası: her kayıt kendi origin'inde açılır", vault.pageUrl(entry.id) === `vault://${entry.id}.localhost/index.html`);
+  check("kasa protokolü: eski yol biçimi de çalışır", vault.serve(`vault://localhost/${entry.id}/index.html`).status === 200);
 
   const listed = vault.list();
   check("kasa sayfası: listede görünür", listed.length === 1 && listed[0].title === "Örnek Makale");
@@ -169,7 +170,7 @@ function decryptFails(seal, collection, code) {
   const served = vault.serve(`vault://localhost/${entry.id}/index.html`);
   const body = String(served.body);
   check("kasa protokolü: 200 + html", served.status === 200 && served.mime.startsWith("text/html"));
-  check("kasa protokolü: sıkı CSP eklendi", body.includes("Content-Security-Policy") && body.includes("script-src 'none'"));
+  check("kasa protokolü: sıkı CSP eklendi", body.includes("Content-Security-Policy") && body.includes("connect-src 'none'") && body.includes("script-src 'self'"));
 
   const traversal = vault.serve(`vault://localhost/${entry.id}/../../seal/identity.seal`);
   check("kasa protokolü: yol kaçışı reddedildi", traversal.status !== 200, JSON.stringify(traversal.status));
@@ -451,6 +452,8 @@ function decryptFails(seal, collection, code) {
     "crx_url_for",
     // Ortak Tarayıcı Oturumu: canlı sekme karesi (ekran izni gerekmez).
     "tab_frame",
+    // Electron: büyük medyayı ana süreçte akışla kopyalar (Tauri yolu kullanır).
+    "background_import",
   ]);
   const extra = implemented.filter((name) => !commands.includes(name) && !electronOnly.has(name));
   check("komut yüzeyi: fazladan komut yok", extra.length === 0, `fazla: ${extra.join(", ")}`);
@@ -496,12 +499,12 @@ function decryptFails(seal, collection, code) {
 
   check("sekmeler: WebContentsView kullanılır (iframe değil)", tabs.includes("new WebContentsView("));
   check("sekmeler: panel güvenli alana kırpılır", tabs.includes("clampPaneArea") && tabs.includes("setBounds"));
-  check("sekmeler: sayfa görünürlüğü yönetilir", tabs.includes("setVisible(false)") && tabs.includes("setVisible(true)"));
+  check("sekmeler: sayfa görünürlüğü yönetilir", tabs.includes("setVisible(visible)") && tabs.includes("show(entry, false)"));
   check("sekmeler: uyku oynatmayı kesmez", tabs.includes("if (probe && probe.playing) return false"));
   check("sekmeler: kaydırma konumu geri yüklenir", tabs.includes("window.scrollTo(0,"));
   check("sekmeler: zararlı gezinme engellenir", tabs.includes("isMalwareHost") && tabs.includes("will-navigate"));
   check("sekmeler: belge başı betikler preload'da", tabPreload.includes("cn:tab-bundle") && tabPreload.includes("webFrame.executeJavaScript"));
-  check("sekmeler: uzak sayfaya IPC yetkisi verilmez", !tabPreload.includes("contextBridge"));
+  check("sekmeler: uzak sayfaya IPC yetkisi verilmez", !tabPreload.includes("contextBridge") && !tabPreload.includes("exposeInMainWorld"));
 
   check("kimlik: sahte Safari UA yok", !main.includes("Macintosh; Intel Mac OS X") && !tabs.includes("user_agent"));
   check("kimlik: mağaza isteği Chrome UA kullanır", main.includes("Chrome/131.0.0.0"));

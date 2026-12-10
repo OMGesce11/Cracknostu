@@ -71,6 +71,7 @@ function fakeContents(label = "main") {
     session: null,
     executeJavaScript: async (code) => {
       const src = String(code);
+      base.__executed = String(base.__executed || "") + src;
       // Kasa yakalama protokolü (CAPTURE_BOOTSTRAP → CAPTURE_STATE → parça parça base64)
       if (src.includes("__cnVaultHtmlB64 ? window.__cnVaultHtmlB64.length")) return fakePage.b64.length;
       const slice = src.match(/__cnVaultHtmlB64\.slice\((\d+),\s*(\d+)\)/);
@@ -94,7 +95,8 @@ function fakeContents(label = "main") {
     },
     __focusCalls: 0,
     isDestroyed: () => false,
-    isFocused: () => true,
+    __focused: true,
+    isFocused: () => base.__focused !== false,
     getURL: () => "https://example.com/",
     getTitle: () => "Örnek",
     setWindowOpenHandler: () => {},
@@ -119,7 +121,8 @@ class FakeWebContentsView {
     this.webContents = fakeContents(`tab-${views.length}`);
     this.bounds = null;
     this.visible = false;
-    views.push(this);
+    // Yalnız gerçek sekmeler sayılır; kabuk arayüzü ayrı bir görünümdür.
+    if (String(options.webPreferences?.preload || "").includes("tab-preload")) views.push(this);
   }
 
   setBounds(bounds) {
@@ -139,13 +142,32 @@ class FakeWebContentsView {
   }
 
   setBorderRadius() {}
+
+  setBackgroundColor() {}
+
+  getMediaSourceId() {
+    return "fake-media-source";
+  }
 }
 
 class FakeBrowserWindow {
   constructor(options = {}) {
     this.options = options;
+    this.id = Math.floor(Math.random() * 1e6);
     this.webContents = fakeContents("main");
-    this.contentView = { addChildView: () => {}, removeChildView: () => {} };
+    this.contentView = {
+      children: [],
+      addChildView: (child, index) => {
+        const at = Number.isInteger(index) ? index : this.contentView.children.length;
+        const existing = this.contentView.children.indexOf(child);
+        if (existing >= 0) this.contentView.children.splice(existing, 1);
+        this.contentView.children.splice(at, 0, child);
+      },
+      removeChildView: (child) => {
+        const at = this.contentView.children.indexOf(child);
+        if (at >= 0) this.contentView.children.splice(at, 1);
+      },
+    };
     this.__events = new Map();
     this.shown = false;
     this.fullscreen = false;
@@ -216,6 +238,10 @@ const fakeSession = {
 };
 
 const fakeElectron = {
+  webContents: {
+    fromId: () => fakeContents("from-id"),
+    getAllWebContents: () => [],
+  },
   app: {
     setName() {},
     getName: () => "Cracknostu",
@@ -239,6 +265,7 @@ const fakeElectron = {
     setAppUserModelId() {},
   },
   BrowserWindow: FakeBrowserWindow,
+  BaseWindow: FakeBrowserWindow,
   WebContentsView: FakeWebContentsView,
   ipcMain: {
     handle(channel, handler) {
@@ -352,52 +379,62 @@ check(
 );
 check("sekme: panel sol kenardan başlar", views[0].bounds?.x === 0, JSON.stringify(views[0].bounds));
 
-/* Menü açılışı: sayfa gizlenmeden **önce** son kare yakalanır, arayüze gider. */
+/* Menü açılışı: sayfalar **gizlenmez**, canlı kalır. */
 await invoke("plugin:event|listen", { event: "tab-snapshot", handler: 1, target: null });
 await new Promise((resolve) => setTimeout(resolve, 20));
 sends.length = 0;
 await invoke("tab_sync", {
-  request: { panes: [], visible: false, focus: null, topInset: 96, snapshot: true },
+  request: {
+    panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
+    visible: true,
+    overlay: true,
+    suspendMedia: false,
+    active: "a",
+    topInset: 96,
+  },
 });
-/* `emit` olayı `cn:event` zarfıyla yollar: { event, id, payload }. */
-const snapshotRects = sends
-  .filter(([channel, message]) => channel === "cn:event" && message?.event === "tab-snapshot")
-  .map(([, message]) => message.payload?.rects || []);
-const snapshotRect = snapshotRects.find((rects) => rects.length > 0)?.[0];
+check("menü: sayfa canlı kalır (gizlenmez)", views[0].visible === true);
 check(
-  "menü: donmuş sayfa görüntüsü arayüze gönderildi",
-  Boolean(snapshotRect),
-  `${sends.map(([channel, message]) => `${channel}:${message?.event || ""}`).join(",")}`,
+  "menü: donmuş kare yayını yok",
+  !sends.some(([channel, message]) => channel === "cn:event" && message?.event === "tab-snapshot"),
+  sends.map(([channel, message]) => `${channel}:${message?.event || ""}`).join(","),
 );
 check(
-  "menü: görüntü JPEG data URL ve doğru dikdörtgende",
-  String(snapshotRect?.dataUrl || "").startsWith("data:image/jpeg;base64,") &&
-    snapshotRect?.width === 1360 &&
-    snapshotRect?.height === 804,
-  JSON.stringify({ w: snapshotRect?.width, h: snapshotRect?.height }),
+  "menü: saydam arayüz görünümü en üste taşınır",
+  windows[0].contentView.children.length >= 2 &&
+    windows[0].contentView.children[windows[0].contentView.children.length - 1] !== views[0],
 );
-check("menü: sayfa gizlendi (mavi ekran yerine donmuş kare)", views[0].visible === false);
 
 sends.length = 0;
 await invoke("tab_sync", {
   request: {
     panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
     visible: true,
-    focus: "a",
+    overlay: false,
+    suspendMedia: false,
+    active: "a",
     topInset: 96,
   },
 });
+check("menü: kapanınca sayfa görünür kalır", views[0].visible === true);
+
+/* Kabuk ekranı (ana menü/ayarlar/kasa): gerçek medya molası istenir. */
+sends.length = 0;
+await invoke("tab_sync", {
+  request: {
+    panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
+    visible: false,
+    suspendMedia: true,
+    active: "a",
+    topInset: 96,
+  },
+});
+check("kabuk ekranı: sayfa gizlenir", views[0].visible === false);
 check(
-  "menü: kapanınca donmuş katman temizlenir",
-  sends.some(
-    ([channel, message]) =>
-      channel === "cn:event" &&
-      message?.event === "tab-snapshot" &&
-      Array.isArray(message.payload?.rects) &&
-      message.payload.rects.length === 0,
-  ),
+  "kabuk ekranı: gerçek pause betiği çalıştırılır",
+  String(views[0].webContents.__executed || "").includes("__cnMediaPause"),
+  String(views[0].webContents.__executed || "").slice(0, 60),
 );
-check("menü: sayfa yeniden görünür", views[0].visible === true);
 
 /* Bölünmüş ekran: iki panel yan yana, ikisi de görünür ve taşmaz. */
 await invoke("tab_sync", {
@@ -640,8 +677,9 @@ check("uygulama: quit komutu yanıtladı", quit !== undefined);
   await new Promise((resolve) => setImmediate(resolve));
   check("odak: pencere pasifken sayfaya odak verilmez", tabContents.__focusCalls === before, `${tabContents.__focusCalls} vs ${before}`);
 
-  // Pencere aktifken odak verilir (kullanıcı tıkladığında beklenti bu).
+  // Pencere aktifken odak verilir; zaten odaklıysa gereksiz focus() yok.
   shell.isFocused = () => true;
+  tabContents.__focused = false;
   await invoke("tab_sync", {
     request: {
       panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
@@ -652,6 +690,17 @@ check("uygulama: quit komutu yanıtladı", quit !== undefined);
   });
   await new Promise((resolve) => setImmediate(resolve));
   check("odak: pencere aktifken odak verilir", tabContents.__focusCalls > before);
+  const afterFocus = tabContents.__focusCalls;
+  tabContents.__focused = true;
+  await invoke("tab_sync", {
+    request: {
+      panes: [{ label: "a", url: "https://example.com/makale", x: 0, y: 96, width: 1360, height: 804 }],
+      visible: true,
+      focus: "a",
+      topInset: 96,
+    },
+  });
+  check("odak: zaten odaklı sayfaya yeniden focus() yok", tabContents.__focusCalls === afterFocus);
   shell.isFocused = originalIsFocused;
 }
 

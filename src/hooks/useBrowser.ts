@@ -50,7 +50,7 @@ type BrowserState = {
 };
 
 type Action =
-  | { type: "new-tab"; url?: string; title?: string }
+  | { type: "new-tab"; url?: string; title?: string; label?: string; active?: boolean }
   | { type: "close-tab"; id: string }
   | { type: "activate"; id: string }
   | { type: "home"; id: string }
@@ -68,6 +68,7 @@ type Action =
   | { type: "title"; id: string; title: string }
   | { type: "split"; id: string; orientation: Orientation }
   | { type: "split-grid"; primaryId?: string }
+  | { type: "split-selected"; ids: string[] }
   | { type: "unsplit" }
   | { type: "orientation"; value: Orientation }
   | { type: "ratio"; value: number }
@@ -146,12 +147,17 @@ function pushUrl(tab: Tab, url: string, title?: string, options: PushOptions = {
   };
 }
 
-function reducer(state: BrowserState, action: Action): BrowserState {
+export function browserReducer(state: BrowserState, action: Action): BrowserState {
   switch (action.type) {
     case "new-tab": {
       const fresh = createTab();
+      if (action.label) fresh.label = action.label;
       const tab = action.url ? pushUrl(fresh, action.url, action.title) : fresh;
-      return { ...state, tabs: [...state.tabs, tab], activeId: tab.id };
+      const activeId = action.active === false ? state.activeId : tab.id;
+      // Yeni sekme bölünmüş görünümde de gerçekten açılır (gizli bir panelde kalmaz).
+      const panes = action.active === false || state.panes.length < 2 ? state.panes :
+        state.panes.map((id) => id === state.activeId ? tab.id : id);
+      return { ...state, tabs: [...state.tabs, tab], activeId, panes };
     }
 
     case "close-tab": {
@@ -322,6 +328,12 @@ function reducer(state: BrowserState, action: Action): BrowserState {
       return { ...state, activeId: primary, panes: [primary, ...others] };
     }
 
+    case "split-selected": {
+      const ids = [...new Set(action.ids)].filter((id) => state.tabs.some((tab) => tab.id === id));
+      if (ids.length < 2) return state;
+      return { ...state, panes: ids, activeId: ids.includes(state.activeId) ? state.activeId : ids[0] };
+    }
+
     case "unsplit":
       return state.panes.length === 0 ? state : { ...state, panes: [] };
 
@@ -352,7 +364,7 @@ function initialState(): BrowserState {
 }
 
 export function useBrowser(engine: SearchEngineId) {
-  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const [state, dispatch] = useReducer(browserReducer, undefined, initialState);
   const { tabs, activeId, panes, orientation, ratio, rowRatio } = state;
 
   // 8 sn güvenlik ağı: her yükleme başlangıcı için tek sayaç.
@@ -382,7 +394,7 @@ export function useBrowser(engine: SearchEngineId) {
   );
 
   const newTab = useCallback(
-    (url?: string, title?: string) => dispatch({ type: "new-tab", url, title }),
+    (url?: string, title?: string, options?: { label?: string; active?: boolean }) => dispatch({ type: "new-tab", url, title, ...options }),
     [],
   );
   const closeTab = useCallback((id: string) => dispatch({ type: "close-tab", id }), []);
@@ -458,6 +470,8 @@ export function useBrowser(engine: SearchEngineId) {
     (primaryId?: string) => dispatch({ type: "split-grid", primaryId }),
     [],
   );
+  const splitSelected = useCallback((ids: string[]) => dispatch({ type: "split-selected", ids }), []);
+  const splitAll = useCallback(() => dispatch({ type: "split-selected", ids: tabs.map((tab) => tab.id) }), [tabs]);
   const unsplit = useCallback(() => dispatch({ type: "unsplit" }), []);
   const setOrientation = useCallback(
     (value: Orientation) => dispatch({ type: "orientation", value }),
@@ -504,6 +518,8 @@ export function useBrowser(engine: SearchEngineId) {
     findTabByLabel,
     splitWith,
     splitGrid,
+    splitSelected,
+    splitAll,
     unsplit,
     setOrientation,
     setRatio,

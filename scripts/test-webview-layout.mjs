@@ -160,8 +160,16 @@ check(
   "App.tsx",
 );
 check(
-  "menü açıkken webview yalnızca gizlenir",
-  app.includes("visible: !overlay.open") && app.includes("webviewVisible={!overlay.open"),
+  "menü açıkken sayfalar görünür kalır (donmuş kare yok)",
+  app.includes("overlay: overlay.open") &&
+    app.includes("suspendMedia: shellScreen") &&
+    app.includes("visible: !shellScreen && !turbo.recovery") &&
+    !app.includes("visible: !overlay.open"),
+  "App.tsx",
+);
+check(
+  "kabuk ekranlarında medya gerçekten duraklar",
+  app.includes("suspendMedia: shellScreen"),
   "App.tsx",
 );
 check(
@@ -200,52 +208,33 @@ check("Adaptör: eklenti köprüsü şeridi sayfa akışında", app.includes("<E
 /* ---------------- 4b) Menü açılınca donmuş sayfa görüntüsü ---------------- */
 
 const tabsCjs = read("electron/lib/tabs.cjs");
+const indexCss = read("src/index.css");
 const bridgeTs = read("src/lib/bridge.ts");
 
 check(
-  "menü: senkron isteği ekran görüntüsü bayrağı taşır",
-  /snapshot\?: boolean/.test(bridgeTs) && /snapshot: overlay\.open/.test(app),
+  "menü: donmuş kare yolu tamamen kaldırıldı",
+  !app.includes("data-tab-snapshot") && !app.includes("snapshotRects") &&
+    !tabsCjs.includes('emit("tab-snapshot"') && !tabsCjs.includes("syncTicket") &&
+    !/snapshot\?: boolean/.test(bridgeTs),
+  "App.tsx / tabs.cjs / bridge.ts",
 );
 check(
-  "menü: ana süreç `capturePage()` ile son kareyi alır",
-  tabsCjs.includes("capturePage()") &&
-    tabsCjs.includes("toJPEG(quality)") &&
-    tabsCjs.includes("|| 72"),
+  "menü: saydam arayüz görünümü sekmelerin üstüne alınır",
+  tabsCjs.includes("function overlay(open)") &&
+    tabsCjs.includes("addChildView(shellView") &&
+    bridgeTs.includes("overlay?: boolean"),
+  "tabs.cjs / bridge.ts",
 );
 check(
-  "menü: kare JPEG data URL'e çevrilir",
-  /data:image\/jpeg;base64/.test(tabsCjs),
+  "menü: canlı katman CSS'i sayfayı delik bırakır",
+  indexCss.includes('data-native-live-overlay="true"') &&
+    indexCss.includes("background: transparent !important"),
+  "src/index.css",
 );
 check(
-  "menü: kare hazır değilse yakalandıktan sonra gizlenir (boş kare yok)",
-  tabsCjs.includes("Promise.race([captured, timeout])") &&
-    tabsCjs.indexOf("Promise.race([captured, timeout])") < tabsCjs.indexOf("if (!ticket || ticket === syncTicket) hide();"),
-);
-check(
-  "menü: gecikmiş yakalama yeniden görünen sayfayı gizlemez",
-  tabsCjs.includes("syncTicket") && tabsCjs.includes("if (ticket && ticket !== syncTicket) return;"),
-);
-check(
-  "menü: hazır kare varsa beklemeden gösterilir",
-  tabsCjs.includes("const cached = []") && tabsCjs.includes('emit("tab-snapshot"'),
-);
-check(
-  "menü: sayfa yüklenince kare tazelenir",
-  tabsCjs.includes("scheduleSnapshot(label)") && tabsCjs.includes("lastSnapshotAt"),
-);
-check(
-  "menü: görünür olunca pencere katmanı temizlenir",
-  /rects: \[\]/.test(tabsCjs),
-);
-check(
-  "menü: arayüz donmuş katmanı çizer",
-  app.includes("data-tab-snapshot") &&
-    app.includes("snapshotRects.map") &&
-    app.includes("onEvent<{ rects?: TabSnapshotRect[] }>"),
-);
-check(
-  "menü: katman tıklamaları yutmaz",
-  /snapshotRects\.length > 0/.test(app) && app.includes("pointer-events-none absolute inset-0"),
+  "odak yalnızca gerçek sekme değişiminde istenir",
+  app.includes("focus: activeChanged") && tabsCjs.includes("if (focus && keep.has(focus)"),
+  "App.tsx / tabs.cjs",
 );
 
 /* ---------------- 5) Rust kaynağı ---------------- */

@@ -50,16 +50,20 @@ check("main: `alwaysOnTop: false` açıkça ayarlı", /alwaysOnTop: false,/.test
 check("main: `moveTop` hiç çağrılmıyor", !main.includes("moveTop(") && !tabs.includes("moveTop("));
 check("main: `setAlwaysOnTop(true)` yok", !/setAlwaysOnTop\(\s*true\s*\)/.test(main));
 check(
-  "main: pencereyi öne alan tek çağrı ilk gösterim",
-  (main.match(/win\.show\(\)/g) || []).length === 1 && /ready-to-show".*, \(\) => win\.show\(\)\)/.test(main),
+  "main: pencereyi öne alan tek çağrı ilk yükleme",
+  (main.match(/win\.show\(\)/g) || []).length === 1 && /did-finish-load", \(\) => \{ if \(!win\.isDestroyed\(\)\) win\.show\(\); \}\)/.test(main),
   JSON.stringify((main.match(/win\.show\(\)/g) || []).length),
 );
 check("main: arka planda pencere `focus()` çağrısı yok", !/\bwin\.focus\(\)|\bmainWindow\.focus\(\)/.test(main));
 check(
-  "tabs: odak yalnızca pencere aktifken verilir",
-  /if \(win\.isFocused\(\)\) entry\.view\.webContents\.focus\(\);/.test(tabs),
+  "tabs: odak yalnızca pencere aktifken ve menü kapalıyken verilir",
+  tabs.includes("if (focus && keep.has(focus) && !request?.overlay && win.isFocused())"),
 );
-check("tabs: koşulsuz `webContents.focus()` kalmadı", (tabs.match(/webContents\.focus\(\)/g) || []).length === 1);
+check(
+  "tabs: zaten odaklı sayfaya koşulsuz focus() yok",
+  tabs.includes("if (!target.isFocused?.()) target.focus();") && (tabs.match(/\.focus\(\)/g) || []).length === 1,
+  JSON.stringify((tabs.match(/\.focus\(\)/g) || []).length),
+);
 
 /* ------------------------------------------------------------------ */
 /* 3 · Arayüz köprüsü                                                 */

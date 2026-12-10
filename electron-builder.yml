@@ -23,6 +23,18 @@ files:
   # (`electron/lib/crx.cjs` → `.crx` ZIP'ini açar). Vite paketlemediği için
   # açıkça listelenir; aksi hâlde paket içinde bulunmaz.
   - node_modules/adm-zip/**/*
+  # Uzantı motoru çalışma zamanında require edilir (frame + MV3 worker
+  # preload'ları dâhil). Bağımlılıkları paket dışında kalırsa uzantılar sessizce
+  # yüklenmez; bu yüzden kök bağımlılıkların kapanışı açıkça listelenir.
+  - node_modules/electron-chrome-extensions/**/*
+  - node_modules/debug/**/*
+  - node_modules/ms/**/*
+  - node_modules/es-module-lexer/**/*
+  - node_modules/postcss/**/*
+  - node_modules/postcss-value-parser/**/*
+  - node_modules/nanoid/**/*
+  - node_modules/picocolors/**/*
+  - node_modules/source-map-js/**/*
   - dist/**/*
   - electron/**/*
   - package.json

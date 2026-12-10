@@ -23,10 +23,10 @@ const VIDEO_MIME: Record<string, string> = {
 };
 
 /** Katman başlığı. */
-export const VIDEO_LOADER_TITLE = "Video arka planı hazırlanıyor…";
+export const VIDEO_LOADER_TITLE = "⏳ Video Arka Planı Yükleniyor...";
 
 /** Katman alt satırı. */
-export const VIDEO_LOADER_HINT = "Yükleniyor…";
+export const VIDEO_LOADER_HINT = "Dosya hazırlanıyor; sayfa donmaz.";
 
 /** Dosya adı ya da adresten uzantıyı çıkarır (`klip.MP4?x=1` → `mp4`). */
 export function videoExtension(source: string): string {

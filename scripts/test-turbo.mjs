@@ -393,7 +393,7 @@ const dialog = read("src", "components", "PreferencesDialog.tsx");
 
 check("App: motor bağlı", /useTurbo\(\{/.test(appTsx));
 check("App: kurtarma ekranı çizilir", /<RecoveryScreen/.test(appTsx));
-check("App: kurtarma açıkken webview gizlenir", /!overlay\.open && !vaultOpen && !turbo\.recovery/.test(appTsx));
+check("App: kurtarma açıkken webview gizlenir ve medya duraklar", appTsx.includes("visible: !shellScreen && !turbo.recovery") && appTsx.includes("suspendMedia: shellScreen || Boolean(turbo.recovery)"));
 check(
   "App: hızlı okuma yalnızca ayarlar panelinden",
   /onTurboFastRead=\{\(\) => void turbo\.fastRead\(\)\}/.test(appTsx) &&

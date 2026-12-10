@@ -374,7 +374,6 @@
 
       /* Yerel arşivde anlamsız/uymayan etiketleri kaldır */
       [
-        "script",
         'link[rel="preload"]',
         'link[rel="prefetch"]',
         'link[rel="preconnect"]',

@@ -1,0 +1,101 @@
+"use strict";
+
+const { categoryForHost, isMalwareHost, ruleCount } = require("./sites.cjs");
+const { isVaultUrl, idFromUrl } = require("./vault.cjs");
+
+const isHost = (host, suffix) => host === suffix || host.endsWith(`.${suffix}`);
+
+/** Alan adı kadar tam yol da önemlidir: facebook.com'un kendisi engellenmez. */
+function categoryForRequest(raw, type = "other") {
+  let url;
+  try { url = new URL(raw); } catch { return null; }
+  if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return null;
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (type === "mainFrame") return isMalwareHost(host) ? "zararli" : null;
+  const domain = categoryForHost(host);
+  // Reklam alan adından gelen .mp4 dosyası içerik CDN'i gibi muaf tutulmaz.
+  if (domain) return domain;
+  if (isHost(host, "facebook.com") && /^\/tr\/?$/i.test(url.pathname)) return "izleyici";
+  if ((isHost(host, "youtube.com") || host === "youtubei.googleapis.com") &&
+      /^\/(?:pagead\/|api\/stats\/(?:ads|atr|qoe)|ptracking(?:\/|$))/.test(url.pathname)) return "reklam";
+  if (isHost(host, "googlevideo.com") && (url.searchParams.get("source") === "yt_ads" || url.searchParams.get("oad") === "1")) return "reklam";
+  return null;
+}
+
+/** Oturum başına tek webRequest dinleyicisi; tüm frame/worker kaynakları kapsanır. */
+function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {} } = {}) {
+  const installed = new WeakSet();
+  const paused = new Set(Object.entries(loadPaused()).filter(([, value]) => value).map(([host]) => host));
+  const counters = new Map();
+  const observed = new WeakSet();
+  const hosts = new Map();
+
+  function site(raw) {
+    try { return new URL(raw).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; }
+  }
+  function isPaused(raw) { return paused.has(site(raw)); }
+  function record(id, raw, category) {
+    if (!id || id < 0) return;
+    const state = counters.get(id) || { total: 0, byCategory: {}, byHost: new Map() };
+    state.total += 1;
+    state.byCategory[category] = (state.byCategory[category] || 0) + 1;
+    const host = site(raw);
+    if (state.byHost.size < 128 || state.byHost.has(host)) state.byHost.set(host, (state.byHost.get(host) || 0) + 1);
+    counters.set(id, state);
+  }
+  function observe(wc) {
+    if (observed.has(wc)) return;
+    observed.add(wc);
+    wc.on("did-start-navigation", (_event, url, inPlace, mainFrame) => {
+      if (!mainFrame) return;
+      hosts.set(wc.id, url);
+      if (!inPlace) counters.delete(wc.id);
+    });
+    wc.once("destroyed", () => { counters.delete(wc.id); hosts.delete(wc.id); });
+  }
+  function install(ses) {
+    if (installed.has(ses)) return;
+    installed.add(ses);
+    ses.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (details, callback) => {
+      try {
+        const wc = details.webContents;
+        const origin = details.initiator || details.referrer || wc?.getURL?.() || "";
+        // Arşiv betiği ağdan veya başka kasa kaydından veri okuyamaz.
+        if (isVaultUrl(origin) && details.resourceType !== "mainFrame") {
+          const sameArchive = isVaultUrl(details.url) && idFromUrl(origin) === idFromUrl(details.url);
+          const embedded = /^(data:|blob:)/.test(details.url);
+          return callback({ cancel: !sameArchive && !embedded });
+        }
+        const page = hosts.get(details.webContentsId) || wc?.getURL?.() || origin;
+        if (isPaused(page)) return callback({ cancel: false });
+        const category = categoryForRequest(details.url, details.resourceType);
+        if (category) record(details.webContentsId, details.url, category);
+        callback({ cancel: Boolean(category) });
+      } catch { callback({ cancel: false }); }
+    });
+  }
+  function setPaused(wc, value) {
+    const host = site(wc?.getURL?.() || "");
+    if (!host) return;
+    if (value) paused.add(host); else paused.delete(host);
+    savePaused(Object.fromEntries([...paused].map((key) => [key, true])));
+  }
+  function snapshot(wc) {
+    const state = counters.get(wc?.id);
+    return {
+      total: state?.total || 0, site: site(wc?.getURL?.()), paused: isPaused(wc?.getURL?.()), rules: ruleCount(),
+      byCategory: { ...(state?.byCategory || {}) },
+      hosts: [...(state?.byHost || [])].map(([host, count]) => ({ host, count })).sort((a, b) => b.count - a.count).slice(0, 6),
+    };
+  }
+  function blockPopup(wc, raw, userGesture) {
+    if (isPaused(wc?.getURL?.())) return false;
+    const category = categoryForRequest(raw);
+    const blocked = Boolean(category) || !userGesture;
+    if (blocked) record(wc?.id, raw, category || "reklam");
+    return blocked;
+  }
+  return { install, observe, setPaused, isPaused, snapshot, blockPopup };
+}
+
+module.exports = { createNetworkShield, categoryForRequest };

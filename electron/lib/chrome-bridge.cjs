@@ -1,0 +1,100 @@
+"use strict";
+
+const path = require("node:path");
+
+/** Electron'ın yerel uzantı motoru + eksik tarayıcı pencere/sekme API'leri. */
+function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi }) {
+  const { ElectronChromeExtensions } = require("electron-chrome-extensions");
+  const { ipcMain, webContents } = electron;
+  const bridge = new ElectronChromeExtensions({
+    session,
+    createTab: async (details) => createTab(details, session),
+    selectTab,
+    removeTab,
+    createWindow: async (details) => createWindow(details, session),
+    removeWindow: (win) => { if (!win.isDestroyed()) win.close(); },
+    requestPermissions: async (_extension, permissions) => {
+      // Donanım/sekme sesi kullanıcı tarafından kurulmuş uzantılara verilir.
+      // Native messaging, debugger veya genel dosya erişimini genişletmeyiz.
+      const supported = new Set(["activeTab", "tabs", "storage", "scripting", "contextMenus", "notifications", "audioCapture", "videoCapture", "tabCapture", "desktopCapture", "clipboardRead", "clipboardWrite"]);
+      return (permissions.permissions || []).every((permission) => supported.has(permission));
+    },
+  });
+
+  function extensionFor(raw) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== "chrome-extension:") return null;
+      return session.extensions.getExtension(url.hostname) || null;
+    } catch { return null; }
+  }
+  function activeContents() {
+    const list = [...entries()].filter((entry) => entry.session === session && !entry.win.isDestroyed());
+    const owner = list.find((entry) => entry.win.isFocused()) || list[0];
+    return owner?.tabs.activeWebContents() || null;
+  }
+  function captureAllowed(extension) {
+    const permissions = extension?.manifest?.permissions || [];
+    return permissions.includes("tabCapture") || permissions.includes("desktopCapture");
+  }
+  const mediaPermissions = new Set(["media", "audioCapture", "videoCapture", "display-capture", "clipboard-read", "clipboard-sanitized-write", "fullscreen"]);
+  const permissionAllowed = (contents, permission, details = {}) => {
+    const origin = details.requestingUrl || details.securityOrigin || details.requestingOrigin || contents?.getURL?.() || "";
+    if (/^(?:vault:|https?:\/\/vault\.localhost)/i.test(origin)) return false;
+    if (extensionFor(origin)) return mediaPermissions.has(permission);
+    return mediaPermissions.has(permission) && (/^https?:\/\//.test(origin) || trustedUi(origin));
+  };
+  session.setPermissionRequestHandler((contents, permission, callback, details) => callback(permissionAllowed(contents, permission, details)));
+  session.setPermissionCheckHandler((contents, permission, origin, details) => permissionAllowed(contents, permission, { ...details, securityOrigin: origin }));
+  session.setDisplayMediaRequestHandler((request, callback) => {
+    const extension = extensionFor(request.securityOrigin);
+    // Ekranın tamamını sessizce paylaşmak yerine yalnızca Cracknostu sekmesi.
+    if (!(captureAllowed(extension) || trustedUi(request.securityOrigin))) return callback(null);
+    const target = activeContents();
+    if (!target || target.isDestroyed() || !target.mainFrame || /^vault:/.test(target.getURL())) return callback(null);
+    callback({
+      ...(request.videoRequested ? { video: target.mainFrame } : {}),
+      ...(request.audioRequested ? { audio: target.mainFrame, enableLocalEcho: true } : {}),
+    });
+  }, { useSystemPicker: false });
+
+  const channel = "cn:extension-capture";
+  async function mediaStreamId(event, options = {}) {
+    const origin = event.type === "service-worker" ? event.serviceWorker.scope : event.senderFrame?.url;
+    const extension = extensionFor(origin);
+    if (!captureAllowed(extension)) throw new Error("Uzantının tabCapture izni yok");
+    const target = Number.isInteger(options.targetTabId) ? webContents.fromId(options.targetTabId) : activeContents();
+    const consumer = Number.isInteger(options.consumerTabId) ? webContents.fromId(options.consumerTabId) : event.sender;
+    const owned = (wc) => wc && !wc.isDestroyed() && wc.session === session;
+    const tracked = target && [...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(target));
+    if (!owned(target) || !tracked || /^vault:/.test(target.getURL())) throw new Error("Yakalanacak sekme bulunamadı");
+    if (!owned(consumer)) throw new Error("Servis çalışanında consumerTabId gerekir; offscreen API bu motor tarafından desteklenmiyor");
+    if (consumer !== event.sender && ![...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(consumer))) throw new Error("Geçersiz tüketici sekmesi");
+    return target.getMediaSourceId(consumer);
+  }
+  // Kanal yalnızca kurulu uzantı kökenlerine açıktır; uzak sayfalar çağırsa da reddedilir.
+  if (!ipcMain.__cnExtensionCaptureRegistered) {
+    ipcMain.__cnExtensionCaptureRegistered = new Map();
+    ipcMain.handle(channel, (event, options) => {
+      const targetSession = event.type === "service-worker" ? event.session : event.sender.session;
+      const handler = ipcMain.__cnExtensionCaptureRegistered.get(targetSession);
+      if (!handler) throw new Error("Uzantı oturumu bulunamadı");
+      return handler(event, options);
+    });
+  }
+  ipcMain.__cnExtensionCaptureRegistered.set(session, mediaStreamId);
+  const workers = new WeakSet();
+  session.serviceWorkers.on("running-status-changed", ({ runningStatus, versionId }) => {
+    if (runningStatus !== "starting") return;
+    const worker = session.serviceWorkers.getWorkerFromVersionID(versionId);
+    if (!worker || workers.has(worker) || !worker.scope.startsWith("chrome-extension://")) return;
+    workers.add(worker);
+    worker.ipc.handle(channel, mediaStreamId);
+  });
+  const preload = path.join(__dirname, "..", "extension-capture-preload.cjs");
+  session.registerPreloadScript({ id: "cn-extension-frame-capture", type: "frame", filePath: preload });
+  session.registerPreloadScript({ id: "cn-extension-worker-capture", type: "service-worker", filePath: preload });
+  return { bridge, extensionFor, activeContents };
+}
+
+module.exports = { createChromeBridge };

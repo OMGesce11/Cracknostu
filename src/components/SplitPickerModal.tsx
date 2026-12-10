@@ -1,5 +1,6 @@
 import { Check, Grid, LayoutGrid, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useOverlayLayer } from "../lib/overlay";
 
 type TabSummary = {
   id: string;
@@ -17,7 +18,7 @@ type SplitPickerModalProps = {
 
 /**
  * Gelişmiş bölünmüş ekran seçicisi:
- *  - "Açık Olan Tüm Siteleri Böl"
+ *  - "Açık Olan Tüm Sekmeleri Böl"
  *  - "Seçilen Sekmeleri Böl" (onay kutularıyla N sekme seçimi)
  */
 export function SplitPickerModal({
@@ -27,9 +28,15 @@ export function SplitPickerModal({
   onSplitAll,
   onSplitSelected,
 }: SplitPickerModalProps) {
-  const [selected, setSelected] = useState<string[]>(() =>
-    tabs.slice(0, Math.min(4, tabs.length)).map((t) => t.id),
-  );
+  useOverlayLayer("split-picker", open);
+  const [selected, setSelected] = useState<string[]>(() => tabs.map((tab) => tab.id));
+  const available = selected.filter((id) => tabs.some((tab) => tab.id === id));
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -76,7 +83,7 @@ export function SplitPickerModal({
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-accent/14 px-3 py-2 text-[12.5px] font-semibold text-accent transition hover:bg-accent/22 disabled:opacity-40"
         >
           <Grid size={14} />
-          Açık Olan Tüm Siteleri Böl ({tabs.length} sekme)
+          Açık Olan Tüm Sekmeleri Böl ({tabs.length} sekme)
         </button>
 
         <div className="mt-3">
@@ -126,14 +133,14 @@ export function SplitPickerModal({
           <button
             type="button"
             data-split-selected-confirm
-            disabled={selected.length < 2}
+            disabled={available.length < 2}
             onClick={() => {
-              onSplitSelected(selected);
+              onSplitSelected(available);
               onClose();
             }}
             className="rounded-xl bg-accent px-3.5 py-1.5 text-[12px] font-semibold text-surface transition hover:brightness-110 disabled:opacity-40"
           >
-            Seçilen Sekmeleri Böl ({selected.length})
+            Seçilen Sekmeleri Böl ({available.length})
           </button>
         </div>
       </div>

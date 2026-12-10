@@ -369,3 +369,17 @@ html[data-density="compact"] [data-compactable] {
   width: var(--cn-icon, 16px);
   height: var(--cn-icon, 16px);
 }
+
+/* Saydam native menü katmanı: sadece sayfa yuvaları deliktir, menü ve araç
+   çubukları normal DOM olarak çizilir. Video/timer'lar alttaki gerçek view'de sürer. */
+html[data-native-live-overlay="true"],
+html[data-native-live-overlay="true"] body {
+  background: transparent !important;
+}
+html[data-native-live-overlay="true"] [data-native-surface="live"],
+html[data-native-live-overlay="true"] [data-native-surface="live"] [data-native-stage],
+html[data-native-live-overlay="true"] [data-native-pane] {
+  background: transparent !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

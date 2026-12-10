@@ -15,6 +15,11 @@ const path = require("node:path");
 const { ensureDir, isSafeId, nowIso, readJson, writeFileAtomic, writeJson } = require("./util.cjs");
 
 const SCHEME = "vault";
+
+/** Kasa içindeki düz dosya adı: harf, rakam, `-`, `_`, `.` (yol kaçışı yok). */
+function isSafeFile(name) {
+  return Boolean(name) && name.length <= 96 && /^[A-Za-z0-9._-]+$/.test(name) && !name.includes("..") && name !== "." && name !== "..";
+}
 const MAX_HTML_BYTES = 96 * 1024 * 1024;
 const MAX_REMOTE_ASSETS = 160;
 const MAX_REMOTE_SHEETS = 24;
@@ -24,19 +29,30 @@ const TRANSPARENT_PIXEL =
 
 /** Arşiv belgesine uygulanan sıkı politika: betik yok, dış istek yok. */
 const VAULT_CSP =
-  "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline' data:; " +
-  "font-src data:; media-src data: blob:; script-src 'none'; connect-src 'none'; " +
-  "frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
+  // `sandbox` (allow-scripts): arşiv betiği çalışabilir ama üst pencereyi
+  // başka adrese götüremez, form gönderemez; origin opak ve depolamasızdır.
+  "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; " +
+  "connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 
-/** Çalışma zamanı adresi (`vault://localhost/<id>/index.html`). */
+/**
+ * Çalışma zamanı adresi. Her kayıt **kendi origin'inde** açılır
+ * (`vault://<id>.localhost/index.html`): bir arşivdeki betik diğer arşivlerin
+ * depolamasına/çerezlerine erişemez. Kimlik DNS etiketi sınırını aşarsa eski
+ * yol biçimine düşer (protokol sunucusu iki biçimi de kabul eder).
+ */
 function pageUrl(id) {
   if (!isSafeId(id)) throw new Error("Geçersiz kasa kaydı");
-  return `${SCHEME}://localhost/${id}/index.html`;
+  return id.length <= 63
+    ? `${SCHEME}://${id.toLowerCase()}.localhost/index.html`
+    : `${SCHEME}://localhost/${id}/index.html`;
 }
 
 /** Adres çevrimdışı kasa sayfası mı? (TS tarafıyla aynı kural.) */
 function isVaultUrl(url) {
   const text = String(url || "");
+  if (/^vault:\/\/[a-z0-9_-]+\.localhost(?::\d+)?\//i.test(text)) return true;
+  if (/^https?:\/\/[a-z0-9_-]+\.(?:vault\.)?localhost(?::\d+)?\//i.test(text) && /\.localhost\//i.test(text)) return true;
   return (
     text.startsWith("vault://localhost/") ||
     text.startsWith("http://vault.localhost/") ||
@@ -47,7 +63,18 @@ function isVaultUrl(url) {
 /** Kasa adresinden kayıt kimliğini çıkarır. */
 function idFromUrl(url) {
   if (!isVaultUrl(url)) return null;
-  const rest = String(url).replace(/^[a-z]+:\/\/[^/]+\//i, "");
+  const text = String(url);
+  try {
+    const parsed = new URL(text);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "localhost" && host !== "vault.localhost") {
+      const id = host.split(".")[0];
+      if (isSafeId(id)) return id;
+    }
+  } catch {
+    /* yol biçimine düşülür */
+  }
+  const rest = text.replace(/^[a-z]+:\/\/[^/]+\//i, "");
   const id = rest.split("/")[0];
   return isSafeId(id) ? id : null;
 }
@@ -235,7 +262,13 @@ function createVault({ dir }) {
     return hits.length ? hits[0][1] : null;
   }
 
-  /** Protokol isteğini yanıtlar: `vault://localhost/<id>/<dosya>`. */
+  /**
+   * Protokol isteğini yanıtlar.
+   *
+   * HTML belgesi CSP ile döner; `assets/` altındaki CSS/JS/font/resim/medya
+   * dosyaları `file` olarak döner ve ana süreç bunları **Range** destekli akışla
+   * sunar (büyük MP4 ileri/geri sarılabilir).
+   */
   function serve(requestUrl) {
     let parsed;
     try {
@@ -244,16 +277,35 @@ function createVault({ dir }) {
       return { status: 400, body: "Bad request", mime: "text/plain" };
     }
 
-    const id = idFromUrl(`${SCHEME}://${parsed.host}/${parsed.pathname.slice(1)}`);
+    const id = idFromUrl(requestUrl);
     if (!id) return { status: 404, body: "Not found", mime: "text/plain" };
 
-    const rest = parsed.pathname.replace(/^\/+/, "").split("/").slice(1).join("/") || "index.html";
-    const safeName = rest.split("/").pop();
-    if (!safeName || safeName.includes("..")) {
+    const hostId = parsed.hostname.toLowerCase().replace(/\.localhost$/, "");
+    let rest;
+    if (hostId && hostId !== "localhost" && hostId !== "vault.localhost" && hostId !== "vault") {
+      rest = parsed.pathname.replace(/^\/+/, "");
+    } else {
+      rest = parsed.pathname.replace(/^\/+/, "").split("/").slice(1).join("/");
+    }
+    rest = rest || "index.html";
+
+    const segments = rest.split("/").filter(Boolean);
+    if (!segments.length || segments.length > 2) {
       return { status: 400, body: "Bad request", mime: "text/plain" };
     }
+    if (segments.some((segment) => !isSafeFile(segment))) {
+      return { status: 400, body: "Bad request", mime: "text/plain" };
+    }
+    if (segments.length === 2 && segments[0] !== "assets") {
+      return { status: 404, body: "Not found", mime: "text/plain" };
+    }
+    // Kök dizinde yalnızca belge sunulur; `meta.json` gibi iç dosyalar kapalı.
+    if (segments.length === 1 && segments[0] !== "index.html") {
+      return { status: 404, body: "Not found", mime: "text/plain" };
+    }
 
-    const file = path.join(entryDir(id), safeName);
+    const file = path.join(entryDir(id), ...segments);
+    const isHtml = segments.length === 1 && segments[0].endsWith(".html");
     let body;
     try {
       body = fs.readFileSync(file);
@@ -261,9 +313,8 @@ function createVault({ dir }) {
       return { status: 404, body: "Not found", mime: "text/plain" };
     }
 
-    const isHtml = safeName.endsWith(".html");
-    const mime = isHtml ? "text/html; charset=utf-8" : guessMime(safeName);
-    if (!isHtml) return { status: 200, body, mime };
+    const mime = isHtml ? "text/html; charset=utf-8" : guessMime(segments[segments.length - 1]);
+    if (!isHtml) return { status: 200, file, mime };
 
     const text = body.toString("utf8");
     const withCsp = text.includes("Content-Security-Policy")

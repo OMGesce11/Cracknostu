@@ -72,7 +72,7 @@ type ToolbarProps = {
   onMergeWindows: () => void;
   /* Bölünmüş ekran */
   splitActive: boolean;
-  onSplit: (mode: Orientation | "grid") => void;
+  onSplit: (mode: Orientation | "grid" | "all" | "selected") => void;
   onUnsplit: () => void;
   /* Element zapper */
   zapperSite: string;
@@ -591,7 +591,7 @@ export function Toolbar({
             <div
               role="menu"
               aria-label="Bölme seçenekleri"
-              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[186px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[260px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
             >
               <SplitItem
                 icon={Columns2}
@@ -617,6 +617,12 @@ export function Toolbar({
                   onSplit("grid");
                 }}
               />
+              <SplitItem icon={LayoutGrid} label="Açık Olan Tüm Sekmeleri Böl" onClick={() => {
+                setSplitOpen(false); onSplit("all");
+              }} />
+              <SplitItem icon={Columns2} label="Seçilen Sekmeleri Böl…" onClick={() => {
+                setSplitOpen(false); onSplit("selected");
+              }} />
               {splitActive && (
                 <>
                   <div className="my-1 h-px bg-ink/10" />

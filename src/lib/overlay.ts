@@ -1,16 +1,7 @@
 /**
- * Açılır katman (overlay) kaydı — **saf görünürlük**.
- *
- * Tauri'nin yerel alt webview'leri ana arayüzün **üstünde** çizilir; bu yüzden
- * sayfa açıkken açılan bir menü/popover alt webview'in arkasında kalır.
- *
- * Kural tek ve basittir: **herhangi bir katman açıkken sayfa gizlenir, kapandığı
- * an yeniden görünür.** Sayfa hiçbir zaman aşağı kaydırılmaz, yüksekliği
- * kısaltılmaz, hiçbir pay (inset/offset) hesaplanmaz — böylece üstte boş bir
- * şerit kalması imkânsızdır.
- *
- * Her bileşen kendi katmanını kimlikle bildirir; bileşen kapanınca (veya
- * `open` false olunca) kayıt **otomatik** silinir.
+ * Menü/popover/modal kaydı. Electron saydam UI WebContentsView'ini canlı
+ * sayfaların üstüne taşır; ekran görüntüsü, gizleme veya yerleşim kayması yok.
+ * Her katman kapanınca kaydı otomatik silinir.
  */
 import { useEffect, useSyncExternalStore } from "react";
 

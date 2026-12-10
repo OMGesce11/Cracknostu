@@ -69,8 +69,8 @@ export function SplitStage({
   const showHorizontalDivider = rects.length === 4 || (rects.length === 2 && orientation === "horizontal");
 
   // Ayırıcı, ilk panelin bittiği yerde (boşluğun içinde) durur.
-  const dividerX = rects[0].width;
-  const dividerY = rects[0].height;
+  const dividerX = rects[0]?.width ?? 0;
+  const dividerY = rects[0]?.height ?? 0;
 
   return (
     <div
@@ -85,6 +85,7 @@ export function SplitStage({
         return (
           <div
             key={tab.id}
+            data-native-pane
             data-pane={index}
             data-tab={tab.id}
             style={{
@@ -126,7 +127,7 @@ export function SplitStage({
         />
       )}
 
-      {rects.length > 1 && (
+      {rects.length > 1 && rects.length <= 4 && (
         <div
           aria-hidden
           style={{

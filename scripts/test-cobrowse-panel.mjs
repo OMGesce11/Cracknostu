@@ -145,6 +145,7 @@ const makeApi = (patch = {}) => {
 };
 
 const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, { api, onClose: () => {} }));
+const friendsSource = fs.readFileSync(path.join(root, "src", "components", "FriendsPanel.tsx"), "utf8");
 
 /* --------------------------- 1. kapalı hâl --------------------------- */
 
@@ -158,16 +159,27 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
   check("panel: oda kodu girişi", html.includes('placeholder="CRK-XXXX-XX"') && html.includes("data-cobrowse-join"));
   check("panel: site yönlendirmesi", html.includes("cracknostu.pages.dev"));
   check(
-    "panel: doğrudan bağlantı bölümü (yedek kod yolu)",
-    html.includes("Doğrudan bağlantı") &&
-      html.includes("data-cobrowse-direct-host") &&
-      html.includes("data-cobrowse-offer-input") &&
-      html.includes("data-cobrowse-direct-join"),
+    "panel: doğrudan bağlantı/offer-answer kutuları kaldırıldı",
+    !html.includes("Doğrudan bağlantı") &&
+      !html.includes("data-cobrowse-direct") &&
+      !html.includes("data-cobrowse-offer") &&
+      !html.includes("CRK-DIRECT") &&
+      !html.includes("Otomatik arkadaş eşleşmesi"),
+    html.slice(0, 140),
   );
   check("panel: hazır değilken yeşil rozet yok", !html.includes("data-cobrowse-ready"));
   check(
-    "panel: mikrofon/ekran izni gerekmez açıklaması",
-    html.includes("mikrofon ve ekran izni gerekmez"),
+    "panel: oda sadeleştirmesi korunur",
+    html.includes("Ortak Tarayıcı Başlat") && html.includes("Oda Koduyla Katıl") && html.includes("data-cobrowse-join"),
+    html.slice(0, 140),
+  );
+  check(
+    "panel: Arkadaşlarım bölümü (CRK kodu + dosya/ses/davet) korunur",
+    friendsSource.includes("Arkadaşlarım") &&
+      friendsSource.includes("CRK") &&
+      friendsSource.includes("Dosya Gönder") &&
+      friendsSource.includes("Sesli Ara") &&
+      friendsSource.includes("Davet Et"),
   );
 }
 
@@ -210,7 +222,7 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
   );
 }
 
-/* ------------------- 2b. doğrudan bağlantı (host) --------------------- */
+/* ------------------- 2b. teknik kutular hiçbir durumda yok ------------ */
 
 {
   const offer = "CRK-DIRECT-1.eyJ2IjoxLCJraW5kIjoib2ZmZXIifQ";
@@ -219,25 +231,12 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
     direct: { ...directIdle, state: "waiting", role: "host", offerCode: offer },
   });
   const html = render(api);
-  check(
-    "doğrudan host: teklif kodu + kopyala + yanıt girişi",
-    html.includes("data-cobrowse-offer-code") &&
-      html.includes("data-cobrowse-copy-offer") &&
-      html.includes("data-cobrowse-answer-input") &&
-      html.includes("data-cobrowse-apply-answer"),
-  );
-  check("doğrudan host: hazır durumu yeşil rozetle", html.includes("data-cobrowse-ready"));
-  check(
-    "doğrudan host: yanıt bekleniyor açıklaması",
-    html.includes("Bağlantıya Hazır") && html.includes("teklif kodunu"),
-  );
+  check("doğrudan host: teknik kod arayüzde yok", !html.includes("CRK-DIRECT") && !html.includes(offer));
+  check("doğrudan host: teklif/yanıt girişi yok", !html.includes("data-cobrowse-answer-input") && !html.includes("data-cobrowse-apply-answer"));
 }
-
-/* ------------------- 2c. doğrudan bağlantı (konuk) -------------------- */
 
 {
   const answer = "CRK-DIRECT-1.eyJ2IjoxLCJraW5kIjoiYW5zd2VyIn0";
-  const frame = "data:image/jpeg;base64,AAAA";
   const { api } = makeApi({
     name: "Mert",
     direct: {
@@ -246,26 +245,12 @@ const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, 
       role: "guest",
       answerCode: answer,
       peerName: "Ada",
-      frame,
+      frame: "data:image/jpeg;base64,AAAA",
     },
   });
   const html = render(api);
-  check(
-    "doğrudan konuk: yanıt kodu + kopyala",
-    html.includes("data-cobrowse-answer-code") && html.includes("data-cobrowse-copy-answer"),
-  );
-  check(
-    "doğrudan konuk: 👤 2 Kişi sayacı ve karşı taraf adı",
-    html.includes("2 Kişi") && html.includes("Ada"),
-  );
-  check(
-    "doğrudan konuk: canlı sekme karesi gösterilir",
-    html.includes("data-cobrowse-frame") && html.includes("canlı sekme"),
-  );
-  check(
-    "doğrudan konuk: bağlantıyı kapatma düğmesi",
-    html.includes("data-cobrowse-direct-leave"),
-  );
+  check("doğrudan konuk: yanıt kodu/kopyalama yok", !html.includes("data-cobrowse-answer-code") && !html.includes("data-cobrowse-copy-answer"));
+  check("doğrudan konuk: ayrı doğrudan panel yok", !html.includes("data-cobrowse-direct-leave") && !html.includes("data-cobrowse-frame"));
 }
 
 /* ----------------------- 3. tarayıcıda gezinti ------------------------ */
