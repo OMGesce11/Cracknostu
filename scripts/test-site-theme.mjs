@@ -281,3 +281,34 @@ test("videolar: dört pencere gerçek mp4 oynatıcı", () => {
   assert.match(css, /\.demo-video \{[\s\S]*?object-fit: cover/);
   assert.match(app, /frame\.classList\.add\("has-video"\)/);
 });
+
+test("vitrin: P2P, ortak oda ve uzantı önizlemeleri içerik ve durumla dolu", () => {
+  for (const token of [
+    'data-demo="p2p"',
+    "gece-yolculugu.png",
+    "WebRTC DataChannel",
+    'data-demo="cobrowse"',
+    "room-cursor--ahmet",
+    "room-cursor--zeynep",
+    "DTLS-SRTP · Şifreli ses",
+    'data-demo="extensions"',
+    "uBlock Origin",
+    "Dark Reader",
+    "201 ince ayar · canlı önizleme",
+  ]) {
+    assert.ok(html.includes(token), `önizleme ayrıntısı eksik: ${token}`);
+  }
+  assert.equal(/class="browser-body" style=/.test(html), false, "vitrinlerde satır içi stil kalmamalı");
+  assert.match(css, /\.browser\.spotlight-card:hover::after/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.room-cursor/);
+  assert.match(app, /querySelectorAll\("\.browser"\)/);
+  assert.match(app, /event\.pointerType === "touch"/);
+});
+
+test("sahneler: önceki piksel katmanı ile kesintisiz geçiş yapılır", () => {
+  assert.match(html, /id="sunset-previous" class="hero-canvas hero-canvas--previous"/);
+  assert.match(app, /previousCtx\.drawImage\(canvas, 0, 0\)/);
+  assert.match(css, /\.hero-canvas--previous\.is-visible \{[\s\S]*?opacity: 1/);
+  assert.match(css, /\.hero-canvas\.is-scene-hidden \{[\s\S]*?opacity: 0/);
+  assert.match(css, /\.hero-canvas \{[\s\S]*?transition: opacity 760ms var\(--ease-slide\)/);
+});
