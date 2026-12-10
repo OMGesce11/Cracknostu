@@ -108,8 +108,8 @@ check("saf yardımcılar: eşik/geçmiş isteği korunur", locationTs.includes("
 
 check("overlay: kaydırma hesabı yok", !overlayTs.includes("overlayInset") && !overlayTs.includes("OVERLAY_DEFAULT_SHIFT"));
 check("overlay: panel ölçümü yok", !overlayTs.includes("setOverlayBottom") && !overlayTs.includes("useOverlayPanel"));
-check("App: menü açıkken webview gizlenir", appTsx.includes("visible: !overlay.open"));
-check("App: menü kapanınca geri gelir", appTsx.includes("webviewVisible={!overlay.open"));
+check("App: menü açıkken sayfa canlı kalır (gizlenmez)", appTsx.includes("visible: !shellScreen && !turbo.recovery") && appTsx.includes("overlay: overlay.open"));
+check("App: menü kapanınca düzen yeniden uygulanır", appTsx.includes("webviewVisible={!shellScreen"));
 check("App: yerleşim payı eklenmez", !appTsx.includes("menuInset") && !appTsx.includes("bottomInset"));
 
 /* ------------------------- Belge ------------------------- */

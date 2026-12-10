@@ -9,7 +9,6 @@ import {
   ScreenShareOff,
   UserRound,
   Users,
-  Wifi,
   X,
 } from "lucide-react";
 import { cn } from "../lib/utils";
@@ -51,11 +50,7 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
   const connecting = state.status === "connecting";
   const isHost = state.role === "host";
   const participants = sortParticipants(state.participants);
-  const direct = api.direct;
-  const directLive = direct.state === "ready";
-  /** Sinyal hazır: oda gerçekten kurulabildi (mikrofon aranmaz). */
-  const signalReady = state.signalReady || directLive || direct.state === "waiting";
-  const directBusy = api.busy === "host" || api.busy === "join";
+  const signalReady = state.signalReady;
 
   const copy = async (text: string, label: string) => {
     const ok = await copyText(text);
@@ -128,183 +123,6 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
       />
       {api.friends && <FriendConnections api={api.friends} />}
 
-      <section
-        className="rounded-xl bg-surface/70 p-2.5 ring-1 ring-ink/10"
-        aria-label="Doğrudan bağlantı"
-      >
-        <div className="flex items-center gap-1.5">
-          <Wifi size={11} strokeWidth={1.5} className="text-accent" aria-hidden />
-          <span className="text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
-            Doğrudan bağlantı
-          </span>
-          <span className="ml-auto text-[calc(9.5px*var(--cn-text))] text-inkmuted/70">
-            sinyal sunucusuz
-          </span>
-        </div>
-
-        <p
-          data-cobrowse-direct-state
-          className={cn(
-            "mt-1.5 rounded-lg px-2 py-1 text-[calc(9.5px*var(--cn-text))] leading-snug",
-            directLive
-              ? "bg-[#d7efe1] text-[#14503a]"
-              : direct.state === "error"
-                ? "bg-[#f6e2e2] text-[#7a1d24]"
-                : "bg-panel/60 text-inkmuted/80",
-          )}
-        >
-          {direct.state === "idle" &&
-            "Sinyal sunucusu engelliyse kodu elle taşıyın: mikrofon ve ekran izni gerekmez."}
-          {direct.state === "waiting" && "Bağlantıya Hazır ✓ — teklif kodunu karşı tarafa iletin."}
-          {direct.state === "gathering" && "Ağ adresleri toplanıyor…"}
-          {direct.state === "connecting" && "Bağlantı kuruluyor — yanıt kodunu girin."}
-          {directLive &&
-            `👤 2 Kişi · ${direct.peerName || "karşı taraf"} bağlı — imleçler ve canlı görüntü akıyor.`}
-          {direct.state === "error" && (direct.error ?? "Bağlantı kurulamadı")}
-        </p>
-
-        {direct.role === null && (
-          <>
-            <button
-              type="button"
-              onClick={() => void api.startDirectHost()}
-              disabled={directBusy}
-              data-cobrowse-direct-host
-              className={cn(
-                "mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/12 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/18 active:scale-[0.99]",
-                directBusy && "pointer-events-none opacity-60",
-              )}
-            >
-              {api.busy === "host" ? (
-                <LoaderCircle size={11} strokeWidth={1.5} className="animate-spin" />
-              ) : (
-                <Wifi size={11} strokeWidth={1.5} />
-              )}
-              Doğrudan Oda Aç
-            </button>
-
-            <p className="mt-1.5 text-center text-[calc(9.5px*var(--cn-text))] text-inkmuted/70">
-              veya teklif kodunu yapıştır
-            </p>
-            <div className="mt-1 flex items-center gap-1.5">
-              <input
-                value={joinCode}
-                onChange={(event) => setJoinCode(event.target.value)}
-                placeholder="CRK-DIRECT-1.…"
-                spellCheck={false}
-                aria-label="Doğrudan teklif kodu"
-                data-cobrowse-offer-input
-                className="h-8 min-w-0 flex-1 select-text rounded-lg bg-panel px-2 font-mono text-[calc(10px*var(--cn-text))] text-ink outline-none ring-1 ring-ink/10 placeholder:text-inkmuted/50 focus:ring-accent/40"
-              />
-              <button
-                type="button"
-                onClick={() => void api.joinDirectRoom(joinCode.trim())}
-                disabled={!joinCode.trim() || directBusy}
-                data-cobrowse-direct-join
-                className={cn(
-                  "h-8 shrink-0 rounded-lg bg-accent/12 px-2.5 text-[calc(10.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/18",
-                  (!joinCode.trim() || directBusy) && "pointer-events-none opacity-40",
-                )}
-              >
-                Katıl
-              </button>
-            </div>
-          </>
-        )}
-
-        {direct.role === "host" && direct.offerCode && (
-          <div className="mt-1.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[calc(10px*var(--cn-text))] font-semibold text-ink">
-                Teklif kodu
-              </span>
-              <button
-                type="button"
-                onClick={() => void copy(direct.offerCode, "Teklif kodu")}
-                data-cobrowse-copy-offer
-                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[calc(9.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/10"
-              >
-                Kopyala
-              </button>
-            </div>
-            <textarea
-              readOnly
-              value={direct.offerCode}
-              data-cobrowse-offer-code
-              rows={2}
-              className="mt-1 w-full resize-none select-text break-all rounded-lg bg-panel px-2 py-1 font-mono text-[calc(9px*var(--cn-text))] text-inkmuted outline-none ring-1 ring-ink/10"
-            />
-            <div className="mt-1 flex items-center gap-1.5">
-              <input
-                value={joinCode}
-                onChange={(event) => setJoinCode(event.target.value)}
-                placeholder="Yanıt kodunu yapıştır"
-                spellCheck={false}
-                aria-label="Doğrudan yanıt kodu"
-                data-cobrowse-answer-input
-                className="h-8 min-w-0 flex-1 select-text rounded-lg bg-panel px-2 font-mono text-[calc(10px*var(--cn-text))] text-ink outline-none ring-1 ring-ink/10 placeholder:text-inkmuted/50 focus:ring-accent/40"
-              />
-              <button
-                type="button"
-                onClick={() => void api.applyDirectAnswer(joinCode.trim())}
-                disabled={!joinCode.trim() || directBusy}
-                data-cobrowse-apply-answer
-                className={cn(
-                  "h-8 shrink-0 rounded-lg bg-accent/12 px-2.5 text-[calc(10.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/18",
-                  (!joinCode.trim() || directBusy) && "pointer-events-none opacity-40",
-                )}
-              >
-                Bağla
-              </button>
-            </div>
-          </div>
-        )}
-
-        {direct.role === "guest" && direct.answerCode && (
-          <div className="mt-1.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[calc(10px*var(--cn-text))] font-semibold text-ink">
-                Yanıt kodu
-              </span>
-              <button
-                type="button"
-                onClick={() => void copy(direct.answerCode, "Yanıt kodu")}
-                data-cobrowse-copy-answer
-                className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[calc(9.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/10"
-              >
-                Kopyala
-              </button>
-            </div>
-            <textarea
-              readOnly
-              value={direct.answerCode}
-              data-cobrowse-answer-code
-              rows={2}
-              className="mt-1 w-full resize-none select-text break-all rounded-lg bg-panel px-2 py-1 font-mono text-[calc(9px*var(--cn-text))] text-inkmuted outline-none ring-1 ring-ink/10"
-            />
-          </div>
-        )}
-
-        {direct.frame && (
-          <img
-            src={direct.frame}
-            alt="Oda sahibinin canlı sekmesi"
-            data-cobrowse-frame
-            className="mt-1.5 w-full rounded-lg ring-1 ring-ink/10"
-          />
-        )}
-
-        {direct.role !== null && (
-          <button
-            type="button"
-            onClick={api.leaveDirect}
-            data-cobrowse-direct-leave
-            className="mt-1.5 w-full rounded-lg bg-ink/6 px-2 py-1 text-[calc(10px*var(--cn-text))] font-semibold text-inkmuted transition hover:bg-ink/10 hover:text-ink"
-          >
-            Doğrudan bağlantıyı kapat
-          </button>
-        )}
-      </section>
 
       {!live ? (
         <section className="rounded-xl bg-surface/70 p-2.5 ring-1 ring-ink/10" aria-label="Oda">
@@ -356,6 +174,7 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
               onClick={() => void api.joinRoom(joinCode)}
               disabled={!normalizeRoomCode(joinCode) || Boolean(api.busy)}
               data-cobrowse-join
+              aria-label="Oda Koduyla Katıl"
               className={cn(
                 "h-8 shrink-0 rounded-lg bg-accent/12 px-2.5 text-[calc(10.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/18",
                 (!normalizeRoomCode(joinCode) || api.busy) && "pointer-events-none opacity-40",

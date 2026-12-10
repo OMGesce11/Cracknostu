@@ -67,7 +67,6 @@ import {
   onMergeTabs,
   hibernateTab,
   onEvent,
-  type TabSnapshotRect,
   onHtmlFullscreen,
   onTabEvent,
   reloadTabWebview,
@@ -211,15 +210,6 @@ export default function App() {
    * pencereyi %100 doldurur. `ESC`/çıkış anında ana süreç `false` yayar.
    */
   const [htmlFullscreen, setHtmlFullscreen] = useState(false);
-  /**
-   * Menü/popover açılırken **gizlenen sayfanın son görüntüsü**.
-   *
-   * Native `WebContentsView` katmanı HTML'in üstüne çizildiği için menü
-   * açılınca gizlenmek zorunda; sayfa boş kalmasın diye ana süreç menü
-   * açılmadan hemen önce `capturePage()` alır ve bu katman o donmuş kareyi
-   * gösterir. Menü kapanıp sayfa geri gelince katman temizlenir.
-   */
-  const [snapshotRects, setSnapshotRects] = useState<TabSnapshotRect[]>([]);
   const [seal, setSeal] = useState<SealStatus | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(true);
@@ -316,8 +306,8 @@ export default function App() {
   /**
    * Açık katmanlar (menü/popover/modal).
    *
-   * Menü açıkken sayfa **gizlenmez**: `tab_sync` dikdörtgeni menünün alt
-   * kenarından başlatılır. Yalnızca tam ekran modal (ayarlar) `hide` ister.
+   * Electron'da saydam arayüz görünümü üste alınır; sayfanın dikdörtgeni,
+   * görünürlüğü ve çalışan oynatıcısı değişmez.
    */
   const overlay = useOverlayState();
 
@@ -352,14 +342,9 @@ export default function App() {
    * sekmenin webview'i kapatılır (hafif uyku).
    */
   const backgroundSince = useRef<Record<string, number>>({});
-  /**
-   * En son gönderilen yerleşimin imzası ve zamanı.
-   *
-   * Yerleşim artık **anında** (gecikmesiz) gönderiliyor; aynı geometrinin her
-   * karede yeniden yazılmasını önlemek için 400 ms içinde tekrarlanan özdeş
-   * istek atlanır. Daha sonraki her istek yine gönderilir (kendini onarma).
-   */
-  const lastSync = useRef<{ signature: string; at: number }>({ signature: "", at: 0 });
+  /** Özdeş yerleşim, ne kadar zaman geçerse geçsin IPC'ye tekrar yazılmaz. */
+  const lastSync = useRef("");
+  const lastActiveLayout = useRef<string | null>(null);
   /**
    * Webview'in yeniden kurulması gerektiğinde artırılır. Panel eşitlemesi bu
    * sayaca bağlıdır; böylece sekme durumu değişmese bile alt webview anında
@@ -367,7 +352,7 @@ export default function App() {
    */
   const [wakeNonce, setWakeNonce] = useState(0);
   const bumpWake = useCallback(() => {
-    lastSync.current = { signature: "", at: 0 };
+    lastSync.current = "";
     setWakeNonce((value) => value + 1);
   }, []);
   const tabsRef = useRef(browser.tabs);
@@ -985,7 +970,14 @@ export default function App() {
 
   /* ---------- Tauri olayları ---------- */
   const handleTabEvent = useCallback(
-    (event: { label: string; kind: string; url: string; title: string }) => {
+    (event: { label: string; kind: string; url: string; title: string; active?: boolean }) => {
+      if (event.kind === "created") {
+        if (!tabsRef.current.some((tab) => tab.label === event.label)) {
+          renderedUrl.current[event.label] = event.url;
+          newTab(event.url, event.title || undefined, { label: event.label, active: event.active !== false });
+        }
+        return;
+      }
       if (event.kind === "new-window") {
         if (event.url) {
           setVaultOpen(false);
@@ -1004,6 +996,13 @@ export default function App() {
       if (!tab) return;
 
       switch (event.kind) {
+        case "closed":
+          closeTab(tab.id);
+          return;
+        case "selected":
+        case "focus":
+          browser.activate(tab.id);
+          return;
         case "navigate": {
           // Adres yalnızca geçerli bir http(s) adresi ise yazılır.
           if (!event.url || !isTrackableUrl(event.url)) break;
@@ -1049,7 +1048,7 @@ export default function App() {
           break;
       }
     },
-    [pageUrl, replaceUrl, syncUrl, setLoading, setTitle, newTab, notify],
+    [pageUrl, replaceUrl, syncUrl, setLoading, setTitle, newTab, closeTab, browser.activate, notify],
   );
 
   useEffect(() => onTabEvent(handleTabEvent), [handleTabEvent]);
@@ -1285,6 +1284,16 @@ export default function App() {
   const aiLayout = geometry;
   const paneRects = geometry.rects;
 
+  const paneSources = JSON.stringify(paneTabs.map(({ label, url }) => ({ label, url })));
+  const shellScreen = vaultOpen || internalActive || !activeUrl || section !== null;
+  useEffect(() => {
+    const root = document.documentElement;
+    if ((window as unknown as { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron" && overlay.open && !shellScreen && !turbo.recovery) {
+      root.dataset.nativeLiveOverlay = "true";
+    } else delete root.dataset.nativeLiveOverlay;
+    return () => { delete root.dataset.nativeLiveOverlay; };
+  }, [overlay.open, shellScreen, turbo.recovery]);
+
   /* ---------- Sekme webview senkronizasyonu ---------- */
   /**
    * Alt webview'leri yerleştirir.
@@ -1325,21 +1334,15 @@ export default function App() {
       // başlar ve pencerenin en altına kadar uzanır.
       const topInset = live.y;
 
-      // Kasa kitaplığı içerik alanını kaplar: sekmeler tamamen gizlenir.
-      if (vaultOpen) {
-        void syncTab({ panes: [], visible: false, focus: null, topInset });
-        return;
-      }
-
       // 2) Geometri: canlı alanla yeniden üretilir (yalnızca bölünmüş ekran
       //    için; tek panelde sonuç tam olarak `live` dikdörtgenidir).
       const stage = paneGeometry({ width: live.width, height: live.height });
       const stagePanes = stage.rects;
 
-      let focusLabel: string | null = null;
+      const activeChanged = lastActiveLayout.current !== activeLabel;
       const panes: PaneLayout[] = [];
-
-      paneTabs.forEach((tab, index) => {
+      const sources = JSON.parse(paneSources) as { label: string; url: string | null }[];
+      sources.forEach((tab, index) => {
         const paneRect = stagePanes[index];
         if (!paneRect || !tab.url) return;
         // Dahili sayfalar (cracknostu://, chrome://) React ile çizilir:
@@ -1361,7 +1364,6 @@ export default function App() {
         const navigate = renderedUrl.current[tab.label] !== tab.url;
         if (navigate) {
           renderedUrl.current[tab.label] = tab.url;
-          focusLabel = tab.label;
         }
         panes.push({ label: tab.label, url: tab.url, navigate, ...placed });
       });
@@ -1383,26 +1385,22 @@ export default function App() {
         }
       }
 
-      const tabLabels = panes.filter((pane) => pane.label !== aiLabel).map((pane) => pane.label);
-
       const request = {
         panes,
-        // Yalnızca tam ekran modal (ayarlar) sayfayı gizler. Menü ve
-        // popover'larda sayfa görünür kalır; paneller menünün altına kayar.
-        // Menü/popover açıkken sayfa **aşağı kaydırılmaz**, yalnızca gizlenir;
-        // menü kapanınca aynı dikdörtgende anında geri gelir.
-        visible: !overlay.open && !vaultOpen && !turbo.recovery && !internalActive,
-        // Menü/popover açılıyor: paneller gizlenmeden önce son kare yakalanır.
-        snapshot: overlay.open,
-        focus: focusLabel ?? (tabLabels.length === 1 ? tabLabels[0] : null),
+        visible: !shellScreen && !turbo.recovery,
+        overlay: overlay.open,
+        suspendMedia: shellScreen || Boolean(turbo.recovery),
+        active: activeLabel,
+        // Yalnızca gerçek sekme seçimi odak ister; geometri, istatistik veya
+        // Duck.ai güncellemesi focus/blur üretmez. Popup kapanışı da çalmaz.
+        focus: activeChanged && !shellScreen ? activeLabel : null,
         topInset,
       };
-
-      // Aynı yerleşim 400 ms içinde tekrar tekrar yazılmaz (IPC boşa gitmez).
-      const signature = JSON.stringify(request);
-      const now = Date.now();
-      if (signature === lastSync.current.signature && now - lastSync.current.at < 400) return;
-      lastSync.current = { signature, at: now };
+      const signature = JSON.stringify({ ...request, focus: null, panes: panes.map(({ navigate: _navigate, ...pane }) => pane) });
+      if (signature === lastSync.current) return;
+      lastSync.current = signature;
+      // Menü açıkken sekme değiştiyse odak menü kapanınca uygulanır.
+      lastActiveLayout.current = overlay.open ? lastActiveLayout.current : activeLabel;
 
       void syncTab(request);
     };
@@ -1416,7 +1414,8 @@ export default function App() {
     };
   }, [
     paneGeometry,
-    paneTabs,
+    paneSources,
+    shellScreen,
     rect,
     overlay.open,
     vaultOpen,
@@ -1553,13 +1552,21 @@ export default function App() {
 
   const handleHome = useCallback(() => {
     setVaultOpen(false);
-    goHome();
-  }, [goHome]);
+    // Kabuk ana sayfası açık belgeyi değiştirmez: eski sekme/medya korunur.
+    if (activeUrl) newTab();
+    else goHome();
+  }, [activeUrl, newTab, goHome]);
 
   /* ---------- Bölme / pencere eylemleri ---------- */
   const handleSplit = useCallback(
-    (mode: Orientation | "grid") => {
+    (mode: Orientation | "grid" | "all" | "selected") => {
       setVaultOpen(false);
+      if (mode === "selected") { setSplitPickerOpen(true); return; }
+      if (mode === "all") {
+        if (browser.tabs.length < 2) { notify("Bölmek için en az iki sekme gerekli", "error"); return; }
+        browser.splitAll();
+        return;
+      }
       if (mode === "grid") {
         if (browser.tabs.length < 2) {
           notify("Izgara için en az iki sekme gerekli", "error");
@@ -1860,9 +1867,10 @@ export default function App() {
       setSection(null);
       setLibraryTab(null);
       if (browser.panes.length > 1) browser.unsplit();
-      // Chrome davranışı: dahili sayfa **açık sekmede** açılır (gezinme
-      // geçmişine eklenir); tekrar açmak sekme çoğaltmaz.
-      browser.navigate(url);
+      // Açık web belgesi ayarlara giderken kaybolmaz/yüklenmez. Aynı sekmeye
+      // dönünce bellekteki oynatıcı tam kaldığı yerde devam edebilir.
+      if (browser.activeTab.url && !pageForUrl(browser.activeTab.url)) browser.newTab(url);
+      else browser.navigate(url);
     },
     [browser],
   );
@@ -2099,30 +2107,6 @@ export default function App() {
       if (payload?.action) runShortcut(payload.action);
     });
   }, [runShortcut]);
-
-  /**
-   * **Donmuş sayfa görüntüsü** olayı (`tab-snapshot`).
-   *
-   * Ana süreç menü açılmadan önce görünür panelleri yakalar; `rects: []` ise
-   * sayfa yeniden göründüğü için katman kaldırılır.
-   */
-  useEffect(() => {
-    return onEvent<{ rects?: TabSnapshotRect[] }>("tab-snapshot", (payload) => {
-      const rects = Array.isArray(payload?.rects) ? payload.rects : [];
-      setSnapshotRects(
-        rects.filter(
-          (item): item is TabSnapshotRect =>
-            Boolean(item) &&
-            typeof item.dataUrl === "string" &&
-            item.dataUrl.startsWith("data:image/") &&
-            Number.isFinite(item.x) &&
-            Number.isFinite(item.y) &&
-            Number(item.width) > 0 &&
-            Number(item.height) > 0,
-        ),
-      );
-    });
-  }, []);
 
   // Dahili sayfa tek panelde tam sayfa çizilir; bölünmüş ekran kapatılır.
   useEffect(() => {
@@ -2432,12 +2416,12 @@ export default function App() {
         tabs={browser.tabs.map((t) => ({ id: t.id, title: t.title, url: t.url ?? "" }))}
         onClose={() => setSplitPickerOpen(false)}
         onSplitAll={() => {
-          browser.splitGrid();
+          setVaultOpen(false);
+          browser.splitAll();
         }}
         onSplitSelected={(ids) => {
-          if (ids.length >= 2) {
-            browser.splitWith(ids[0], "vertical");
-          }
+          setVaultOpen(false);
+          browser.splitSelected(ids);
         }}
       />
       <VideoExitDialog
@@ -2492,6 +2476,7 @@ export default function App() {
             içerikteki arka plan katmanından (z-0) her zaman üstte kalır. */}
         <main
           data-glass
+          data-native-surface={!shellScreen && !turbo.recovery ? "live" : undefined}
           data-page-anim={appearance.pageTransition}
           className={cn(
             "relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-content",
@@ -2576,37 +2561,7 @@ export default function App() {
             {/* İçerik alanının zemini sayfanın kendisiyle aynı renktedir:
                 alt webview bir an için henüz kurulmamışsa bile ekranda renkli
                 bir şerit/kart görünmez. */}
-            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-content">
-            {/* Menü açıkken gizlenen sayfanın **donmuş görüntüsü**: ekran bomboş
-                kalmaz (Chrome'daki popup katmanı gibi). Yalnızca panel açıkken
-                çizilir; sayfa geri gelince ana süreç `rects: []` yollar. */}
-            {overlay.open &&
-              !internalActive &&
-              !vaultOpen &&
-              !turbo.recovery &&
-              snapshotRects.length > 0 && (
-              <div
-                data-tab-snapshot
-                aria-hidden
-                className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-content"
-              >
-                {snapshotRects.map((frame) => (
-                  <img
-                    key={`${frame.label}:${frame.x}:${frame.y}`}
-                    src={frame.dataUrl}
-                    alt=""
-                    draggable={false}
-                    className="absolute select-none"
-                    style={{
-                      left: frame.x - rect.x,
-                      top: frame.y - rect.y,
-                      width: frame.width,
-                      height: frame.height,
-                    }}
-                  />
-                ))}
-              </div>
-            )}
+            <div data-native-stage className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-content">
             {turbo.recovery ? (
               <RecoveryScreen
                 offer={turbo.recovery.offer}
@@ -2675,7 +2630,7 @@ export default function App() {
                 availableWidth={rect.width}
                 onWidth={setAiWidth}
                 onClose={() => setAiOpen(false)}
-                webviewVisible={!overlay.open && !vaultOpen && !turbo.recovery && isTauriRuntime}
+                webviewVisible={!shellScreen && !turbo.recovery && isTauriRuntime}
               />
             )}
           </div>

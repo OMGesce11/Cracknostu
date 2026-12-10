@@ -140,3 +140,30 @@ test("kırpma: geçerli panel aynen korunur", () => {
   const pane = { x: 20, y: 120, width: 800, height: 500 };
   assert.deepEqual(clampPaneRect(pane, CONTENT), pane);
 });
+
+test("2/3/5/6/7 panel: yapay üst sınır yok, her panel sığar", () => {
+  for (const count of [2, 3, 4, 5, 6, 7, 9]) {
+    const rects = computePaneRects(count, "vertical", 0.5, 0.5, size);
+    assert.equal(rects.length, count, `${count} panel`);
+    for (const rect of rects) {
+      assert.ok(rect.width > 0 && rect.height > 0, `${count}: ${JSON.stringify(rect)}`);
+      assert.ok(rect.x >= 0 && rect.y >= 0, `${count}: negatif konum`);
+      assert.ok(rect.x + rect.width <= size.width + 1, `${count}: sağa taşma`);
+      assert.ok(rect.y + rect.height <= size.height + 1, `${count}: alta taşma`);
+    }
+    const keys = new Set(rects.map((rect) => `${rect.x}:${rect.y}`));
+    assert.equal(keys.size, count, `${count}: paneller üst üste binmemeli`);
+  }
+});
+
+test("5+ panel son satırı boşluk bırakmadan genişliği kullanır", () => {
+  const rects = computePaneRects(5, "vertical", 0.5, 0.5, size);
+  const last = rects[rects.length - 1];
+  assert.equal(last.x + last.width, size.width);
+  assert.equal(last.y + last.height, size.height);
+});
+
+test("bölme türü: 3+ her zaman ızgara", () => {
+  assert.equal(splitKind(5, "vertical"), "grid");
+  assert.equal(splitKind(6, "horizontal"), "grid");
+});

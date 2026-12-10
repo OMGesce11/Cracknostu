@@ -10,6 +10,7 @@ import {
   videoMimeFor,
   VIDEO_LOAD_TIMEOUT,
   VIDEO_LOADER_TITLE,
+  VIDEO_LOADER_HINT,
 } from "./videoBackground.ts";
 
 test("uzantı adres/sorgu parametrelerinden ayrıştırılır", () => {
@@ -71,7 +72,8 @@ test("zaman aşımı / kod çözme / eksik dosya mesajları ayrışır", () => {
 });
 
 test("katman metinleri Türkçe ve sabit", () => {
-  assert.ok(VIDEO_LOADER_TITLE.includes("Video arka planı hazırlanıyor"));
+  assert.equal(VIDEO_LOADER_TITLE, "⏳ Video Arka Planı Yükleniyor...");
+  assert.ok(VIDEO_LOADER_HINT.length > 0);
   assert.equal(videoLoaderName(""), "Video");
   assert.equal(videoLoaderName("  klip.mp4 "), "klip.mp4");
 });

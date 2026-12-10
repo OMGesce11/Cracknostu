@@ -31,6 +31,8 @@ const VAULT_PROGRESS_EVENT = "vault-progress";
 export function isVaultUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   return (
+    /^vault:\/\/[a-z0-9_-]+\.localhost\//i.test(url) ||
+    /^https?:\/\/[a-z0-9_-]+\.(?:vault\.)?localhost\//i.test(url) ||
     url.startsWith("vault://localhost/") ||
     url.startsWith("http://vault.localhost/") ||
     url.startsWith("https://vault.localhost/")
@@ -40,6 +42,16 @@ export function isVaultUrl(url: string | null | undefined): boolean {
 /** Kasa adresinden kayıt kimliğini çıkarır. */
 export function vaultIdFromUrl(url: string | null | undefined): string | null {
   if (!isVaultUrl(url) || !url) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "localhost" && host !== "vault.localhost") {
+      const label = host.split(".")[0];
+      if (/^[A-Za-z0-9_-]+$/.test(label)) return label;
+    }
+  } catch {
+    /* yol biçimine düşülür */
+  }
   const rest = url.replace(/^[a-z]+:\/\/[^/]+\//i, "");
   const id = rest.split("/")[0];
   return id && /^[A-Za-z0-9_-]+$/.test(id) ? id : null;
@@ -130,7 +142,7 @@ export async function deleteVaultEntry(id: string): Promise<{ ok: boolean; error
 export async function vaultPageUrl(id: string): Promise<string | null> {
   // Önizlemede gerçek dosya sunucusu yok; adres biçimini göstermek için
   // aynı şemayla sentetik bir adres üretilir.
-  if (!isTauriRuntime) return `vault://localhost/${id}/index.html`;
+  if (!isTauriRuntime) return `vault://${id.toLowerCase()}.localhost/index.html`;
   try {
     return await callCommand<string>("vault_page_url", { id });
   } catch {

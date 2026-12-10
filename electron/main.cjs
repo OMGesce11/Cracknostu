@@ -30,11 +30,15 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { Readable, Transform } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 const { pathToFileURL } = require("node:url");
 
 const {
   app,
   BrowserWindow,
+  BaseWindow,
+  WebContentsView,
   dialog,
   ipcMain,
   net,
@@ -42,6 +46,7 @@ const {
   safeStorage,
   session,
   shell,
+  webContents,
 } = require("electron");
 
 const util = require("./lib/util.cjs");
@@ -54,6 +59,7 @@ const {
   appendRemoteSheets,
   isVaultUrl,
   guessMime,
+  VAULT_CSP,
 } = require("./lib/vault.cjs");
 const { createTurbo, probe, failureCode } = require("./lib/turbo.cjs");
 const { createExtensions, parseSearch } = require("./lib/extensions.cjs");
@@ -65,6 +71,11 @@ const {
   sanitizeCursors,
   sanitizeAction,
 } = require("./lib/sites.cjs");
+const { fileResponse, importBackground } = require("./lib/media-files.cjs");
+const { createNetworkShield } = require("./lib/shield.cjs");
+const { buildArchive } = require("./lib/vault-archive.cjs");
+const { createChromeBridge } = require("./lib/chrome-bridge.cjs");
+const { randomUUID } = require("node:crypto");
 const { createTabManager } = require("./lib/tabs.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
 const { createP2PDownloads, trustedP2PUi } = require("./lib/p2p-downloads.cjs");
@@ -143,6 +154,12 @@ const listeners = new Map();
 const allowedAssets = new Set();
 let windowCounter = 0;
 let quitting = false;
+let chromeBridge = null;
+const shieldPausePath = path.join(dataDir(), "shield-paused.json");
+const networkShield = createNetworkShield({
+  loadPaused: () => util.readJson(shieldPausePath, {}),
+  savePaused: (value) => util.writeJson(shieldPausePath, value),
+});
 
 const scripts = createScripts({ dir: scriptsDir(), pagesDir: path.join(__dirname, "pages") });
 
@@ -194,9 +211,10 @@ const updater = createUpdater({
 const tabBundleFor = (url) => {
   const vaultUrl = (() => {
     const id = vault.idForUrl(url);
-    return id ? `vault://localhost/${id}/index.html` : null;
+    return id ? vault.pageUrl(id) : null;
   })();
 
+  if (isVaultUrl(url) || /^chrome-extension:/.test(url)) return { scripts: [], extensions: [] };
   const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }));
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
 
@@ -235,6 +253,43 @@ const TAB_PARTITION = "persist:cracknostu";
 /** Sekmelerle aynı oturum (uzantılar, popup'lar, izinler burada yaşar). */
 function sharedTabSession() {
   return session.fromPartition(TAB_PARTITION);
+}
+
+function parseTabUrl(raw) {
+  const text = String(raw || "").trim();
+  if (text === "about:blank") return new URL(text);
+  if (/^chrome-extension:/.test(text) && chromeBridge?.extensionFor(text)) return new URL(text);
+  return util.parseUrlInput(text);
+}
+
+function entryForContents(contents) {
+  return ownerOf(contents) || [...windows.values()].find((entry) => entry.tabs?.labelOf(contents)) || null;
+}
+
+function publishNativeTab(entry, label, active) {
+  const payload = { label, kind: "created", url: entry.tabs.currentUrl(label), title: "", active };
+  const ready = [...listeners.values()].some((listener) => listener.event === "tab-event" && listener.webContents === entry.win.webContents);
+  if (ready) emit("tab-event", payload, entry.label);
+  else entry.pendingTabs.set(label, payload);
+}
+
+function createNativeTab(entry, raw, active = true) {
+  const label = `native-${randomUUID()}`;
+  const url = parseTabUrl(raw || "about:blank").toString();
+  const contents = entry.tabs.createBackground(label, url);
+  publishNativeTab(entry, label, active);
+  return [contents, entry.win];
+}
+
+function openInTab(contents, details) {
+  const raw = String(details.url || "");
+  const entry = entryForContents(contents) || [...windows.values()].find((item) => !item.private && !item.win.isDestroyed());
+  const extension = chromeBridge?.extensionFor(contents.getURL());
+  const gesture = details.disposition !== "other" || Boolean(extension);
+  if (!entry || (!/^https?:\/\//i.test(raw) && !(extension && /^chrome-extension:/.test(raw)))) return { action: "deny" };
+  if (networkShield.blockPopup(contents, raw, gesture)) return { action: "deny" };
+  createNativeTab(entry, raw, details.disposition !== "background-tab");
+  return { action: "deny" };
 }
 
 /** Yüklü Chromium uzantılarını bu oturumda izler (id → uzantı adı). */
@@ -452,6 +507,16 @@ async function installCrxFromStore(id, notify = () => {}) {
 function addListener(webContents, event, key, target) {
   const id = `${webContents.id}:${key}:${event}`;
   listeners.set(id, { webContents, event, key, target });
+  if (event === "tab-event") {
+    const entry = ownerOf(webContents);
+    if (entry?.pendingTabs.size) setImmediate(() => {
+      if (webContents.isDestroyed()) return;
+      for (const [label, payload] of entry.pendingTabs) {
+        if (entry.tabs.has(label)) emit("tab-event", { ...payload, url: entry.tabs.currentUrl(label) }, entry.label);
+      }
+      entry.pendingTabs.clear();
+    });
+  }
   return key;
 }
 
@@ -497,7 +562,7 @@ function nextLabel() {
 function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}) {
   const finalLabel = label || (windows.has(MAIN_LABEL) ? nextLabel() : MAIN_LABEL);
 
-  const win = new BrowserWindow({
+  const win = new BaseWindow({
     width: 1360,
     height: 900,
     minWidth: 940,
@@ -509,19 +574,33 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     backgroundColor: "#0f1720",
     title: APP_NAME,
     autoHideMenuBar: true,
+  });
+  const shellView = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       spellcheck: false,
       backgroundThrottling: true,
     },
   });
+  shellView.setBackgroundColor("#00000000");
+  win.contentView.addChildView(shellView);
+  // BaseWindow'un kendine ait webContents'i yoktur; uygulamanın mevcut dar
+  // arayüz kimliği sözleşmesini aynı, gerçek UI WebContents'iyle koruyoruz.
+  Object.defineProperty(win, "webContents", { value: shellView.webContents });
+  const layoutShell = () => {
+    if (win.isDestroyed()) return;
+    const { width, height } = win.getContentBounds();
+    shellView.setBounds({ x: 0, y: 0, width, height });
+  };
+  layoutShell();
 
   const tabSession = session.fromPartition(isPrivate ? `temp:${finalLabel}` : TAB_PARTITION);
   tabSession.setSpellCheckerEnabled(false);
   registerProtocols(tabSession);
+  networkShield.install(tabSession);
 
   const entry = {
     label: finalLabel,
@@ -530,16 +609,33 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     urls: [],
     private: isPrivate,
     session: tabSession,
+    pendingTabs: new Map(),
     tabs: null,
   };
 
   entry.tabs = createTabManager({
     win,
+    shellView,
     session: tabSession,
     bundleFor: tabBundleFor,
     emit: (event, payload) => emit(event, payload, finalLabel),
     hooks: {
-      parseUrlInput: util.parseUrlInput,
+      parseUrlInput: parseTabUrl,
+      isExtensionUrl: (url) => Boolean(chromeBridge?.extensionFor(url)),
+      mediaPauseScript: scripts.read("media_pause.js"),
+      openWindow: openInTab,
+      onTabCreated: (contents, tabLabel) => {
+        networkShield.observe(contents);
+        if (!isPrivate && !tabLabel.startsWith("ai-")) chromeBridge?.bridge.addTab(contents, win);
+      },
+      onTabSelected: (contents, tabLabel) => {
+        if (!isPrivate && !tabLabel.startsWith("ai-")) chromeBridge?.bridge.selectTab(contents);
+      },
+      onTabClosed: (contents, tabLabel) => {
+        if (!isPrivate) chromeBridge?.bridge.removeTab(contents);
+        entry.pendingTabs.delete(tabLabel);
+        emit("tab-event", { kind: "closed", label: tabLabel, url: "", title: "" }, finalLabel);
+      },
       clampPaneArea: util.clampPaneArea,
       addressFor: util.addressFor,
       isMalwareHost,
@@ -578,6 +674,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   win.on("closed", () => void p2pDownloads.abortOwner(p2pOwner));
 
   win.on("resize", () => {
+    layoutShell();
     entry.tabs?.relayout();
     // Popup'ın çapası pencere içi pikseldi: taşınca/boyut değişince kapat.
     closeExtensionPopups();
@@ -598,6 +695,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       if (listener.webContents === win.webContents) listeners.delete(id);
     }
     windows.delete(finalLabel);
+    if (!win.webContents.isDestroyed()) win.webContents.close();
     if (isPrivate) {
       tabSession
         .clearStorageData()
@@ -607,7 +705,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     if (windows.size === 0 && !quitting) app.quit();
   });
 
-  win.once("ready-to-show", () => win.show());
+  win.webContents.once("did-finish-load", () => { if (!win.isDestroyed()) win.show(); });
 
   if (IS_DEV) {
     // `electron:dev` Vite ile aynı anda başlar; sunucu hazır olmadan gelen
@@ -615,7 +713,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     let attempts = 0;
     const loadDev = () => {
       attempts += 1;
-      win.loadURL(DEV_URL).catch(() => {});
+      win.webContents.loadURL(DEV_URL).catch(() => {});
     };
     win.webContents.on("did-fail-load", (_event, _code, _description, _url, isMainFrame) => {
       if (!isMainFrame || attempts >= 40) return;
@@ -623,14 +721,14 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     });
     loadDev();
   } else {
-    win.loadFile(path.join(ROOT, "dist", "index.html"));
+    win.webContents.loadFile(path.join(ROOT, "dist", "index.html"));
   }
 
   return entry;
 }
 
 function activeWindow() {
-  return BrowserWindow.getFocusedWindow() || [...windows.values()][0]?.win || null;
+  return BaseWindow.getFocusedWindow() || [...windows.values()][0]?.win || null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -638,11 +736,23 @@ function activeWindow() {
 /* ------------------------------------------------------------------ */
 
 function registerProtocols(tabSession) {
-  const handler = (request) => {
+  const handler = async (request) => {
     const answer = vault.serve(request.url);
+    if (answer.file) {
+      // CSS/JS/font/resim/medya: Range destekli akış (video ileri/geri sarılır).
+      return fileResponse(answer.file, request, {
+        mime: answer.mime,
+        headers: { "cache-control": "no-store" },
+      });
+    }
+    const html = String(answer.mime || "").startsWith("text/html");
     return new Response(answer.body, {
       status: answer.status,
-      headers: { "content-type": answer.mime, "cache-control": "no-store" },
+      headers: {
+        "content-type": answer.mime,
+        "cache-control": "no-store",
+        ...(html ? { "content-security-policy": VAULT_CSP } : {}),
+      },
     });
   };
 
@@ -668,8 +778,7 @@ function registerProtocols(tabSession) {
     }
 
     try {
-      const bytes = await fs.promises.readFile(file);
-      return new Response(bytes, { headers: { "content-type": guessMime(file) } });
+      return await fileResponse(file, request, { mime: guessMime(file) });
     } catch {
       return new Response("Not found", { status: 404 });
     }
@@ -797,6 +906,29 @@ async function fetchBinary(url) {
   }
 }
 
+/** Uzak varlığı diske akışla indirir (büyük medya bellekte tutulmaz). */
+async function streamAsset(url, target) {
+  const response = await fetch(url, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(120_000),
+    headers: { "user-agent": "Mozilla/5.0 (compatible; Cracknostu/1.0; offline-vault)", accept: "*/*" },
+  });
+  if (!response.ok || !response.body) throw new Error(`İndirilemedi (${response.status})`);
+  const mime = (response.headers.get("content-type") || "").split(";")[0].trim();
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > 512 * 1024 * 1024) throw new Error("Varlık çok büyük");
+  let size = 0;
+  const counter = new Transform({
+    transform(chunk, _encoding, callback) {
+      size += chunk.length;
+      if (size > 512 * 1024 * 1024) return callback(new Error("Varlık çok büyük"));
+      callback(null, chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(response.body), counter, fs.createWriteStream(target, { mode: 0o600 }));
+  return { mime, size };
+}
+
 async function fetchText(url) {
   try {
     const response = await net.fetch(url, { bypassCustomProtocolHandlers: true });
@@ -890,18 +1022,51 @@ async function vaultSave(event, label) {
   const parsed = new URL(target);
   const host = parsed.hostname.replace(/^www\./, "") || "sayfa";
 
+  // Kayıt klasörü önce açılır; varlıklar doğrudan `assets/` altına yazılır.
   const saved = vault.write({
     url: meta.url || target,
     title: meta.title || host,
     host,
     savedAt: meta.capturedAt || util.nowIso(),
-    html,
-    images: Number(meta.inlined) || 0,
+    html: "<!doctype html><html><head></head><body></body></html>",
+    images: 0,
     styles: Number(meta.styles) || 0,
   });
 
-  emit("vault-progress", { label: `Kasaya kaydedildi: ${saved.title}`, running: false }, entry.label);
-  return saved;
+  const dir = path.join(vault.dir, saved.id);
+  emit("vault-progress", { label: "CSS, JS, font ve medya yerelleştiriliyor…", running: true }, entry.label);
+  let archived;
+  try {
+    archived = await buildArchive({
+      dir,
+      html,
+      baseUrl: target,
+      fetchBinary,
+      fetchText,
+      download: streamAsset,
+      onProgress: (label) => emit("vault-progress", { label, running: true }, entry.label),
+    });
+  } catch (error) {
+    vault.remove(saved.id);
+    emit("vault-progress", { label: "Kasa kaydı başarısız", running: false }, entry.label);
+    throw new Error(`Arşiv oluşturulamadı: ${error.message || error}`);
+  }
+
+  if (archived.truncated) {
+    emit("vault-progress", { label: "Bazı kaynaklar sınıra takıldı; sayfa kısmi çevrimdışı", running: true }, entry.label);
+  }
+
+  await fs.promises.writeFile(path.join(dir, "index.html"), archived.html, "utf8");
+  const stored = {
+    ...saved,
+    bytes: Buffer.byteLength(archived.html, "utf8"),
+    images: archived.assets,
+    styles: Number(meta.styles) || 0,
+  };
+  util.writeJson(path.join(dir, "meta.json"), stored);
+
+  emit("vault-progress", { label: `Kasaya kaydedildi: ${stored.title}`, running: false }, entry.label);
+  return stored;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1047,21 +1212,17 @@ const COMMANDS = {
   /* ---- kalkan ---- */
   shield_status: async (event, args) => {
     const label = String(args?.label || "");
-    const snapshot = await evalJson(label, "window.__cnShield ? window.__cnShield.snapshot() : 'null'", 1200);
-    const data = snapshot && typeof snapshot === "object" ? snapshot : {};
-    return {
-      total: Number(data.total) || 0,
-      paused: Boolean(data.paused),
-      site: String(data.site || ""),
-      rules: ruleCount(),
-      byCategory: data.byCategory || {},
-      hosts: data.hosts || [],
-    };
+    const wc = requireTabs(event).webContentsOf(label);
+    const native = networkShield.snapshot(wc);
+    const page = await evalJson(label, "window.__cnShield ? window.__cnShield.snapshot() : 'null'", 1200);
+    const cosmetic = Number(page?.cosmetic) || 0;
+    return { ...native, total: native.total + cosmetic, byCategory: { ...native.byCategory, reklam: (native.byCategory.reklam || 0) + cosmetic } };
   },
   shield_toggle: async (event, args) => {
     const label = String(args?.label || "");
     const enabled = Boolean(args?.enabled);
-    await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${enabled ? "false" : "true"})`, 1200);
+    networkShield.setPaused(requireTabs(event).webContentsOf(label), !enabled);
+    await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${!enabled});`, 1200);
     return COMMANDS.shield_status(event, args);
   },
 
@@ -1372,7 +1533,7 @@ const COMMANDS = {
     }
     let stat;
     try {
-      stat = fs.statSync(clean);
+      stat = await fs.promises.stat(clean);
     } catch {
       throw new Error("Dosya bulunamadı ya da erişilemiyor");
     }
@@ -1380,6 +1541,13 @@ const COMMANDS = {
 
     allowedAssets.add(clean);
     return clean;
+  },
+
+  background_import: async (event, args) => {
+    requireWindow(event);
+    const target = await importBackground(String(args?.path || ""), path.join(dataDir(), "backgrounds"));
+    allowedAssets.add(target);
+    return target;
   },
 
   /* ---- RAM modu ---- */
@@ -1655,27 +1823,56 @@ ipcMain.on("cn:crx-install", (event, payload) => {
 /* Yaşam döngüsü                                                       */
 /* ------------------------------------------------------------------ */
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   const mainSession = sharedTabSession();
   registerProtocols(mainSession);
-
-  // Kamera/mikrofon (ortak oturum sesi) dışındaki izinler reddedilir.
-  const allowed = new Set(["media", "clipboard-read", "clipboard-sanitized-write", "fullscreen"]);
-  mainSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(allowed.has(permission));
+  networkShield.install(mainSession);
+  try {
+  chromeBridge = createChromeBridge({
+    session: mainSession,
+    electron: { ipcMain, webContents },
+    entries: () => windows.values(),
+    trustedUi: (url) => trustedUiUrl(url, pathToFileURL(path.join(ROOT, "dist", "index.html")).href, DEV_URL),
+    createTab: async (details, targetSession) => {
+      const entry = [...windows.values()].find((item) => item.win.id === details.windowId && item.session === targetSession) ||
+        [...windows.values()].find((item) => item.session === targetSession && item.win.isFocused()) ||
+        [...windows.values()].find((item) => item.session === targetSession);
+      if (!entry) throw new Error("Sekmenin penceresi bulunamadı");
+      return createNativeTab(entry, details.url || "about:blank", details.active !== false);
+    },
+    selectTab: (contents) => {
+      const entry = entryForContents(contents);
+      const label = entry?.tabs.labelOf(contents);
+      if (label) emit("tab-event", { label, kind: "selected", url: contents.getURL(), title: "" }, entry.label);
+    },
+    removeTab: (contents) => {
+      const entry = entryForContents(contents);
+      const label = entry?.tabs.labelOf(contents);
+      if (label) entry.tabs.close(label);
+    },
+    createWindow: async (details) => {
+      const entry = createWindow();
+      const urls = Array.isArray(details.url) ? details.url : [details.url || "about:blank"];
+      urls.forEach((url, index) => createNativeTab(entry, url, index === 0));
+      return entry.win;
+    },
   });
-
-  // Kayıtlı Chromium uzantılarını **her açılışta** yeniden yükle.
-  for (const record of crxStore.autoLoad()) {
-    loadChromeExtension(record.id, record.path, mainSession).catch(() => {});
+  } catch (error) {
+    // Uzantı motoru yüklenemezse tarayıcı çalışmaya devam eder; yalnız
+    // Chrome uzantıları devre dışı kalır (sessiz çökme yok).
+    console.warn("Chrome uzantı motoru başlatılamadı:", error?.message || error);
+    chromeBridge = null;
   }
 
   createWindow({ label: MAIN_LABEL });
-
+  // Köprü ve worker preload'ları uzantılar yüklenmeden ÖNCE kaydedilir.
+  for (const record of crxStore.autoLoad()) {
+    await loadChromeExtension(record.id, record.path, mainSession).catch(() => {});
+  }
   app.on("activate", () => {
     if (windows.size === 0) createWindow({ label: MAIN_LABEL });
   });
-});
+}).catch((error) => { console.error("Cracknostu başlatılamadı", error); app.quit(); });
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
@@ -1685,19 +1882,10 @@ app.on("before-quit", () => {
   quitting = true;
 });
 
-// Dış bağlantılar uygulama içinde açılır; işletim tarayıcısına devredilmez.
+// Popup, arka plan sayfası ve normal sekme aynı gerçek yeni-sekme yolunu kullanır.
 app.on("web-contents-created", (_event, contents) => {
   contents.once("destroyed", () => forgetListeners(contents));
-  contents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("http://") || url.startsWith("https://")) {
-      createWindow({ label: nextLabel(), bootUrl: url });
-      return { action: "deny" };
-    }
-    if (url.startsWith("mailto:") || url.startsWith("tel:")) {
-      shell.openExternal(url).catch(() => {});
-    }
-    return { action: "deny" };
-  });
+  contents.setWindowOpenHandler((details) => openInTab(contents, details));
 });
 
 module.exports = { COMMANDS };

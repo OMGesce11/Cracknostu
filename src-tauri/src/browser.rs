@@ -80,6 +80,10 @@ pub struct TabSyncRequest {
     /// şeritlerinin **alt** kenarı. Alt webview bu çizginin üstüne yerleşemez.
     #[serde(default)]
     pub top_inset: f64,
+    /// Kabuk ekranı (ana menü/ayarlar/çevrimdışı kasa) açık: medya **gerçekten**
+    /// duraklatılır. Yalnız gizleme/mute yeterli değildir.
+    #[serde(default, rename = "suspendMedia")]
+    pub suspend_media: bool,
 }
 
 /// Adres çubuğuna **asla** yazılmayan reklam/izleme alan adları.
@@ -217,6 +221,7 @@ fn create_tab_webview(
         // aşağıdaki yerleşik `on_navigation` / `on_page_load` olaylarından
         // gelir. Sayfalar (YouTube dâhil) motorun saf hâlinde çalışır.
         // Gizlilik kalkanı: sayfanın kendi betiklerinden önce çalışır.
+        .initialization_script(include_str!("../scripts/media_pause.js"))
         .initialization_script(shield::guard_script())
         // Element zapper: seçim modu, vurgulama ve kalıcı gizleme kuralları.
         .initialization_script(zapper::script())
@@ -537,11 +542,20 @@ pub async fn tab_sync(
         let all: Vec<String> = state.owned_webviews(&ui_label);
         for label in &all {
             if let Some(child) = app.get_webview(label) {
+                // Gizlemek videoyu durdurmaz: oynatıcı arka planda ses/güç
+                // tüketmeye devam eder. Kabuk ekranı gerçek bir moladır.
+                if request.suspend_media {
+                    let _ = child.eval(
+                        "window.__cnMediaPause && window.__cnMediaPause.setSuspended(true)",
+                    );
+                }
                 let _ = child.hide();
             }
         }
         return Ok(());
     }
+
+
 
     let mut keep: Vec<String> = Vec::with_capacity(request.panes.len());
 
@@ -599,6 +613,19 @@ pub async fn tab_sync(
     }
 
     hide_tabs(&app, &state, &ui_label, &keep);
+
+    // Aynı sekmeye dönüldü: kaldığı yerden devam (duraklatma betiği kaynağı
+    // ve konumu hatırlar; yeni bir play() çağrısıyla baştan başlamaz). Yalnız
+    // görünen paneller için; arka plandaki sekmeye dokunulmaz.
+    if !request.suspend_media {
+        for label in &keep {
+            if let Some(child) = app.get_webview(label) {
+                let _ = child.eval(
+                    "window.__cnMediaPause && window.__cnMediaPause.setSuspended(false)",
+                );
+            }
+        }
+    }
 
     if let Some(label) = request.focus {
         if keep.iter().any(|item| item == &label) {

@@ -26,6 +26,7 @@ export type TabBridgeEvent = {
   kind: string;
   url: string;
   title: string;
+  active?: boolean;
 };
 
 export type PaneLayout = {
@@ -55,22 +56,12 @@ export type TabSyncRequest = {
    * böylece araç çubuğu hiçbir durumda örtülmez.
    */
   topInset?: number;
-  /**
-   * `visible: false` iken paneller gizlenmeden **önce** ekran görüntüsü alınsın
-   * mı? Menü/popover açılırken `true` gönderilir; ana süreç yakalar, arayüze
-   * `tab-snapshot` olayıyla JPEG data URL'leri yollar.
-   */
-  snapshot?: boolean;
-};
-
-/** `tab-snapshot` olayı: gizlenen panellerin donmuş görüntüsü. */
-export type TabSnapshotRect = {
-  label: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  dataUrl: string;
+  /** Canlı sayfaları gizlemeden saydam arayüz katmanını üste alır. */
+  overlay?: boolean;
+  /** Kasa, ana sayfa veya ayarlarda gerçek medya molası. */
+  suspendMedia?: boolean;
+  /** Aktif sekme: uzantıların chrome.tabs.query({active:true}) karşılığı. */
+  active?: string;
 };
 
 export type WindowBoot = {

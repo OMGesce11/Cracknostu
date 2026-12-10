@@ -172,8 +172,8 @@ const loader = renderToStaticMarkup(
   React.createElement(VideoBackgroundLoader, { name: "klip.mp4" }),
 );
 check("video yükleme katmanı çizilir", loader.includes("data-video-loader"));
-check("katman başlığı Türkçe", loader.includes("Video arka planı hazırlanıyor"), loader.slice(0, 80));
-check("katman film simgesi taşır", loader.includes("🎬"));
+check("katman başlığı Türkçe ve istenen metin", loader.includes("⏳ Video Arka Planı Yükleniyor..."), loader.slice(0, 120));
+check("katman saat ikonu taşır", loader.includes("⏳"));
 check("cam efekti (backdrop-blur) uygulanır", loader.includes("backdrop-blur"));
 check("ilerleme çubuğu vardır", loader.includes("animate-progress"));
 check("dosya adı katmanda görünür", loader.includes("klip.mp4"));

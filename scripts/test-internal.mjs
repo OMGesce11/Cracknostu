@@ -414,7 +414,7 @@ const app = read("src", "App.tsx");
 check("App: dahili sayfa yönlendirici", /<InternalPages/.test(app) && /pageForUrl/.test(app));
 check(
   "App: dahili sekmelerde native katman gizlenir",
-  /!internalActive/.test(app) && /if \(pageForUrl\(tab\.url\)\) return;/.test(app),
+  /!shellScreen/.test(app) && /if \(pageForUrl\(tab\.url\)\) return;/.test(app),
 );
 check("App: onEvent(\"shortcut\") aboneliği", /onEvent<[^>]*>\(\s*"shortcut"/.test(app));
 check("App: adres odağı olayı", /cracknostu:focus-address/.test(app));

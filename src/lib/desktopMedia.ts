@@ -15,6 +15,13 @@ export function isDesktopShell(): boolean {
   return Boolean(holder.isTauri) || "__TAURI_INTERNALS__" in holder;
 }
 
+/** Electron (BaseWindow) kabuğu mu? */
+export function isElectronShell(): boolean {
+  if (typeof window === "undefined") return false;
+  const holder = window as unknown as { cracknostuShell?: { kind?: string } };
+  return holder.cracknostuShell?.kind === "electron";
+}
+
 /** Seçiciden dönen yolun son parçası (dosya adı). */
 export function fileNameFromPath(path: string): string {
   const clean = (path ?? "").trim();
@@ -72,6 +79,23 @@ export async function allowBackgroundPath(path: string): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Electron: seçilen büyük medyayı ana süreçte **akışla** uygulama deposuna
+ * kopyalar. Renderer dosyayı hiç okumaz; dönüş değeri kalıcı dosya yoludur.
+ * Tauri'de yol zaten doğrudan oynatılır, kopya gerekmez.
+ */
+export async function importBackgroundPath(path: string): Promise<string | null> {
+  if (!isElectronShell() || !path) return null;
+  try {
+    const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    if (!internals?.invoke) return null;
+    const stored = await internals.invoke("background_import", { path });
+    return typeof stored === "string" && stored ? stored : null;
+  } catch {
+    return null;
   }
 }
 

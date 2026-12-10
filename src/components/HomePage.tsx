@@ -34,7 +34,7 @@ import {
   isFilePath,
   videoPlaybackSource,
 } from "../lib/backgroundMedia";
-import { isDesktopShell, pickBackgroundPath, playbackUrlForPath } from "../lib/desktopMedia";
+import { importBackgroundPath, isDesktopShell, pickBackgroundPath, playbackUrlForPath } from "../lib/desktopMedia";
 import {
   isVideoKind,
   isVideoSupported,
@@ -195,13 +195,13 @@ export function HomePage({
 
   // Katman sonsuza kadar dönmesin: süre aşılırsa uyarı gösterilir.
   useEffect(() => {
-    if (!videoLoading) return;
+    if (!videoLoading || mediaBusy) return;
     const timer = window.setTimeout(() => {
       setMediaError((previous) => previous ?? videoFailureMessage(background.name, "timeout"));
       setVideoLoading(false);
     }, VIDEO_LOAD_TIMEOUT);
     return () => window.clearTimeout(timer);
-  }, [videoLoading, background.name]);
+  }, [videoLoading, mediaBusy, background.name]);
 
   /**
    * Bu tarayıcı/cihaz verilen videoyu çözebiliyor mu?
@@ -281,6 +281,7 @@ export function HomePage({
       return;
     }
 
+    if (kind === "video") setVideoLoading(true);
     setMediaBusy(true);
     try {
       await backgroundStore.save(file);
@@ -338,11 +339,18 @@ export function HomePage({
         return;
       }
 
+      // Katman seçim anında açılır: büyük MP4 kopyalanırken ekran donmuş gibi
+      // görünmez. Electron'da kopya ana süreçte akışla yapılır.
+      if (kind === "video") setVideoLoading(true);
+      setMediaBusy(true);
+      const stored = await importBackgroundPath(outcome.path);
+      const playbackPath = stored || outcome.path;
+
       onBackground({
         kind,
         source: "path",
         url: "",
-        path: outcome.path,
+        path: playbackPath,
         name: outcome.name,
         revision: background.revision + 1,
       });

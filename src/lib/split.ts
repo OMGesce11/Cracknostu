@@ -12,7 +12,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  *
  * - 1 panel: tüm alan
  * - 2 panel: dikey (sol/sağ) veya yatay (üst/alt) bölme
- * - 3-4 panel: 2×2 ızgara
+ * - 3-4 panel: ayarlanabilir 2×2 ızgara
+ * - 5+ panel: sayıya göre otomatik, sınırsız ızgara
  */
 export function computePaneRects(
   count: number,
@@ -27,6 +28,30 @@ export function computePaneRects(
 
   if (count <= 1) {
     return [{ x: 0, y: 0, width, height }];
+  }
+
+  if (count > 4) {
+    // Kareye yakın bir ızgara; son satır da genişliği tamamen kullanır.
+    // Bölme sayısına yapay bir üst sınır koyulmaz.
+    const total = Math.max(1, Math.floor(count));
+    const columns = Math.ceil(Math.sqrt(total));
+    const rows = Math.ceil(total / columns);
+    const gx = Math.min(Math.max(0, gap), width / Math.max(1, columns * 2));
+    const gy = Math.min(Math.max(0, gap), height / Math.max(1, rows * 2));
+    return Array.from({ length: total }, (_, index) => {
+      const row = Math.floor(index / columns);
+      const inRow = Math.min(columns, total - row * columns);
+      const column = index % columns;
+      const cellWidth = Math.max(0, (width - gx * (inRow - 1)) / inRow);
+      const cellHeight = Math.max(0, (height - gy * (rows - 1)) / rows);
+      const x = Math.round(column * (cellWidth + gx));
+      const y = Math.round(row * (cellHeight + gy));
+      return {
+        x, y,
+        width: Math.max(0, (column === inRow - 1 ? width : Math.round(x + cellWidth)) - x),
+        height: Math.max(0, (row === rows - 1 ? height : Math.round(y + cellHeight)) - y),
+      };
+    });
   }
 
   const safeRatio = clamp(ratio, 0.2, 0.8);

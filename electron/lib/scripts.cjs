@@ -113,6 +113,7 @@ ${code}
    */
   function pageBundle(config) {
     return [
+      read("media_pause.js"),
       shieldGuard(),
       read("zapper.js"),
       read("editor.js"),

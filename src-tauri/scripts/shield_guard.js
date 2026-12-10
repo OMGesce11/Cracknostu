@@ -83,6 +83,7 @@
 
   var state = {
     total: 0,
+    cosmetic: 0,
     byCategory: { reklam: 0, izleyici: 0, zararli: 0 },
     byHost: {}
   };
@@ -129,7 +130,8 @@
     });
 
     return {
-      total: state.total,
+      total: state.total + state.cosmetic,
+      cosmetic: state.cosmetic,
       paused: paused,
       site: siteHost(),
       byCategory: state.byCategory,
@@ -145,6 +147,12 @@
     setPaused: function (value) {
       paused = Boolean(value);
       try {
+        var layer = document.getElementById("cn-cosmetic-layer");
+        if (layer) layer.disabled = !cosmeticOn();
+      } catch (error) {
+        /* yoksay */
+      }
+      try {
         if (paused) window.localStorage.setItem(PAUSE_KEY, "1");
         else window.localStorage.removeItem(PAUSE_KEY);
       } catch (error) {
@@ -155,6 +163,96 @@
       return paused;
     }
   };
+
+  /* ---------- 0. Kozmetik katman (reklam yuvaları) ---------- */
+  /*
+   * Yalnızca açıkça reklam olduğu bilinen kaplar gizlenir. İçerik, oynatıcı,
+   * yorum veya gezinme öğeleri hedeflenmez; yanlış pozitif oynatmayı bozmasın
+   * diye video/akış kaynakları ve oynatıcı kökü hiç seçilmez.
+   */
+  var COSMETIC_SELECTORS = [
+    "#masthead-ad",
+    "#player-ads",
+    "#panels ytd-companion-slot-renderer",
+    "ytd-display-ad-renderer",
+    "ytd-promoted-sparkles-web-renderer",
+    "ytd-promoted-video-renderer",
+    "ytd-in-feed-ad-layout-renderer",
+    "ytd-ad-slot-renderer",
+    "ytd-banner-promo-renderer",
+    "ytm-promoted-sparkles-web-renderer",
+    ".ytp-ad-overlay-container",
+    ".ytp-ad-image-overlay",
+    ".ytp-ad-text-overlay",
+    ".ytp-ad-skip-button-container ~ .ytp-ad-overlay-slot",
+    "[data-ad-slot]",
+    "[data-ad-unit]",
+    "[id^=\"div-gpt-ad\"]",
+    "[id^=\"google_ads\"]",
+    ".adsbygoogle",
+    ".taboola",
+    ".trc_rbox",
+    ".OUTBRAIN",
+    "[class^=\"taboola-\"]",
+    "[class^=\"outbrain-\"]",
+    "iframe[src*=\"doubleclick.net\"]",
+    "iframe[src*=\"googlesyndication.com\"]",
+    "ins.adsbygoogle"
+  ].join(",");
+
+  function cosmeticOn() {
+    return !paused;
+  }
+
+  function installCosmetic() {
+    try {
+      if (!document.documentElement) return;
+      var style = document.getElementById("cn-cosmetic-layer");
+      if (!style) {
+        style = document.createElement("style");
+        style.id = "cn-cosmetic-layer";
+        style.setAttribute("data-cracknostu", "cosmetic");
+        style.textContent = COSMETIC_SELECTORS + "{display:none !important;}";
+        (document.head || document.documentElement).appendChild(style);
+      }
+      style.disabled = !cosmeticOn();
+
+      var seen = typeof WeakSet === "function" ? new WeakSet() : null;
+      var hide = function (root) {
+        if (!cosmeticOn() || !root) return;
+        var nodes = [];
+        if (root.nodeType === 1 && root.matches && root.matches(COSMETIC_SELECTORS)) nodes.push(root);
+        if (root.querySelectorAll) {
+          nodes = nodes.concat(Array.prototype.slice.call(root.querySelectorAll(COSMETIC_SELECTORS)));
+        }
+        for (var i = 0; i < nodes.length; i += 1) {
+          var node = nodes[i];
+          if (!node || (seen && seen.has(node))) continue;
+          if (seen) seen.add(node);
+          state.cosmetic += 1;
+        }
+      };
+
+      hide(document.documentElement);
+      if (typeof MutationObserver === "function") {
+        var observer = new MutationObserver(function (mutations) {
+          if (!cosmeticOn()) return;
+          for (var i = 0; i < mutations.length; i += 1) {
+            for (var j = 0; j < mutations[i].addedNodes.length; j += 1) hide(mutations[i].addedNodes[j]);
+          }
+        });
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      }
+    } catch (error) {
+      /* kozmetik katman kurulamazsa ağ katmanı yine çalışır */
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", installCosmetic, { once: true });
+  } else {
+    installCosmetic();
+  }
 
   /* ---------- 1. Ağ katmanı ---------- */
 
