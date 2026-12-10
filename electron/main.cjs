@@ -67,6 +67,7 @@ const {
 } = require("./lib/sites.cjs");
 const { createTabManager } = require("./lib/tabs.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
+const { createP2PDownloads, trustedP2PUi } = require("./lib/p2p-downloads.cjs");
 const { createUpdater, trustedUiUrl } = require("./lib/updates.cjs");
 const {
   createCrxStore,
@@ -97,6 +98,7 @@ const MAIN_LABEL = "main";
 app.setName(APP_NAME);
 
 const dataDir = () => app.getPath("userData");
+const p2pDownloads = createP2PDownloads({ downloadDir: () => app.getPath("downloads") });
 
 /* ------------------------------------------------------------------ */
 /* Başlatma bayrakları (RAM modu)                                       */
@@ -567,6 +569,14 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
 
   windows.set(finalLabel, entry);
 
+  // Yenileme/çökme/pencere kapanışında tamamlanmamış P2P dosyaları silinir.
+  const p2pOwner = win.webContents.id;
+  win.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) void p2pDownloads.abortOwner(p2pOwner);
+  });
+  win.webContents.on("render-process-gone", () => void p2pDownloads.abortOwner(p2pOwner));
+  win.on("closed", () => void p2pDownloads.abortOwner(p2pOwner));
+
   win.on("resize", () => {
     entry.tabs?.relayout();
     // Popup'ın çapası pencere içi pikseldi: taşınca/boyut değişince kapat.
@@ -703,6 +713,14 @@ function requireUpdateWindow(event) {
     throw new Error("Güncelleme komutu yalnızca uygulama arayüzünden çağrılabilir");
   }
   return owner;
+}
+
+function requireP2PWindow(event) {
+  const owner = requireWindow(event);
+  if (!trustedP2PUi(event, owner, pathToFileURL(path.join(ROOT, "dist", "index.html")).href, DEV_URL)) {
+    throw new Error("P2P dosya komutu yalnızca uygulama arayüzünden çağrılabilir");
+  }
+  return event.sender.id;
 }
 
 async function evalJson(label, code, timeoutMs = 1200) {
@@ -906,6 +924,12 @@ function closeDetachedChrome(kind) {
 }
 
 const COMMANDS = {
+  /* ---- onaylı P2P: sabit Downloads, pencereye bağlı tek kullanımlık yetki ---- */
+  p2p_download_begin: async (event, args) => p2pDownloads.begin(requireP2PWindow(event), args),
+  p2p_download_write: async (event, args) => p2pDownloads.write(requireP2PWindow(event), args),
+  p2p_download_finish: async (event, args) => p2pDownloads.finish(requireP2PWindow(event), args),
+  p2p_download_abort: async (event, args) => p2pDownloads.abort(requireP2PWindow(event), args),
+
   /* ---- güncellemeler: yalnızca arayüzün ana çerçevesi ---- */
   update_check: async (event, args) => {
     const owner = requireUpdateWindow(event);
@@ -1301,6 +1325,11 @@ const COMMANDS = {
   turbo_retry_stop: async () => null,
 
   /* ---- ortak oturum ---- */
+  co_cursor_read: async (event, args) => {
+    const label = String(args?.label || "");
+    if (!requireTabs(event).has(label)) return null;
+    return evalJson(label, "window.__cnCursors?.position?.() ?? null", 600);
+  },
   co_cursor_push: async (_event, args) => {
     const labels = Array.isArray(args?.labels) ? args.labels.slice(0, 8) : [];
     const payload = JSON.stringify(sanitizeCursors(args?.cursors));
@@ -1314,7 +1343,7 @@ const COMMANDS = {
   co_cursor_clear: async (_event, args) => {
     const labels = Array.isArray(args?.labels) ? args.labels : [];
     for (const label of labels) {
-      await evaluate(label, "window.__cnCursors&&window.__cnCursors.bulk([])", 600);
+      await evaluate(label, "window.__cnCursors&&window.__cnCursors.clear()", 600);
     }
     return null;
   },

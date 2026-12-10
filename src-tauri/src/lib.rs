@@ -5,6 +5,7 @@ mod editor;
 mod finder;
 mod extensions;
 mod page;
+mod p2p_downloads;
 mod jsbridge;
 mod history;
 mod media;
@@ -115,6 +116,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(AppState::default())
+        .manage(p2p_downloads::P2PDownloadState::default())
+        .plugin(tauri_plugin_p2p_downloads::init())
         .manage(updates::UpdateState::default())
         .plugin(tauri_plugin_update_installer::init())
         // Akıllı hızlandırma ve kurtarma motorunun çalışma zamanı durumu.
@@ -126,6 +129,10 @@ pub fn run() {
             vault::serve(context, request)
         })
         .invoke_handler(tauri::generate_handler![
+            p2p_downloads::p2p_download_begin,
+            p2p_downloads::p2p_download_write,
+            p2p_downloads::p2p_download_finish,
+            p2p_downloads::p2p_download_abort,
             updates::update_check,
             updates::update_download,
             updates::update_open,
@@ -192,6 +199,7 @@ pub fn run() {
             // Ortak oturum: imleçler sayfa içinde çizilir (kabuk altında kalmasın).
             cursors::co_cursor_push,
             cursors::co_cursor_clear,
+            cursors::co_cursor_read,
             cursors::co_page_action,
             // Arka plan: seçilen dosya `asset://` kapsamına eklenir (base64 yok).
             background::background_asset_allow,
@@ -208,11 +216,17 @@ pub fn run() {
             turbo::turbo_retry_stop,
             turbo::turbo_text_mode,
         ])
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                p2p_downloads::abort_owner(webview.app_handle().clone(), webview.label().to_string());
+            }
+        })
         // Gizli pencere kapanırken çerez/önbellek verisi silinir.
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let label = window.label().to_string();
                 let app: &tauri::AppHandle = window.app_handle();
+                p2p_downloads::abort_owner(app.clone(), label.clone());
                 let state = app.state::<AppState>();
                 if state.is_private(&label) {
                     #[cfg(desktop)]

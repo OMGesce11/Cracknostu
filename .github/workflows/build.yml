@@ -221,6 +221,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Gradle önbelleği (Maven / wrapper)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('src-tauri/**/build.gradle*', 'src-tauri/**/gradle-wrapper.properties', 'scripts/android-gradle-retry.mjs') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Rust + Android hedefleri
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -268,6 +278,11 @@ jobs:
           if [ ! -d src-tauri/gen/android ]; then
             npm run tauri android init
           fi
+
+      - name: Gradle ağ dayanıklılığı (ilk deneme + 3 yeniden deneme)
+        # Tauri -- runnerargs Gradle'a iletilmez. Üretilen gerçek gradlew sarılır;
+        # her çağrı --no-daemon --max-workers=2 alır, başarısızlıkta 15s beklenir.
+        run: node scripts/android-gradle-retry.mjs install src-tauri/gen/android/gradlew
 
       - name: Derle (evrensel .apk)
         run: |

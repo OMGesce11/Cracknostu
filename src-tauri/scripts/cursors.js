@@ -56,6 +56,17 @@
   const cursors = new Map();
   let layer = null;
   let cleaner = null;
+  let tracking = false;
+  let lastPointer = null;
+  const trackPointer = (event) => {
+    if (!event.isTrusted) return;
+    lastPointer = { x: event.clientX / (window.innerWidth || 1), y: event.clientY / (window.innerHeight || 1), at: Date.now() };
+  };
+  const startTracking = () => {
+    if (tracking) return;
+    tracking = true;
+    window.addEventListener("pointermove", trackPointer, { passive: true });
+  };
 
   const buildLayer = () => {
     const element = document.createElement("div");
@@ -187,6 +198,7 @@
     /** @param {Array<{id:string,name:string,color:string,x:number,y:number}>} list */
     bulk(list) {
       if (!Array.isArray(list)) return;
+      startTracking();
       const seen = new Set();
       for (const item of list) {
         if (!item || item.id == null) continue;
@@ -203,7 +215,11 @@
     remove,
     clear() {
       for (const id of Array.from(cursors.keys())) remove(id);
+      window.removeEventListener("pointermove", trackPointer);
+      tracking = false;
+      lastPointer = null;
     },
+    position() { return lastPointer; },
     /**
      * Uzaktan kontrol: konuğun tıklama/kaydırma eylemini sayfada uygular.
      *

@@ -533,6 +533,16 @@ export async function pushPageCursors(labels: string[], cursors: PageCursor[]): 
   }
 }
 
+/** Native sekmede oluşan son imleç; yalnız açık oturumda yoklanır. */
+export async function readPageCursor(label: string): Promise<{ x: number; y: number; at: number } | null> {
+  if (!isTauriRuntime || !label) return null;
+  try {
+    const value = await invoke<{ x: number; y: number; at: number } | null>("co_cursor_read", { label });
+    if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y) || !Number.isFinite(value.at)) return null;
+    return { x: Math.max(0, Math.min(1, value.x)), y: Math.max(0, Math.min(1, value.y)), at: value.at };
+  } catch { return null; }
+}
+
 /** Sayfadaki tüm imleçleri temizler. */
 export async function clearPageCursors(labels: string[]): Promise<void> {
   if (!isTauriRuntime || labels.length === 0) return;
