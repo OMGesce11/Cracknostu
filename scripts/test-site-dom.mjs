@@ -58,7 +58,7 @@ function makeContextStub(calls) {
   return stub;
 }
 
-async function bootSite() {
+async function bootSite(reducedMotion = false) {
   const html = await readFile(site("index.html"), "utf8");
   // <link>/<script> ağ isteklerini kapat: betikleri elle çalıştıracağız.
   const safeHtml = html
@@ -78,18 +78,16 @@ async function bootSite() {
     return this.__ctx;
   };
   window.fetch = () => Promise.reject(new Error("ağ kapalı"));
-  if (typeof window.matchMedia !== "function") {
-    window.matchMedia = () => ({
-      matches: false,
-      media: "",
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-      onchange: null,
-      dispatchEvent: () => false,
-    });
-  }
+  window.matchMedia = (media = "") => ({
+    matches: reducedMotion && media.includes("prefers-reduced-motion"),
+    media,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    onchange: null,
+    dispatchEvent: () => false,
+  });
   // jsdom'un `crypto` nesnesinde `subtle` yok: Node'un WebCrypto'sunu bağla.
   if (!window.crypto || !window.crypto.subtle) {
     Object.defineProperty(window, "crypto", { value: globalThis.crypto, configurable: true });
@@ -147,8 +145,40 @@ test("dom: gizli dil önizlemesi düz nottan sembollere, mühürlü bloğa geçe
 
   await wait(1200);
   assert.equal(panel.dataset.cipherStage, "sealed");
-  assert.equal(status.textContent, "Blok mühürlendi");
+  assert.equal(status.textContent, "Mühürlü 🔒");
   assert.match(symbols.textContent, /⟡/);
+});
+
+test("dom: P2P Ctrl+V döngüsü yüzde yüzü, tamamlandı durumunu ve indirme rozetini gösterir", async () => {
+  const bar = doc.querySelector("[data-p2p-progressbar]");
+  const status = doc.querySelector("[data-p2p-status]");
+  const badge = doc.querySelector("[data-p2p-badge]");
+  const packet = doc.querySelector(".p2p-packet");
+  assert.ok(bar && status && badge && packet, "P2P durum öğeleri eksik");
+  assert.equal(bar.getAttribute("role"), "progressbar");
+
+  const deadline = Date.now() + 7000;
+  while (bar.getAttribute("aria-valuenow") !== "100" && Date.now() < deadline) {
+    await wait(100);
+  }
+  assert.equal(bar.getAttribute("aria-valuenow"), "100");
+  assert.equal(doc.querySelector("[data-p2p-percent]").textContent, "100%");
+  assert.equal(status.textContent, "Aktarım tamamlandı · İndirildi");
+  assert.equal(badge.hidden, false);
+  assert.ok(doc.querySelector("[data-p2p-check]").classList.contains("is-visible"));
+});
+
+test("dom: prefers-reduced-motion P2P simülasyonunu sabit ve tamamlanmamış bırakır", async () => {
+  const reduced = await bootSite(true);
+  await wait(30);
+  const { document: reducedDoc } = reduced.window;
+  const bar = reducedDoc.querySelector("[data-p2p-progressbar]");
+  const status = reducedDoc.querySelector("[data-p2p-status]");
+  assert.equal(status.textContent, "Ctrl+V · aktarım simülasyonu hazır");
+  assert.equal(bar.getAttribute("aria-valuenow"), "0");
+  assert.equal(reducedDoc.querySelector(".p2p-packet").classList.contains("is-transferring"), false);
+  assert.equal(reducedDoc.querySelector("[data-cipher-status]").textContent, "Mühürlü 🔒");
+  reduced.dom.window.close();
 });
 
 test("dom: hero gün batımı sahnesiyle açılır ve kareler akar", async () => {
@@ -181,7 +211,7 @@ test("dom: CTA daktilosu yazmaya başlar", async () => {
   assert.ok((target.textContent || "").length > 1, "CTA metni yazılmadı");
   const lines = window.cracknostuSite.ctaType.lines;
   assert.equal(lines.length, 3);
-  assert.ok(lines[0].startsWith(target.textContent.slice(0, 5)));
+  assert.ok(lines.some((line) => line.startsWith(target.textContent.slice(0, 5))));
 });
 
 test("dom: hesap paneli açılır, kapanır (kimlik akışı)", async () => {

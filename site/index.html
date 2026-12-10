@@ -51,7 +51,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=8" />
+    <link rel="stylesheet" href="style.css?v=10" />
   </head>
 
   <body id="top">
@@ -496,7 +496,7 @@
                           <small>Mühürlü şifreli blok</small>
                         </span>
                         <span class="cipher-seal-block" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                        <span class="cipher-seal-status" data-cipher-status>Metin hazır</span>
+                        <span class="cipher-seal-status" data-cipher-status role="status" aria-live="polite">Metin hazır</span>
                       </div>
                     </section>
 
@@ -710,7 +710,11 @@
                       </div>
                       <div class="p2p-lane" aria-label="WebRTC DataChannel">
                         <span class="p2p-lane-line"></span>
-                        <span class="p2p-packet" aria-hidden="true">↗</span>
+                        <span class="p2p-packet" aria-hidden="true">
+                          <i class="p2p-packet-trail"></i>
+                          <b class="p2p-packet-file">▧</b>
+                          <small class="p2p-packet-paste">Ctrl+V</small>
+                        </span>
                       </div>
                       <div class="p2p-node p2p-node--receiver">
                         <span class="demo-avatar demo-avatar--gold">Z</span>
@@ -721,9 +725,22 @@
                     <div class="p2p-file-card">
                       <span class="p2p-file-icon" aria-hidden="true">▧</span>
                       <span class="p2p-file-meta"><strong>gece-yolculugu.png</strong><small>8,4 MB · uçtan uca aktarım</small></span>
-                      <span class="p2p-file-check" aria-label="Aktarım tamamlandı">✓</span>
+                      <span class="p2p-file-check" data-p2p-check aria-hidden="true">✓</span>
+                      <span class="p2p-download-badge" data-p2p-badge hidden>İndirildi</span>
                     </div>
-                    <div class="p2p-progress" role="img" aria-label="Dosya aktarımı yüzde 78 tamamlandı"><span></span></div>
+                    <div class="p2p-progress-meta">
+                      <span data-p2p-status role="status" aria-live="polite" aria-atomic="true">Ctrl+V · gönderilmeye hazır</span>
+                      <strong data-p2p-percent>0%</strong>
+                    </div>
+                    <div
+                      class="p2p-progress"
+                      data-p2p-progressbar
+                      role="progressbar"
+                      aria-label="Dosya aktarımı"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow="0"
+                    ><span data-p2p-progress></span></div>
                     <div class="p2p-demo-foot"><span>WebRTC DataChannel</span><span>Buluta yüklenmedi</span></div>
                   </div>
                 </div>
@@ -1050,8 +1067,8 @@
       </div>
     </div>
 
-    <script src="scenes.js?v=8" defer></script>
-    <script src="app.js?v=8" defer></script>
-    <script src="cobrowse.js?v=8" defer></script>
+    <script src="scenes.js?v=10" defer></script>
+    <script src="app.js?v=10" defer></script>
+    <script src="cobrowse.js?v=10" defer></script>
   </body>
 </html>

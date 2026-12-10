@@ -170,11 +170,63 @@ test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v8 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=8"\s*\/>/);
+test("cache: yerel stil ve betikler v10 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=10"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=8" defer></script>`), `${file} v8 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=10" defer></script>`), `${file} v10 bağlantısı eksik`);
   }
+});
+
+test("hero: başlık saf beyaz ve tam gölgeyle vignette üzerinde okunaklı", () => {
+  assert.match(css, /#hero-title \{[\s\S]*?background: none;[\s\S]*?color: #ffffff;[\s\S]*?-webkit-text-fill-color: #ffffff;[\s\S]*?text-shadow: 0 3px 0 #090C12, 0 0 20px rgba\(9, 12, 18, 0\.95\)/);
+  assert.match(css, /\.hero-veil \{[\s\S]*?radial-gradient\(ellipse at center/);
+  assert.match(html, /class="brand-name">Cracknostu<\/span>/);
+  assert.match(css, /\.brand-name \{[\s\S]*?font-family: var\(--font-pixel\)/);
+});
+
+test("daktilo: kısa sloganlar kutuda tek satıra sığar ve taşma kesilir", () => {
+  assert.match(app, /\{ a: "\[özgür\] ol", b: "gezintin senin" \}/);
+  assert.match(app, /\{ a: "\[gizli\] kal", b: "gizliliğin senin" \}/);
+  assert.match(app, /\{ a: "\[sınırları\] aş", b: "keşfet özgürce" \}/);
+  assert.match(css, /\.typewriter \{[\s\S]*?overflow: hidden/);
+  assert.match(css, /\.tw-line \{[\s\S]*?overflow: hidden;[\s\S]*?white-space: nowrap/);
+});
+
+test("P2P: Ctrl+V uçuşu, ilerleme, tamamlanma rozeti ve erişilebilir durumlar bağlandı", () => {
+  assert.match(html, /class="p2p-packet-paste">Ctrl\+V/);
+  assert.match(html, /data-p2p-progressbar[\s\S]*?role="progressbar"/);
+  assert.match(html, /data-p2p-status role="status" aria-live="polite"/);
+  assert.match(html, /data-p2p-badge hidden>İndirildi/);
+  assert.match(app, /p2p\(frame\)/);
+  assert.match(app, /setProgress\(ratio \* 100\)/);
+  assert.match(app, /aria-valuenow/);
+  assert.match(css, /\.p2p-packet\.is-transferring \{[\s\S]*?animation: p2p-flight/);
+  assert.match(css, /\.p2p-download-badge\[hidden\] \{[\s\S]*?display: none/);
+});
+
+test("ortak oda: imleçler yörüngede, ekolayzır piksel çubukları ve hareket azaltma var", () => {
+  assert.match(app, /cobrowse\(frame\)/);
+  assert.match(app, /cursor\.classList\.add\("is-orbiting"\)/);
+  assert.match(css, /@keyframes cursor-orbit/);
+  assert.match(css, /@keyframes voice-wave/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.room-cursor\.is-orbiting/);
+});
+
+test("vitrin: reveal yay eğrisi ve kart/düğme spotlight imleci izler", () => {
+  assert.match(css, /cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+  assert.match(app, /\.browser, \.dl-btn, \.dl-primary, \.nav-session, \.session-cta, \.cb-btn/);
+  assert.match(app, /--spot-x/);
+  assert.match(css, /\.spotlight-control::before/);
+  assert.match(css, /\.dl-btn:active,[\s\S]*?transform: translateY\(-2px\)/);
+});
+
+test("sahneler: mevcut sunset, yağmur ve kar animasyonları korunur; katman tekrarı yok", () => {
+  assert.match(scenesSource, /function enhanceSunset/);
+  assert.match(scenesSource, /clouds\.forEach/);
+  assert.match(scenesSource, /function enhanceRain/);
+  assert.match(scenesSource, /puddles\.forEach/);
+  assert.match(scenesSource, /function enhanceSnow/);
+  assert.match(scenesSource, /steam\.forEach/);
 });
 
 test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez görünür", () => {
@@ -197,7 +249,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=8" defer><\/script>\s*<script src="app\.js\?v=8" defer><\/script>\s*<script src="cobrowse\.js\?v=8" defer>/,
+    /<script src="scenes\.js\?v=10" defer><\/script>\s*<script src="app\.js\?v=10" defer><\/script>\s*<script src="cobrowse\.js\?v=10" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -257,11 +309,11 @@ test("metin: başlık, açıklama, footer birebir", () => {
   );
 });
 
-test("CTA: üç cümle birebir, piksel font + yanıp sönen kalın imleç", () => {
+test("CTA: kısa, taşmayan sloganlar piksel font + yanıp sönen imleçle yazılır", () => {
   const lines = [
-    "Senin özgürlüğün çok önemli.",
-    "Senin mutlu olman çok değerli.",
-    "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
+    "Özgürlük senin hakkın.",
+    "Gizlilik senin hakkın.",
+    "İnternet senin.",
   ];
   for (const line of lines) {
     assert.ok(app.includes(`"${line}"`), `CTA cümlesi eksik: ${line}`);
@@ -301,7 +353,7 @@ test("vitrin: P2P, ortak oda ve uzantı önizlemeleri içerik ve durumla dolu", 
   assert.equal(/class="browser-body" style=/.test(html), false, "vitrinlerde satır içi stil kalmamalı");
   assert.match(css, /\.browser\.spotlight-card:hover::after/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.room-cursor/);
-  assert.match(app, /querySelectorAll\("\.browser"\)/);
+  assert.match(app, /querySelectorAll\("\.browser, \.dl-btn, \.dl-primary, \.nav-session, \.session-cta, \.cb-btn"\)/);
   assert.match(app, /event\.pointerType === "touch"/);
 });
 
@@ -321,7 +373,7 @@ test("piksel kimliği: ana içerik Press Start 2P/Silkscreen, modern font zorlam
 });
 
 test("hero: güneş önündeki başlık ve açıklamada koyu piksel kontrastı", () => {
-  assert.match(css, /#hero-title \{[\s\S]*?text-shadow: 0 3px 0 #090c12, 0 0 18px rgba\(9, 12, 18, 0\.95\)/);
+  assert.match(css, /#hero-title \{[\s\S]*?text-shadow: 0 3px 0 #090C12, 0 0 20px rgba\(9, 12, 18, 0\.95\)/);
   assert.match(css, /\.hero-lead \{[\s\S]*?text-shadow: 0 2px 0 #090c12, 0 0 12px rgba\(9, 12, 18, 0\.98\)/);
   assert.match(css, /\.hero-inner::before \{[\s\S]*?radial-gradient\(ellipse at center, rgba\(9, 12, 18, 0\.58\)/);
 });

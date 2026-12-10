@@ -124,10 +124,10 @@
      2. PİKSEL DAKTİLO (typewriter)
      ================================================================== */
   const SLOGANS = [
-    { a: "[özgür] olmalısın neden mi", b: "çünkü [özgürlük] senin hakkın" },
-    { a: "[gizli] olmalısın neden mi", b: "çünkü [gizlilik] senin hakkın" },
-    { a: "[sınır tanımaz] olmalısın neden mi", b: "çünkü [hız] senin hakkın" },
-    { a: "[kontrol sahibi] olmalısın neden mi", b: "çünkü [internet] senin hakkın" },
+    { a: "[özgür] ol", b: "gezintin senin" },
+    { a: "[gizli] kal", b: "gizliliğin senin" },
+    { a: "[sınırları] aş", b: "keşfet özgürce" },
+    { a: "[kontrol] sende", b: "internet senin" },
   ];
 
   const typewriter = (() => {
@@ -567,7 +567,7 @@
       if (reduceMotion) {
         symbols.textContent = symbolFrames[symbolFrames.length - 1];
         panel.dataset.cipherStage = "sealed";
-        status.textContent = "Blok mühürlendi";
+        status.textContent = "Mühürlü 🔒";
         return;
       }
 
@@ -597,7 +597,7 @@
 
       const showSealed = () => {
         panel.dataset.cipherStage = "sealed";
-        status.textContent = "Blok mühürlendi";
+        status.textContent = "Mühürlü 🔒";
         timer = window.setTimeout(showPlain, 1800);
       };
 
@@ -645,7 +645,83 @@
         i += 1;
       };
       apply();
-      window.setInterval(apply, 2800);
+      if (!reduceMotion) window.setInterval(apply, 2800);
+    },
+
+    p2p(frame) {
+      const packet = $(".p2p-packet", frame);
+      const progressbar = $("[data-p2p-progressbar]", frame);
+      const progressFill = $("[data-p2p-progress]", frame);
+      const percentLabel = $("[data-p2p-percent]", frame);
+      const statusLabel = $("[data-p2p-status]", frame);
+      const fileCheck = $("[data-p2p-check]", frame);
+      const downloadBadge = $("[data-p2p-badge]", frame);
+      if (!packet || !progressbar || !progressFill || !percentLabel || !statusLabel) return;
+
+      const setProgress = (value) => {
+        const progress = Math.max(0, Math.min(100, Math.round(value)));
+        progressFill.style.width = `${progress}%`;
+        percentLabel.textContent = `${progress}%`;
+        progressbar.setAttribute("aria-valuenow", String(progress));
+      };
+      const finish = () => {
+        packet.classList.remove("is-paste", "is-transferring");
+        packet.classList.add("is-complete");
+        statusLabel.textContent = "Aktarım tamamlandı · İndirildi";
+        if (fileCheck) fileCheck.classList.add("is-visible");
+        if (downloadBadge) downloadBadge.hidden = false;
+      };
+      const begin = () => {
+        if (reduceMotion) return;
+        packet.classList.remove("is-complete", "is-transferring");
+        packet.classList.add("is-paste");
+        statusLabel.textContent = "Ctrl+V · dosya yapıştırılıyor";
+        setProgress(0);
+        if (fileCheck) fileCheck.classList.remove("is-visible");
+        if (downloadBadge) downloadBadge.hidden = true;
+
+        window.setTimeout(() => {
+          packet.classList.remove("is-paste");
+          packet.classList.add("is-transferring");
+          statusLabel.textContent = "WebRTC · doğrudan gönderiliyor";
+        }, 520);
+
+        if (reduceMotion) return;
+        const started = window.performance.now();
+        const duration = 4800;
+        const update = () => {
+          const ratio = Math.min(1, (window.performance.now() - started) / duration);
+          setProgress(ratio * 100);
+          if (ratio < 1) {
+            window.setTimeout(update, 100);
+          } else {
+            finish();
+            window.setTimeout(begin, 2600);
+          }
+        };
+        window.setTimeout(update, 100);
+      };
+
+      if (reduceMotion) {
+        statusLabel.textContent = "Ctrl+V · aktarım simülasyonu hazır";
+        setProgress(0);
+        return;
+      }
+      window.setTimeout(begin, 650);
+    },
+
+    cobrowse(frame) {
+      const cursors = $$(".room-cursor", frame);
+      const bars = $$(".voice-bars i", frame);
+      cursors.forEach((cursor, index) => {
+        cursor.classList.add("is-orbiting");
+        cursor.style.setProperty("--orbit-phase", `${index * -2.4}s`);
+      });
+      if (!reduceMotion) {
+        bars.forEach((bar, index) => {
+          bar.style.setProperty("--bar-delay", `${index * -0.11}s`);
+        });
+      }
     },
   };
 
@@ -745,9 +821,9 @@
      7. CTA DAKTİLO DÖNGÜSÜ (yaz / bekle / sil, yanıp sönen kalın imleç)
      ================================================================== */
   const CTA_LINES = [
-    "Senin özgürlüğün çok önemli.",
-    "Senin mutlu olman çok değerli.",
-    "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
+    "Özgürlük senin hakkın.",
+    "Gizlilik senin hakkın.",
+    "İnternet senin.",
   ];
 
   const ctaType = (() => {
@@ -838,16 +914,16 @@
   };
 })();
 
-/* Vitrin pencerelerindeki ışık imleci yalnızca fare/kalem hareketinde izler;
-   dokunmatik ekranlarda statik kalır ve küçük cihazlara gereksiz iş yüklemez. */
+/* Kart ve düğme ışığı fare/kalemle izler; dokunmatik ekranda statiktir. */
 (() => {
-  document.querySelectorAll(".browser").forEach((card) => {
-    card.classList.add("spotlight-card");
-    card.addEventListener("pointermove", (event) => {
+  document.querySelectorAll(".browser, .dl-btn, .dl-primary, .nav-session, .session-cta, .cb-btn").forEach((item) => {
+    if (item.matches(".browser")) item.classList.add("spotlight-card");
+    else item.classList.add("spotlight-control");
+    item.addEventListener("pointermove", (event) => {
       if (event.pointerType === "touch") return;
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
-      card.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+      const rect = item.getBoundingClientRect();
+      item.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+      item.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
     });
   });
 })();
