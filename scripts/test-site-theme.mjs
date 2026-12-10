@@ -44,16 +44,15 @@ test("tema: gece paleti tokenları birebir", () => {
   }
 });
 
-test("tipografi: Space Grotesk başlıklarda, Inter gövdede, kısa kodlar mono/piksel", () => {
-  assert.match(html, /family=Inter:wght@400;500;600;700/);
+test("tipografi: Press Start 2P + Silkscreen, kodlarda JetBrains Mono", () => {
   assert.match(html, /family=JetBrains\+Mono:wght@400;500;600;700/);
+  assert.match(html, /family=Press\+Start\+2P/);
   assert.match(html, /family=Silkscreen:wght@400;700/);
-  assert.match(html, /family=Space\+Grotesk:wght@600;700/);
-  assert.match(css, /--font-display: "Space Grotesk"/);
-  assert.match(css, /--font-body: "Inter"/);
+  assert.doesNotMatch(html, /Space\+Grotesk|Inter:wght|Plus\+Jakarta/);
+  assert.match(css, /--font-display: "Press Start 2P", "Silkscreen", monospace/);
+  assert.match(css, /--font-body: "Silkscreen"/);
   assert.match(css, /--font-mono: "JetBrains Mono"/);
   assert.match(css, /h1,\s*h2,\s*h3 \{[\s\S]*?font-family: var\(--font-display\)/);
-  assert.match(css, /h1,\s*h2,\s*h3 \{[\s\S]*?background-image: linear-gradient\(112deg, #f8fbff 0%, #e4f1ff 56%, #9bc9ff 100%\)/);
   assert.match(css, /body \{[\s\S]*?font-family: var\(--font-body\)[\s\S]*?line-height: 1\.65/);
   assert.match(css, /button,\s*input,\s*select,\s*textarea \{\s*font: inherit;/);
   assert.match(css, /\.feature-index \{[\s\S]*?font-family: var\(--font-pixel\)/);
@@ -61,6 +60,7 @@ test("tipografi: Space Grotesk başlıklarda, Inter gövdede, kısa kodlar mono/
   assert.match(css, /\.cb-code \{[\s\S]*?font-family: var\(--font-mono\)/);
   assert.match(css, /\.scene-btn \{[\s\S]*?font-family: var\(--font-body\)/);
   assert.match(css, /\.dl-primary \{[\s\S]*?font-family: var\(--font-body\)/);
+  assert.match(css, /h1,\s*h2,\s*h3,[\s\S]*?font-family: "Press Start 2P"/);
 });
 
 test("polish: browser cards and CTA use restrained light and layered depth", () => {
@@ -170,10 +170,10 @@ test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v6 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=6"\s*\/>/);
+test("cache: yerel stil ve betikler v8 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=8"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=6" defer></script>`), `${file} v6 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=8" defer></script>`), `${file} v8 bağlantısı eksik`);
   }
 });
 
@@ -197,7 +197,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=6" defer><\/script>\s*<script src="app\.js\?v=6" defer><\/script>\s*<script src="cobrowse\.js\?v=6" defer>/,
+    /<script src="scenes\.js\?v=8" defer><\/script>\s*<script src="app\.js\?v=8" defer><\/script>\s*<script src="cobrowse\.js\?v=8" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -311,4 +311,22 @@ test("sahneler: önceki piksel katmanı ile kesintisiz geçiş yapılır", () =>
   assert.match(css, /\.hero-canvas--previous\.is-visible \{[\s\S]*?opacity: 1/);
   assert.match(css, /\.hero-canvas\.is-scene-hidden \{[\s\S]*?opacity: 0/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?transition: opacity 760ms var\(--ease-slide\)/);
+});
+
+test("piksel kimliği: ana içerik Press Start 2P/Silkscreen, modern font zorlaması yok", () => {
+  assert.match(css, /font-family: "Press Start 2P", "Silkscreen", monospace/);
+  assert.match(css, /font-family: "Silkscreen", "Silkscreen Local", monospace/);
+  assert.doesNotMatch(css, /Space Grotesk|Plus Jakarta Sans|Inter/);
+  assert.doesNotMatch(html, /Space Grotesk|Plus Jakarta Sans|family=Inter/);
+});
+
+test("hero: güneş önündeki başlık ve açıklamada koyu piksel kontrastı", () => {
+  assert.match(css, /#hero-title \{[\s\S]*?text-shadow: 0 3px 0 #090c12, 0 0 18px rgba\(9, 12, 18, 0\.95\)/);
+  assert.match(css, /\.hero-lead \{[\s\S]*?text-shadow: 0 2px 0 #090c12, 0 0 12px rgba\(9, 12, 18, 0\.98\)/);
+  assert.match(css, /\.hero-inner::before \{[\s\S]*?radial-gradient\(ellipse at center, rgba\(9, 12, 18, 0\.58\)/);
+});
+
+test("indirme: platform kartları ortalı, satıra saran flex düzeninde", () => {
+  assert.match(css, /\.dl-grid,\s*\.dl-wrap--cta \.dl-grid \{[\s\S]*?display: flex;[\s\S]*?flex-wrap: wrap;[\s\S]*?justify-content: center;[\s\S]*?gap: 12px;[\s\S]*?max-width: 1120px;[\s\S]*?margin: 0 auto/);
+  assert.match(css, /\.dl-btn \{\s*flex: 1 1 156px;[\s\S]*?min-width: 0/);
 });
