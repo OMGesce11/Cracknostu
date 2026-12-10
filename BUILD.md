@@ -98,7 +98,7 @@ release  → GitHub Releases / "latest" etiketi
 ### E1.5 Doğrulama
 
 ```bash
-npm test              # tüm süitler + Electron sözleşme + çalışma + marka/indirme testleri (1566 kontrol)
+npm test              # tüm süitler: güncelleyici, Electron IPC, arayüz ve regresyonlar
 npx tsc -p tsconfig.json --noEmit
 node scripts/test-electron.mjs
 ```
@@ -320,12 +320,12 @@ source "$HOME/.cargo/env"
 rustc -V && cargo -V      # 1.92 veya üzeri olmalı
 ```
 
-**Node.js 20+** (nvm ile):
+**Node.js 22.12+** (nvm ile):
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
 source ~/.bashrc
-nvm install 20 && nvm use 20
+nvm install 22 && nvm use 22
 node -v
 ```
 
@@ -403,7 +403,7 @@ java -version
 
 ### 2.2 Android SDK + NDK
 
-**A) Android Studio ile (en kolay):** *SDK Manager* → *SDK Platforms*: **Android 15 (API 35)**,
+**A) Android Studio ile (en kolay):** *SDK Manager* → *SDK Platforms*: **Android API 36 veya üretilen projenin `compileSdk` değeri**,
 *SDK Tools*: **Build-Tools**, **Platform-Tools**, **NDK (Side by side) 27.x**, **Command-line Tools**.
 
 **B) Komut satırından:**
@@ -419,7 +419,8 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 yes | sdkmanager --licenses
-sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+# CLI daha yüksek compileSdk üretirse ilgili platformu da kur.
 ```
 
 ### 2.3 Ortam değişkenleri (kalıcı)
@@ -502,8 +503,9 @@ npm run tauri -- android build --aab
 
 ### 2.7 İmzalama (sürüm APK'sı)
 
-Tauri, `keystore.properties` yoksa **debug anahtarıyla** imzalar: telefona kurulur,
-Play Store'a yüklenemez. Kendi anahtarınla imzalamak için:
+Yayın APK'sı kendiliğinden kalıcı anahtarla imzalanmaz. İmza durumunu
+`apksigner verify --print-certs <paket.apk>` ile denetleyin; debug APK ile release
+APK'nın imzaları aynı olmak zorunda değildir. Kendi yayın anahtarınla imzalamak için:
 
 ```bash
 keytool -genkey -v -keystore ~/cracknostu.keystore \
@@ -576,14 +578,15 @@ araçlarıdır); Linux'ta `.exe` çapraz derlemesi resmî olarak desteklenmez.
 ### 3.1 GitHub Actions ile (önerilen, ek makine gerekmez)
 
 `.github/workflows/build.yml` tek bir iş akışıdır ve **üç platformu paralel**
-derler. Yalnız elle başlatılır (etikete/push'a bağlı değil):
+derler. `main` push'larında otomatik, **Run workflow** ile elle çalışır;
+pull request'lerde yalnız paket doğrulaması yapılır:
 
 1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal seç) → **Run**.
 2. ~15–25 dakika sonra paketler **kendiliğinden GitHub Releases sayfasına**
    yayınlanır — indirme/yükleme yapman gerekmez:
 
    ```
-   https://github.com/<kullanıcı>/Cracknostu/releases/tag/latest
+   https://github.com/OMGesce11/Cracknostu/releases/tag/latest
    ```
 
    | Platform | Yayınlanan dosyalar |
@@ -626,13 +629,13 @@ NSIS paketi Türkçe/İngilizce kurulum dili sunar, yönetici izni istemez.
 ## 4. Doğrulama (önerilir)
 
 ```bash
-npm run test:logic      # geometri, tema, görünüm ayarları, ana sayfa sahnesi, userscript, katman (71)
-npm run test:pdf        # PDF üreteci + font alt kümesi (6 kontrol)
-npm run test:ext        # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 kontrol)
-npm run test:panel      # Eklenti Mağazası paneli gerçek render (17 kontrol)
-npm run test:appearance # Görünüm Stüdyosu: 53 ayarın arayüzde olduğu (44 kontrol)
-npm run test:home       # Yeni sekme: sürükle-bırak sahne + canlı arka plan (25 kontrol)
-npm run test:editor     # Sayfa düzenleyici: jsdom'da gerçek davranış (53 kontrol)
+npm run test:logic      # geometri, tema, görünüm, sahne, userscript ve katman
+npm run test:pdf        # PDF üreteci + font alt kümesi
+npm run test:ext        # hazır eklenti betikleri gerçek DOM'da (jsdom)
+npm run test:panel      # Eklenti Mağazası paneli gerçek render
+npm run test:appearance # Görünüm Stüdyosu arayüzü
+npm run test:home       # Yeni sekme: sürükle-bırak sahne + canlı arka plan
+npm run test:editor     # Sayfa düzenleyici: jsdom'da gerçek davranış
 npx tsc -p tsconfig.json --noEmit
 npm run build           # arayüz üretim derlemesi
 npm test                # tüm süitler (güncelleyici dâhil)

@@ -231,6 +231,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           key: android
+          cache-on-failure: true
 
       - name: Android SDK / NDK hazırlığı
         run: |
@@ -276,7 +277,22 @@ jobs:
           test "$VERSION_CODE" -gt 1 && test "$VERSION_CODE" -lt 2100000000
           export VERSION_CODE
           node -e "require('fs').writeFileSync(process.env.RUNNER_TEMP + '/update-android.conf.json', JSON.stringify({bundle:{android:{versionCode:Number(process.env.VERSION_CODE),autoIncrementVersionCode:false}}}))"
-          npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json"
+          # Derleme adımı sır almaz. Hata özeti Checks API'den de okunabilsin;
+          # Actions log indirme sunucusuna erişilemeyen ortamlarda tanı kaybolmasın.
+          set +e
+          npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            node <<'NODE'
+          const fs = require("node:fs");
+          const text = fs.readFileSync(process.env.RUNNER_TEMP + "/android-build.log", "utf8")
+            .replace(/\x1b\[[0-9;]*m/g, "").split("\n").slice(-110).join("\n").slice(-16000);
+          const escaped = text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+          console.log("::error title=Android derleyici çıktısı::" + escaped);
+          NODE
+          fi
+          exit "$status"
 
       - name: APK'yı imzala (kurulabilir çıktı)
         env:
