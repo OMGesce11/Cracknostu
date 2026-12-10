@@ -69,4 +69,8 @@ site/
 - `npm run test:site`: birebir metin/font/cache kontrolleri ve jsdom'da
   deterministik saatle ara aşamalar, tamamlanma, sıfırlama ve dur/devam testleri.
   `npm run test:session`, site/uygulama kimlik uyumluluğunu ayrıca doğrular.
-- Yerel stil ve üç betiğin cache anahtarı birlikte **`?v=12`** olmalıdır.
+- Hero/daktilo, iki indirme grubu, 01–07 özellik metinleri ve HAZIRSAN kutusunda
+  yazı boyutları, padding ve gap değerleri önceki ölçeğin **%84'üdür** (%16 daha
+  kompakt). Mobil `clamp` değerleri de aynı oranda küçülür; font ailesi,
+  metinler, demo iç arayüzleri, animasyonlar ve yerleşim sırası değişmez.
+- Yerel stil ve üç betiğin cache anahtarı birlikte **`?v=13`** olmalıdır.

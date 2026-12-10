@@ -78,7 +78,7 @@ test("responsive: navigation and media grids fit narrow viewports", () => {
   assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.nav-inner \{[\s\S]*?width: calc\(100% - 24px\)/);
   assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.nav-links \{[\s\S]*?gap: clamp\(5px, 1\.8vw, 8px\)/);
   assert.match(css, /@media \(max-width: 780px\) \{[\s\S]*?\.hero-scenes \{[\s\S]*?flex-wrap: wrap/);
-  assert.match(css, /@media \(max-width: 480px\) \{[\s\S]*?\.hero \{[\s\S]*?padding-bottom: 104px/);
+  assert.match(css, /@media \(max-width: 480px\) \{[\s\S]*?\.hero \{[\s\S]*?padding-bottom: 87\.36px/);
   assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.dl-grid,[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });
 
@@ -174,10 +174,48 @@ test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v12 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=12"\s*\/>/);
+test("cache: yerel stil ve betikler v13 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=13"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=12" defer></script>`), `${file} v12 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=13" defer></script>`), `${file} v13 bağlantısı eksik`);
+  }
+});
+
+test("ölçek: hero, indirme, 01–07 ve HAZIRSAN ölçüleri yüzde 16 daha kompakt", () => {
+  // Tüm eşleşmeleri denetle: eski değerlerin arkasına eklenmiş mobil/geç
+  // kurallar, özellikle .dl-primary ve .cta-type için ölçeği geri büyütmesin.
+  const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const values = (selector, property) => rules
+    .filter((rule) => rule[1].split(",").some((entry) => entry.trim() === selector))
+    .flatMap((rule) => rule[2].split(";").map((entry) => entry.trim()))
+    .filter((entry) => entry.startsWith(`${property}:`))
+    .map((entry) => entry.slice(property.length + 1).trim());
+
+  for (const [selector, property, expected] of [
+    ["#hero-title", "font-size", ["clamp(15.96px, 2.52vw, 28.56px)"]],
+    [".hero-inner", "gap", ["13.44px"]],
+    [".hero-lead", "font-size", ["clamp(10.92px, 1.26vw, 13.02px)", "11.76px", "8.4px"]],
+    [".typewriter", "font-size", ["clamp(7.56px, 1.218vw, 12.6px)", "clamp(7.98px, 2.436vw, 10.92px)"]],
+    [".typewriter", "padding", ["13.44px 16.8px 15.12px", "10.92px 11.76px 12.6px"]],
+    [".dl-wrap", "gap", ["11.76px"]],
+    [".dl-btn", "padding", ["7.56px 9.24px"]],
+    [".dl-btn", "padding-inline", ["6.72px"]],
+    [".dl-text strong", "font-size", ["10.5px", "8.4px"]],
+    [".dl-text small", "font-size", ["8.82px", "6.72px"]],
+    [".dl-primary", "font-size", ["11.76px", "clamp(6.72px, 0.924vw, 9.24px)"]],
+    [".dl-primary", "padding", ["12.6px 21.84px"]],
+    [".feature", "gap", ["clamp(21.84px, 4.2vw, 62.16px)", "16.8px"]],
+    [".feature", "padding", ["clamp(25.2px, 4.2vw, 45.36px) 0"]],
+    [".feature-copy", "gap", ["11.76px"]],
+    [".feature-copy h3", "font-size", ["clamp(11.76px, 1.386vw, 15.12px)", "clamp(10.08px, 2.856vw, 13.44px)"]],
+    [".feature-copy p", "font-size", ["9.24px", "8.4px"]],
+    [".feature-list li", "font-size", ["8.4px", "7.56px"]],
+    [".cta-inner", "padding", ["clamp(28.56px, 4.62vw, 55.44px) clamp(16.8px, 3.36vw, 47.04px)"]],
+    [".cta-type", "font-size", ["clamp(7.56px, 1.092vw, 10.92px)"]],
+    [".cta-type", "padding", ["11.76px 15.12px"]],
+    [".cta-lead", "font-size", ["10.08px", "9.24px"]],
+  ]) {
+    assert.deepEqual(values(selector, property), expected, `${selector} / ${property}`);
   }
 });
 
@@ -272,7 +310,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=12" defer><\/script>\s*<script src="app\.js\?v=12" defer><\/script>\s*<script src="cobrowse\.js\?v=12" defer>/,
+    /<script src="scenes\.js\?v=13" defer><\/script>\s*<script src="app\.js\?v=13" defer><\/script>\s*<script src="cobrowse\.js\?v=13" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -402,7 +440,7 @@ test("hero: güneş önündeki başlık ve açıklamada koyu piksel kontrastı",
 });
 
 test("indirme: platform kartları ortalı, satıra saran flex düzeninde", () => {
-  assert.match(css, /\.dl-grid,\s*\.dl-wrap--cta \.dl-grid \{[\s\S]*?display: flex;[\s\S]*?flex-wrap: wrap;[\s\S]*?justify-content: center;[\s\S]*?gap: 12px;[\s\S]*?max-width: 1120px;[\s\S]*?margin: 0 auto/);
+  assert.match(css, /\.dl-grid,\s*\.dl-wrap--cta \.dl-grid \{[\s\S]*?display: flex;[\s\S]*?flex-wrap: wrap;[\s\S]*?justify-content: center;[\s\S]*?gap: 10\.08px;[\s\S]*?max-width: 1120px;[\s\S]*?margin: 0 auto/);
   assert.match(css, /\.dl-btn \{\s*flex: 1 1 156px;[\s\S]*?min-width: 0/);
 });
 
