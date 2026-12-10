@@ -203,6 +203,7 @@ jobs:
     env:
       SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
       CRACKNOSTU_BUILD_ID: ${{ needs.metadata.outputs.build_id }}
+      GRADLE_OPTS: "-Dorg.gradle.workers.max=2"
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -294,10 +295,22 @@ jobs:
           node -e "require('fs').writeFileSync(process.env.RUNNER_TEMP + '/update-android.conf.json', JSON.stringify({bundle:{android:{versionCode:Number(process.env.VERSION_CODE),autoIncrementVersionCode:false}}}))"
           # Derleme adımı sır almaz. Hata özeti Checks API'den de okunabilsin;
           # Actions log indirme sunucusuna erişilemeyen ortamlarda tanı kaybolmasın.
-          set +e
-          npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
-          status=${PIPESTATUS[0]}
-          set -e
+          # Geçici Maven HTTP 429/ağ hataları: ilk deneme + en çok 3 retry.
+          # Son başarısız çıkış kodu korunur; başarısız APK imzalanmaz/yayınlanmaz.
+          for attempt in 1 2 3 4; do
+            echo "Android derleme denemesi $attempt/4"
+            set +e
+            npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              echo "::warning::Android derlemesi başarısız (çıkış $status); 15 saniye sonra yeniden denenecek."
+              sleep 15
+            fi
+          done
           if [ "$status" -ne 0 ]; then
             node <<'NODE'
           const fs = require("node:fs");

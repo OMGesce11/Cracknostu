@@ -27,7 +27,7 @@ impl Drop for Download {
 #[derive(Default)]
 pub struct P2PDownloadState {
     #[cfg(not(target_os = "android"))]
-    entries: Mutex<HashMap<String, Arc<Mutex<Download>>>>>,
+    entries: Mutex<HashMap<String, Arc<Mutex<Download>>>>,
 }
 
 fn require_ui(webview: &Webview) -> Result<String, String> {
