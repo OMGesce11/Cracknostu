@@ -30,6 +30,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
 const {
   app,
@@ -66,6 +67,7 @@ const {
 } = require("./lib/sites.cjs");
 const { createTabManager } = require("./lib/tabs.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
+const { createUpdater, trustedUiUrl } = require("./lib/updates.cjs");
 const {
   createCrxStore,
   extensionIdFromUrl,
@@ -181,6 +183,11 @@ const turbo = createTurbo({ dir: dataDir() });
 const extensions = createExtensions({ dir: path.join(dataDir(), "extensions"), scripts });
 const zapper = createZapper({ dir: dataDir() });
 const editor = createEditor({ dir: dataDir() });
+const updater = createUpdater({
+  fetch: (url, options) => net.fetch(url, { ...options, bypassCustomProtocolHandlers: true }),
+  directory: path.join(app.getPath("downloads"), "CracknostuUpdates"),
+  reveal: (file) => shell.showItemInFolder(file),
+});
 
 const tabBundleFor = (url) => {
   const vaultUrl = (() => {
@@ -688,6 +695,16 @@ function requireWindow(event) {
   return owner;
 }
 
+function requireUpdateWindow(event) {
+  const owner = requireWindow(event);
+  // Sayfa/uzantı/alt çerçeve, kullanıcı onayını taklit ederek paket indiremez.
+  if (!event.senderFrame || event.senderFrame.parent || event.senderFrame !== event.sender.mainFrame ||
+      !trustedUiUrl(event.senderFrame.url, pathToFileURL(path.join(ROOT, "dist", "index.html")).href, DEV_URL)) {
+    throw new Error("Güncelleme komutu yalnızca uygulama arayüzünden çağrılabilir");
+  }
+  return owner;
+}
+
 async function evalJson(label, code, timeoutMs = 1200) {
   const entry = [...windows.values()].find((item) => item.tabs?.has(label));
   if (!entry) return null;
@@ -889,6 +906,20 @@ function closeDetachedChrome(kind) {
 }
 
 const COMMANDS = {
+  /* ---- güncellemeler: yalnızca arayüzün ana çerçevesi ---- */
+  update_check: async (event, args) => {
+    const owner = requireUpdateWindow(event);
+    return { ...await updater.check(Boolean(args?.force)), primary: owner.label === MAIN_LABEL };
+  },
+  update_download: async (event, args) => {
+    const owner = requireUpdateWindow(event);
+    return updater.download(args?.assetId, (progress) => emit("update-progress", progress, owner.label));
+  },
+  update_open: async (event) => {
+    requireUpdateWindow(event);
+    return updater.open();
+  },
+
   /* ---- sekmeler ---- */
   tab_sync: async (event, args) => {
     requireTabs(event).sync(args?.request || {});

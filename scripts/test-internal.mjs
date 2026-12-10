@@ -358,6 +358,8 @@ check(
   `${(settings.match(/data-setting=/g) || []).length} kart`,
 );
 check("render: başlangıç kategorisi etkin", /data-settings-section="start"/.test(settings));
+check("render: Hakkında bölümünde güncelleme kartı ve manuel kontrol var", /data-setting="about-updates"/.test(settings) && /data-update-check/.test(settings) && settings.includes("Güncellemeleri Denetle"));
+check("ayarlar: güncelleme araması Hakkında kartına ulaşır", lib.searchSettings("güncelleme").matches?.has("about-updates") && lib.searchSettings("güncelleme").sections.includes("about"));
 
 const privacy = html(
   React.createElement(lib.InternalPages, { ...baseProps, page: "settings", anchor: "privacy" }),

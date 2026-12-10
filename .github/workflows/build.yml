@@ -15,6 +15,11 @@ name: Paketler
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "site/**"
   push:
     branches: [main]
     paths-ignore:
@@ -37,19 +42,56 @@ env:
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
 jobs:
+  metadata:
+    name: Ortak derleme kimliği
+    runs-on: ubuntu-latest
+    outputs:
+      epoch: ${{ steps.build.outputs.epoch }}
+      build_id: ${{ steps.build.outputs.build_id }}
+    steps:
+      - id: build
+        run: |
+          echo "epoch=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+          echo "build_id=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  quality:
+    name: Arayüz ve regresyon testleri
+    needs: [metadata]
+    env:
+      SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
+      CRACKNOSTU_BUILD_ID: ${{ needs.metadata.outputs.build_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Bağımlılıklar (test için Chromium indirilmez)
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+
   # ------------------------------------------------------------------ Linux
   linux:
     name: Linux (.AppImage + .deb)
+    needs: [metadata]
+    env:
+      SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
+      CRACKNOSTU_BUILD_ID: ${{ needs.metadata.outputs.build_id }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - name: Depoyu al
         uses: actions/checkout@v4
 
-      - name: Node.js 20
+      - name: Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Sistem araçları
@@ -117,16 +159,20 @@ jobs:
   # ---------------------------------------------------------------- Windows
   windows:
     name: Windows (.msi + .exe)
+    needs: [metadata]
+    env:
+      SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
+      CRACKNOSTU_BUILD_ID: ${{ needs.metadata.outputs.build_id }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - name: Depoyu al
         uses: actions/checkout@v4
 
-      - name: Node.js 20
+      - name: Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Bağımlılıklar
@@ -153,16 +199,20 @@ jobs:
   # Electron çalışmaz. Arayüz aynıdır; özellikler mobil katmanda çalışır.
   android:
     name: Android (evrensel .apk)
+    needs: [metadata]
+    env:
+      SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
+      CRACKNOSTU_BUILD_ID: ${{ needs.metadata.outputs.build_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - name: Depoyu al
         uses: actions/checkout@v4
 
-      - name: Node.js 20
+      - name: Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Java 17
@@ -181,6 +231,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           key: android
+          cache-on-failure: true
 
       - name: Android SDK / NDK hazırlığı
         run: |
@@ -219,9 +270,45 @@ jobs:
           fi
 
       - name: Derle (evrensel .apk)
-        run: npm run tauri android build -- --apk
+        run: |
+          # Aynı 1.0.0 paketinin yeniden yayını Android tarafından güncelleme sayılır.
+          test "$GITHUB_RUN_ATTEMPT" -lt 100
+          VERSION_CODE=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          test "$VERSION_CODE" -gt 1 && test "$VERSION_CODE" -lt 2100000000
+          export VERSION_CODE
+          node -e "require('fs').writeFileSync(process.env.RUNNER_TEMP + '/update-android.conf.json', JSON.stringify({bundle:{android:{versionCode:Number(process.env.VERSION_CODE),autoIncrementVersionCode:false}}}))"
+          # Derleme adımı sır almaz. Hata özeti Checks API'den de okunabilsin;
+          # Actions log indirme sunucusuna erişilemeyen ortamlarda tanı kaybolmasın.
+          set +e
+          npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            node <<'NODE'
+          const fs = require("node:fs");
+          const lines = fs.readFileSync(process.env.RUNNER_TEMP + "/android-build.log", "utf8")
+            .replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+          // Paralel Rust uyarıları Kotlin hatasını logun sonundan uzaklaştırabilir.
+          const selected = new Set();
+          lines.forEach((line, index) => {
+            if (/^(?:e:|error(?:\[|:)|FAILURE:)|Execution failed for task|^\* What went wrong:/i.test(line)) {
+              for (let i = Math.max(0, index - 2); i <= Math.min(lines.length - 1, index + 6); i++) selected.add(i);
+            }
+          });
+          const errors = [...selected].sort((a, b) => a - b).map((i) => lines[i]).join("\n");
+          const text = (errors + "\n--- log sonu ---\n" + lines.slice(-30).join("\n")).slice(0, 18000);
+          const escaped = text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+          console.log("::error title=Android derleyici çıktısı::" + escaped);
+          NODE
+          fi
+          exit "$status"
 
       - name: APK'yı imzala (kurulabilir çıktı)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -243,17 +330,30 @@ jobs:
           echo "Girdi APK : $APK"
           echo "Sürüm     : $VERSION"
 
-          # Tek kullanımlık imza anahtarı (sır gerekmez; sadece kurulabilirlik için)
-          keytool -genkeypair -v -noprompt \
-            -keystore "$RUNNER_TEMP/ci.keystore" -alias cracknostu \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass cracknostu -keypass cracknostu \
-            -dname "CN=Cracknostu CI, O=Cracknostu, C=TR" > /dev/null 2>&1
+          # Yerinde Android güncellemesi için her yayında AYNI anahtar gerekir.
+          # Sırlar tanımlı değilse eski kurulabilir demo çıktısı korunur; uyarı verilir.
+          KEYSTORE="$RUNNER_TEMP/ci.keystore"
+          export ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS:-cracknostu}"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            test -n "${ANDROID_KEYSTORE_PASSWORD:-}" || { echo "::error::Keystore parolası eksik"; exit 1; }
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            chmod 600 "$KEYSTORE"
+            export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          else
+            echo "::warning::Kalıcı Android imzası yok: demo APK önceki kurulumun üzerine güncellenemez. BUILD.md bölüm U3'e bakın."
+            export ANDROID_KEYSTORE_PASSWORD=cracknostu
+            export ANDROID_KEY_PASSWORD=cracknostu
+            keytool -genkeypair -v -noprompt \
+              -keystore "$KEYSTORE" -alias "$ANDROID_KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
+              -dname "CN=Cracknostu CI, O=Cracknostu, C=TR" > /dev/null 2>&1
+          fi
 
           "$BT/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" sign \
-            --ks "$RUNNER_TEMP/ci.keystore" --ks-pass pass:cracknostu \
-            --key-pass pass:cracknostu --ks-key-alias cracknostu \
+            --ks "$KEYSTORE" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --out "Cracknostu-$VERSION-universal.apk" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" verify --print-certs "Cracknostu-$VERSION-universal.apk"
           ls -lh "Cracknostu-$VERSION-universal.apk"
@@ -272,8 +372,12 @@ jobs:
   # aynı adlı dosyalar her çalıştırmada üzerine yazılır.
   release:
     name: GitHub Releases (latest)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    needs: [linux, windows, android]
+    needs: [metadata, quality, linux, windows, android]
+    env:
+      SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
+      CRACKNOSTU_BUILD_ID: ${{ needs.metadata.outputs.build_id }}
     permissions:
       contents: write
     steps:
@@ -388,6 +492,9 @@ jobs:
             exit 1
           fi
 
+      - name: Güncelleme bildirimi (aynı sürümlü paketleri de ayırt eder)
+        run: node scripts/write-update-manifest.mjs dist
+
       - name: SHA-256 özetleri
         run: |
           set -euo pipefail
@@ -418,11 +525,17 @@ jobs:
             | Windows | `*.msi` · `*-setup.exe` | Çift tıkla; yönetici izni gerekmez |
             | Android | `Cracknostu-*-universal.apk` | Telefona kopyala, "bilinmeyen kaynak" onayıyla kur |
 
-            Paketler CI içinde tek kullanımlık bir anahtarla imzalanır; `SHA256SUMS.txt`
-            dosyasıyla bütünlüğünü doğrulayabilirsin: `sha256sum -c SHA256SUMS.txt`.
+            `update-manifest.json` ortak derleme kimliğini ve paket SHA-256 özetlerini taşır.
+            Bütünlük: `sha256sum -c SHA256SUMS.txt` (yalnız indirdiğin dosyaları denetlemek
+            için `--ignore-missing` ekleyebilirsin).
+
+            Android yerinde güncelleme için kalıcı imza anahtarı ve artan versionCode
+            gerektirir. Kalıcı CI imzası tanımlı değilse demo APK üretilir; eski farklı
+            imzalı kurulumun üzerine kurulamaz. Kurulumu kaldırmak yerel verileri siler.
+            Windows paketleri kod imzalama sertifikasıyla imzalanmış değildir.
 
             Ayrıntılı derleme adımları: `BUILD.md`.
-          # Yalnızca tireli, tam adlı beş paket + özet dosyası yayınlanır.
+          # Beş paket + bütünlük listesi + ortak derleme bildirimi.
           files: |
             dist/*-setup.exe
             dist/*.msi
@@ -430,5 +543,6 @@ jobs:
             dist/*-amd64.deb
             dist/*-universal.apk
             dist/SHA256SUMS.txt
+            dist/update-manifest.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

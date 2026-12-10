@@ -14,6 +14,7 @@ mod shield;
 mod state;
 mod turbo;
 mod ua;
+mod updates;
 mod vault;
 mod windows;
 mod zapper;
@@ -114,6 +115,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(AppState::default())
+        .manage(updates::UpdateState::default())
+        .plugin(tauri_plugin_update_installer::init())
         // Akıllı hızlandırma ve kurtarma motorunun çalışma zamanı durumu.
         .manage(turbo::TurboRuntime::default())
         // Yerel dosya seçici: arka plan videosu için yalnızca dosya yolu alınır.
@@ -123,6 +126,9 @@ pub fn run() {
             vault::serve(context, request)
         })
         .invoke_handler(tauri::generate_handler![
+            updates::update_check,
+            updates::update_download,
+            updates::update_open,
             browser::tab_sync,
             browser::tab_close,
             browser::tab_reload,

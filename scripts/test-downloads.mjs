@@ -188,6 +188,15 @@ check("sürüm: package.json ve tauri.conf aynı", JSON.parse(read("src-tauri", 
 check("sürüm: site " + VERSION + " yazıyor", html.includes(`Sürüm ${VERSION}`));
 
 /* ------------------------------------------------------------------ */
+/* 6 · Kısa README ve yeni güncelleme bildirimi                         */
+/* ------------------------------------------------------------------ */
+const readme = read("README.md");
+check("README: beş gerçek doğrudan indirme bağlantısı korunur", NAMES.every((name) => readme.includes(`${BASE}${name}`)));
+check("README: gerçek web sitesi bağlantısı", readme.includes("https://cracknostu.pages.dev/"));
+check("README: indirme çapasındaki Türkçe İ harfi bağlantıyı bozmaz", readme.includes('href="#indir"') && readme.includes('<a id="indir"></a>'));
+check("ci: derleme bildirimi yayınlanır", workflow.includes("dist/update-manifest.json") && workflow.includes("node scripts/write-update-manifest.mjs dist"));
+
+/* ------------------------------------------------------------------ */
 /* Rapor                                                              */
 /* ------------------------------------------------------------------ */
 

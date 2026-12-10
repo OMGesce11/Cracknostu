@@ -21,7 +21,7 @@ Chromium'un içindedir, **GStreamer/WebKitGTK kurulumu gerekmez**.
 
 ### E1.1 Gereksinimler
 
-- Node.js **20+**
+- Node.js **22.12+**
 - Linux paketleri için: `build-essential patchelf libfuse2` (yalnız derleme
   makinesinde; kullanıcı hiçbir şey kurmaz)
 
@@ -85,19 +85,20 @@ CI paketi açıp doğrular: `resources/app.asar` (arayüz + ana süreç, asar ba
 ```
 linux    → electron-builder --linux AppImage deb
 windows  → electron-builder --win nsis msi
-android  → tauri android build -- --apk   (değişmedi)
+android  → tauri android build -- --apk --config <artan versionCode>
 release  → GitHub Releases / "latest" etiketi
 ```
 
 - `main` dalına push → otomatik; elle çalıştırma: **Actions → Paketler**.
-- `release` işi yalnız üçü de başarılı olursa çalışır; eksik paket türü varsa
-  yayın **iptal edilir** (`::error::Eksik paket türü`).
-- `SHA256SUMS.txt` her çalıştırmada yenilenir.
+- `metadata` işi ortak derleme kimliği/tarihi üretir; `quality` arayüzü ve regresyonları doğrular.
+- Pull request'lerde paketler sınanır, **Releases'e yüklenmez**. `main`/elle çalıştırmada
+  yayın için kalite denetimi ve üç paketleme işinin başarılı olması gerekir.
+- `SHA256SUMS.txt` ve `update-manifest.json` her yayında yenilenir; ayrıntı §U1–U4.
 
 ### E1.5 Doğrulama
 
 ```bash
-npm test              # tüm süitler + Electron sözleşme + çalışma + marka/indirme testleri (1566 kontrol)
+npm test              # tüm süitler: güncelleyici, Electron IPC, arayüz ve regresyonlar
 npx tsc -p tsconfig.json --noEmit
 node scripts/test-electron.mjs
 ```
@@ -113,14 +114,121 @@ mı. Ekran gerekmez. Electron ikilisi indirilmeden de koşar:
 
 ---
 
+## U1. Uygulama içi güncelleme sözleşmesi
+
+- Başlatıldıktan 3 saniye sonra sabit uç nokta okunur:
+  `https://api.github.com/repos/OMGesce11/Cracknostu/releases/latest`.
+- `tag_name`, `published_at`, paket `updated_at` ve varsa `update-manifest.json`
+  birlikte değerlendirilir. Değişmeyen `latest` / `1.0.0` tek başına sürüm değildir.
+- Vite; `version`, `buildId`, `builtAt`, `commit` bilgisini uygulamaya gömer.
+  CI'ın `metadata` işi tüm platformlara **aynı** `SOURCE_DATE_EPOCH` ve
+  `CRACKNOSTU_BUILD_ID` verir. Yayın bildirimi de bu değerleri kullanır.
+  Kısmi başarısız iş yeniden çalıştırılırsa ortak kimlik korunur; yeni bir
+  dağıtım kimliği için tüm workflow yeniden çalıştırılmalıdır.
+- `scripts/write-update-manifest.mjs dist` beş zorunlu paketi akışlı hash'ler.
+  Bildirim yayınlanmadan önce imzalama bitmiş olmalıdır; imza dosya hash'ini değiştirir.
+- Aynı derlemenin sonradan yüklenen kendi paketi güncelleme sayılmaz. Daha eski
+  SemVer sürümüne yönlendirme yapılmaz; karışık/eksik yayın sessizce reddedilir.
+- İndirme kullanıcı onaylıdır. `Daha Sonra` yalnız bildirimi gizler; `Bu sürümü atla`
+  son 20 paket kimliğini yerel depolamada tutar. Hakkında'daki elle kontrol bu seçimi aşar.
+
+## U2. Güvenlik ve dosya konumları
+
+Arayüz yalnız `update_check({ force })`, `update_download({ assetId })`,
+`update_open()` çağırır. **Renderer URL veya dosya yolu belirleyemez.**
+Electron'da pencere/ana çerçeve/arayüz URL'si, Tauri'de yerel arayüz ve etiket
+kontrol edilir. Paket yalnız sabit deponun HTTPS Releases adresinden seçilir;
+yönlendirmeler bilinen GitHub dağıtım sunucularıyla sınırlıdır.
+
+Metadata boyutu ve süreleri, paket boyutu (en çok 2 GiB), indirme süresi ve
+çakışan işlemler sınırlandırılır. Paket RAM'e bütünüyle alınmaz: diske `.part`
+olarak yazılır; boyut + SHA-256 doğrulandıktan sonra gerçek adına taşınır.
+Hata durumunda kısmi klasör temizlenir. Açmadan önce dosya yeniden hash'lenir.
+Hash kaynağı sırasıyla yayın bildirimi, GitHub `digest`, `SHA256SUMS.txt` olabilir;
+eşleşen özet yoksa dosya açılmaz. Bu, ayrı anahtarla imzalı bir updater protokolü
+**değildir**; GitHub deposu / HTTPS güven sınırıdır.
+
+- Electron: `Downloads/CracknostuUpdates/package-*/` — dosya yöneticisinde seçilir;
+  `.exe` veya `.AppImage` kendiliğinden çalıştırılmaz. AppImage'a çalıştırma iznini
+  kullanıcı verir. Tamamlanan eski paketler kullanıcı tarafından silinebilir.
+- Android: uygulamanın özel `cacheDir/updates/package-*/` klasörü. Ayrı,
+  dışa kapalı FileProvider yalnız bu alt klasörü paylaşır; `content://` URI,
+  APK MIME türü ve geçici okuma izni sistem yükleyicisine verilir. Genel depolama
+  izni istenmez. Android önbelleği işletim sistemi tarafından temizlenebilir.
+- Android 8+ için bilinmeyen uygulama kaynağı izni yoksa ilgili sistem ayarı açılır.
+  İzni verdikten sonra uygulamaya dönüp **Dosyayı Aç** düğmesine tekrar basılır.
+  Sessiz / izinsiz APK kurulumu yapılmaz.
+
+## U3. Android imzası ve yayın koşulları
+
+Yerinde güncelleme için **aynı uygulama kimliği + aynı imza anahtarı + artan
+versionCode** gerekir. CI `versionCode = GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT`
+üretir (deneme <100 ve sonuç <2.100.000.000 olmalıdır). Eski bir workflow'un
+sonradan tekrar yayınlanması daha düşük versionCode verebilir; dağıtım için en
+son workflow'u kullanın. Yerel Android derlemesinde config varsayılanı hâlâ `1`dir;
+cihazdaki sürüm daha yüksekse `--config` ile uygun kod verin.
+
+Depo sahibi **GitHub → Settings → Secrets and variables → Actions** üzerinden:
+
+| Sır | İçerik |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Yayın keystore dosyasının base64 içeriği |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore parolası |
+| `ANDROID_KEY_ALIAS` | Anahtar takma adı (varsayılan: `cracknostu`) |
+| `ANDROID_KEY_PASSWORD` | Anahtar parolası (yoksa keystore parolası kullanılır) |
+
+Keystore oluşturma için §2.7'yi kullanın; keystore ve parolalarını **depoya veya
+sohbete koymayın**. Anahtarı güvenli, çevrimdışı bir yedekte saklayın. CI sırları
+paket içine veya artifact'lere yazmaz. Kalıcı keystore yoksa eskisi gibi kurulabilir
+**demo APK** oluşturulur, fakat CI açık uyarı verir: her çalıştırmada yeni anahtar
+üretildiğinden bu APK öncekinin üzerine güncellenemez. Demo imzasını üretim için kullanmayın.
+
+Eski farklı imzalı APK'nın üzerine yeni imzayı yazılımla geçirmek mümkün değildir.
+İlk geçişte yeniden kurulum gerekebilir; **kaldırma tüm yerel uygulama verilerini
+siler**. Kullanıcıya veri kaybı olmadan otomatik geçiş sözü verilmemelidir.
+
+## U4. Doğrulama ve cihaz kabul listesi
+
+```bash
+npm run build
+npm run test:updates
+npm test
+# Rust/Tauri araç zinciri + sistem bağımlılıkları bulunan makinede:
+cd src-tauri
+cargo test --lib updates::tests
+```
+
+`test:updates`, sürüm/derleme kararını, 3 saniyelik zamanlamayı, onayı/atlamayı,
+bozuk hash ve ağ kesintisi temizliğini, native Node indiricisini ve React DOM'u
+sınar. `test:electron` ayrıca gerçek ana süreç kodunu sahte Electron ile IPC'den
+çalıştırır. **Bunlar native paket veya fiziksel cihaz testi değildir.** Pull request
+CI'ı Linux/Windows paketlerini ve Rust/Kotlin Android APK'sını gerçekten derler;
+PR'den `latest` yayını yapılmaz.
+
+Paketleri uygun gerçek cihaz/sanal makinede ayrıca sınayın:
+
+1. Güncel derleme kendisini önermez; daha yeni sürüm veya aynı sürümlü yeni CI
+   derlemesi açılıştan 3 saniye sonra bildirilir. Ağ yokken modal/hata bildirimi açılmaz.
+2. `Daha Sonra`, yeniden başlatmadan sonra atlama ve Hakkında'dan elle denetleme.
+3. İndirme ilerlemesi, çift tıklama koruması, ağ kesintisi/yeniden deneme, bozuk
+   SHA-256'daki reddetme; dosya/folder açma başarısızlığında yeniden açma.
+4. Windows `.exe` klasörde seçilir; Linux AppImage izin verilip açılabilir.
+5. Android 7 ve 8+ / güncel Android: FileProvider izni, bilinmeyen kaynak ekranına
+   gidip dönme, aynı imzalı daha yüksek versionCode ile kurulum. Farklı imzayı ve
+   daha düşük kodu Android'in reddettiğini de doğrulayın.
+6. 320 px telefon / masaüstünde bildirim taşmaz; native sayfa açıkken düğmeler
+   tıklanabilir. Bildirim kapanınca gizlenen native sayfa yeniden görünür.
+7. Web önizlemesi otomatik GitHub isteği göndermez; `site/` bağımsız kalır.
+
+---
+
 ## 0. Projeyi alma
 
 ```bash
 git clone https://github.com/OMGesce11/Cracknostu.git
 cd Cracknostu
 
-# dal henüz main'e birleşmediyse:
-git checkout arena/f99ce913-cracknostu
+# Çalışacağın mevcut dalda kal; geliştirme için yeni dal seçimi zorunlu değildir.
 ```
 
 Diğer yollar:
@@ -212,12 +320,12 @@ source "$HOME/.cargo/env"
 rustc -V && cargo -V      # 1.92 veya üzeri olmalı
 ```
 
-**Node.js 20+** (nvm ile):
+**Node.js 22.12+** (nvm ile):
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
 source ~/.bashrc
-nvm install 20 && nvm use 20
+nvm install 22 && nvm use 22
 node -v
 ```
 
@@ -295,7 +403,7 @@ java -version
 
 ### 2.2 Android SDK + NDK
 
-**A) Android Studio ile (en kolay):** *SDK Manager* → *SDK Platforms*: **Android 15 (API 35)**,
+**A) Android Studio ile (en kolay):** *SDK Manager* → *SDK Platforms*: **Android API 36 veya üretilen projenin `compileSdk` değeri**,
 *SDK Tools*: **Build-Tools**, **Platform-Tools**, **NDK (Side by side) 27.x**, **Command-line Tools**.
 
 **B) Komut satırından:**
@@ -311,7 +419,8 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 yes | sdkmanager --licenses
-sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+# CLI daha yüksek compileSdk üretirse ilgili platformu da kur.
 ```
 
 ### 2.3 Ortam değişkenleri (kalıcı)
@@ -394,8 +503,9 @@ npm run tauri -- android build --aab
 
 ### 2.7 İmzalama (sürüm APK'sı)
 
-Tauri, `keystore.properties` yoksa **debug anahtarıyla** imzalar: telefona kurulur,
-Play Store'a yüklenemez. Kendi anahtarınla imzalamak için:
+Yayın APK'sı kendiliğinden kalıcı anahtarla imzalanmaz. İmza durumunu
+`apksigner verify --print-certs <paket.apk>` ile denetleyin; debug APK ile release
+APK'nın imzaları aynı olmak zorunda değildir. Kendi yayın anahtarınla imzalamak için:
 
 ```bash
 keytool -genkey -v -keystore ~/cracknostu.keystore \
@@ -468,33 +578,34 @@ araçlarıdır); Linux'ta `.exe` çapraz derlemesi resmî olarak desteklenmez.
 ### 3.1 GitHub Actions ile (önerilen, ek makine gerekmez)
 
 `.github/workflows/build.yml` tek bir iş akışıdır ve **üç platformu paralel**
-derler. Yalnız elle başlatılır (etikete/push'a bağlı değil):
+derler. `main` push'larında otomatik, **Run workflow** ile elle çalışır;
+pull request'lerde yalnız paket doğrulaması yapılır:
 
 1. GitHub → **Actions** → **Paketler** → **Run workflow** (dal seç) → **Run**.
 2. ~15–25 dakika sonra paketler **kendiliğinden GitHub Releases sayfasına**
    yayınlanır — indirme/yükleme yapman gerekmez:
 
    ```
-   https://github.com/<kullanıcı>/Cracknostu/releases/tag/latest
+   https://github.com/OMGesce11/Cracknostu/releases/tag/latest
    ```
 
    | Platform | Yayınlanan dosyalar |
    | --- | --- |
-   | Linux | `Cracknostu_1.0.0_amd64.AppImage` + `.deb` |
-   | Windows | `Cracknostu_1.0.0_x64_en-US.msi` + `Cracknostu_1.0.0_x64-setup.exe` |
+   | Linux | `Cracknostu-1.0.0-x86_64.AppImage` + `Cracknostu-1.0.0-amd64.deb` |
+   | Windows | `Cracknostu-1.0.0.msi` + `Cracknostu-1.0.0-setup.exe` |
    | Android | `Cracknostu-1.0.0-universal.apk` (imzalı, kurulabilir) |
    | Doğrulama | `SHA256SUMS.txt` → `sha256sum -c SHA256SUMS.txt` |
 
-   `release` işi yalnız **üç derleme de başarılı olursa** (`needs: [linux,
-   windows, android]`) çalışır; aynı `latest` etiketini her seferinde günceller,
+   `release` işi yalnız **kalite denetimi ve üç derleme de başarılı olursa**,
+   pull request dışındaki yayın çalıştırmalarında çalışır; aynı `latest` etiketini günceller,
    aynı adlı dosyaların üzerine yazar. Ara çıktılar ayrıca iş sayfasının
    altındaki **Artifacts** bölümünde de durur (`Cracknostu-Linux`,
    `Cracknostu-Windows`, `Cracknostu-Android`).
 
 Hiçbir adım onay beklemez: `apt -y`, `sdkmanager --licenses` otomatik kabul,
-`keytool -noprompt`. Android işi APK'yı CI içinde tek kullanımlık bir anahtarla
-imzalar; **kendi anahtarınla imzalamak** için §2.7'yi uygula (`keystore.properties`
-varsa Tauri zaten imzalar, CI adımı da üzerine yazar).
+`keytool -noprompt`. Android CI imzası için §U3'teki kalıcı anahtar sırları
+kullanılır; yoksa yalnız demo imzası oluşturulur ve uyarı verilir. Yerel
+`keystore.properties` tek başına CI imzasını sabitlemez: CI APK'yı yeniden imzalar.
 
 ### 3.2 Windows makinede / sanal makinede
 
@@ -518,16 +629,16 @@ NSIS paketi Türkçe/İngilizce kurulum dili sunar, yönetici izni istemez.
 ## 4. Doğrulama (önerilir)
 
 ```bash
-npm run test:logic      # geometri, tema, görünüm ayarları, ana sayfa sahnesi, userscript, katman (71)
-npm run test:pdf        # PDF üreteci + font alt kümesi (6 kontrol)
-npm run test:ext        # hazır eklenti betikleri gerçek DOM'da (jsdom, 37 kontrol)
-npm run test:panel      # Eklenti Mağazası paneli gerçek render (17 kontrol)
-npm run test:appearance # Görünüm Stüdyosu: 53 ayarın arayüzde olduğu (44 kontrol)
-npm run test:home       # Yeni sekme: sürükle-bırak sahne + canlı arka plan (25 kontrol)
-npm run test:editor     # Sayfa düzenleyici: jsdom'da gerçek davranış (53 kontrol)
+npm run test:logic      # geometri, tema, görünüm, sahne, userscript ve katman
+npm run test:pdf        # PDF üreteci + font alt kümesi
+npm run test:ext        # hazır eklenti betikleri gerçek DOM'da (jsdom)
+npm run test:panel      # Eklenti Mağazası paneli gerçek render
+npm run test:appearance # Görünüm Stüdyosu arayüzü
+npm run test:home       # Yeni sekme: sürükle-bırak sahne + canlı arka plan
+npm run test:editor     # Sayfa düzenleyici: jsdom'da gerçek davranış
 npx tsc -p tsconfig.json --noEmit
 npm run build           # arayüz üretim derlemesi
-npm test                # yedisi birlikte
+npm test                # tüm süitler (güncelleyici dâhil)
 ```
 
 ---

@@ -1,11 +1,13 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { updateBuildMetadata } from "./scripts/update-build-meta.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: { __CRACKNOSTU_BUILD__: JSON.stringify(updateBuildMetadata()) },
   // Göreli taban: paketlenmiş uygulama arayüzü `file://` üzerinden yüklenir
   // (Electron). Mutlak `/assets/...` yolları bu protokolde kırılırdı.
   base: "./",

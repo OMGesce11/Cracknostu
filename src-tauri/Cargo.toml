@@ -40,6 +40,8 @@ reqwest = { version = "0.12", default-features = false, features = [
 base64 = "0.22"
 # Yerel dosya seçici (arka plan videosu yalnızca yol olarak saklanır).
 tauri-plugin-dialog = "2"
+# APK yalnız özel önbellekten, Android FileProvider + sistem onayı ile açılır.
+tauri-plugin-update-installer = { path = "plugins/update-installer" }
 
 # --- Cihaza özgü şifreli kasa motoru -------------------------------------
 # AES-256-GCM: her kayıt tek kullanımlık nonce ile şifrelenir.

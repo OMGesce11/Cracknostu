@@ -18,6 +18,8 @@ import { SplitPickerModal } from "./components/SplitPickerModal";
 import { PasswordSavePrompt } from "./components/PasswordSavePrompt";
 import { FloatingTabBubble } from "./components/FloatingTabBubble";
 import { IncomingTransferDialog } from "./components/IncomingTransferDialog";
+import { UpdateNotification } from "./components/UpdateNotification";
+import { useUpdates } from "./hooks/useUpdates";
 import type { P2PFileOffer } from "./lib/p2pTransfer";
 import { saveCredential } from "./lib/passwordVault";
 import { VaultPage } from "./components/VaultPage";
@@ -189,6 +191,7 @@ export default function App() {
    * Tek sütun, üstte yalnız adres çubuğu, altta mobil gezinti çubuğu.
    */
   const compact = useCompactLayout();
+  const updates = useUpdates();
   // Telefonda kenar çubuğu daraltılmış başlar; genişliği ekranı yemesin.
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(
     "cracknostu.sidebar.collapsed",
@@ -2197,6 +2200,7 @@ export default function App() {
         onDeleteVaultEntry: (entry) => void handleDeleteVaultEntry(entry),
         onRefreshVault: () => void refreshVault(),
         version: versionInfo(),
+        updates,
         shortcuts: SHORTCUTS.map((item) => ({ keys: item.keys, label: item.label })),
         home: homeNode,
       }
@@ -2401,6 +2405,10 @@ export default function App() {
       )}
     >
       {welcomeOpen && <WelcomeSplash onDone={() => setWelcomeOpen(false)} />}
+      <UpdateNotification
+        api={updates}
+        visible={updates.state.noticeOpen && !welcomeOpen && !lockOpen && !htmlFullscreen}
+      />
       <IncomingTransferDialog
         offer={incomingOffer}
         progress={transferProgress}
