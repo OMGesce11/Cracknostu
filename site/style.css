@@ -3927,3 +3927,278 @@ h3,
     gap: 4px;
   }
 }
+
+/* =====================================================================
+   25. Son rötuşlar: beyaz hero başlığı, kısa yazılar ve etkileşimli demolar
+   ===================================================================== */
+#hero-title {
+  background: none;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  text-shadow: 0 3px 0 #090C12, 0 0 20px rgba(9, 12, 18, 0.95);
+}
+
+.hero-veil {
+  background:
+    radial-gradient(ellipse at center, rgba(9, 12, 18, 0.16) 0%, rgba(9, 12, 18, 0.36) 52%, rgba(9, 12, 18, 0.72) 100%),
+    linear-gradient(to bottom, rgba(9, 12, 18, 0.34) 0%, transparent 18%, transparent 54%, rgba(9, 12, 18, 0.36) 100%);
+}
+
+.typewriter {
+  overflow: hidden;
+}
+
+.tw-line {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+/* Fare/kalem için gök mavisi, düşük kontrastlı spotlight. */
+.spotlight-control {
+  position: relative;
+  isolation: isolate;
+}
+
+.spotlight-control::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    180px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(125, 211, 252, 0.2),
+    rgba(96, 165, 250, 0.06) 44%,
+    transparent 75%
+  );
+  transition: opacity 220ms ease;
+}
+
+.spotlight-control:hover::before,
+.spotlight-control:focus-visible::before {
+  opacity: 1;
+}
+
+.spotlight-control::before {
+  border-radius: inherit;
+}
+
+.spotlight-control > * {
+  position: relative;
+  z-index: 1;
+}
+
+.spotlight-control > .dl-badge {
+  position: absolute;
+}
+
+.browser:active,
+.dl-btn:active,
+.dl-primary:active,
+.nav-session:active,
+.session-cta:active,
+.cb-btn:active {
+  transform: translateY(-2px);
+}
+
+/* P2P: Ctrl+V, tek bir uçuş ve 0–100 arası gerçek aria/progress durumu. */
+.p2p-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  color: #91a9c1;
+  font-size: clamp(7px, 0.78vw, 9px);
+}
+
+.p2p-progress-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.p2p-progress-meta strong {
+  flex: none;
+  color: #bcecff;
+  font-family: var(--font-pixel);
+  font-size: clamp(7px, 0.82vw, 9px);
+  font-variant-numeric: tabular-nums;
+}
+
+.p2p-progress {
+  height: 5px;
+  border: 1px solid rgba(125, 211, 252, 0.16);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.p2p-progress span {
+  width: 0;
+  transform: none;
+  transition: width 100ms linear;
+  animation: none;
+}
+
+.p2p-packet {
+  animation: none;
+  overflow: visible;
+  border-radius: 2px;
+}
+
+.p2p-packet-file {
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1;
+}
+
+.p2p-packet-trail {
+  position: absolute;
+  top: 50%;
+  right: 70%;
+  width: 18px;
+  height: 3px;
+  opacity: 0;
+  transform: translateY(-50%) scaleX(0.2);
+  transform-origin: right;
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.9));
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+}
+
+.p2p-packet-paste {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  padding: 2px 4px;
+  border: 1px solid rgba(125, 211, 252, 0.5);
+  background: #07111d;
+  color: #c8efff;
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 3px);
+}
+
+.p2p-packet.is-paste .p2p-packet-paste {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition: opacity 180ms ease, transform 180ms var(--ease-slide);
+}
+
+.p2p-packet.is-transferring {
+  animation: p2p-flight 1.1s var(--ease-slide) 1 both;
+}
+
+.p2p-packet.is-transferring .p2p-packet-trail {
+  animation: p2p-trail 1.1s ease-out 1 both;
+}
+
+.p2p-packet.is-complete {
+  border-color: #86efac;
+  background: #123426;
+  color: #bbf7d0;
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.32);
+}
+
+@keyframes p2p-flight {
+  0% { transform: translateX(-34px) scale(0.84); opacity: 0.25; }
+  15% { opacity: 1; }
+  70% { transform: translateX(22px) scale(1.08); opacity: 1; }
+  100% { transform: translateX(34px) scale(0.94); opacity: 0.95; }
+}
+
+@keyframes p2p-trail {
+  0% { opacity: 0; transform: translateY(-50%) scaleX(0.2); }
+  25%, 72% { opacity: 1; transform: translateY(-50%) scaleX(1); }
+  100% { opacity: 0; transform: translateY(-50%) scaleX(0.15); }
+}
+
+.p2p-file-check {
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 220ms ease, transform 220ms var(--ease-slide);
+}
+
+.p2p-file-check.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.p2p-download-badge {
+  flex: none;
+  padding: 3px 6px 2px;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(34, 197, 94, 0.1);
+  color: #a7f3bd;
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.p2p-download-badge[hidden] {
+  display: none;
+}
+
+/* Ortak tarayıcı imleçleri yörüngede; ekolayzır pikselli çubuklar olarak akar. */
+.room-cursor.is-orbiting {
+  animation: cursor-orbit 7.2s ease-in-out infinite;
+  animation-delay: var(--orbit-phase, 0s);
+}
+
+@keyframes cursor-orbit {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(12px, -4px); }
+  45% { transform: translate(17px, 7px); }
+  70% { transform: translate(6px, 13px); }
+  86% { transform: translate(-5px, 6px); }
+}
+
+.voice-bars i {
+  width: 3px;
+  border-radius: 0;
+  animation-delay: var(--bar-delay, 0s);
+}
+
+@media (max-width: 640px) {
+  .typewriter {
+    font-size: clamp(9px, 2.8vw, 12px);
+  }
+
+  .p2p-progress-meta {
+    font-size: 7px;
+  }
+
+  .p2p-packet.is-transferring {
+    animation-name: p2p-flight-mobile;
+  }
+
+  @keyframes p2p-flight-mobile {
+    0% { transform: translateX(-12px) scale(0.88); opacity: 0.3; }
+    18% { opacity: 1; }
+    75% { transform: translateX(10px) scale(1.04); opacity: 1; }
+    100% { transform: translateX(12px) scale(0.96); opacity: 0.95; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p2p-packet,
+  .p2p-packet.is-transferring,
+  .p2p-packet.is-transferring .p2p-packet-trail,
+  .room-cursor.is-orbiting,
+  .voice-bars i {
+    animation: none !important;
+  }
+
+  .p2p-packet-paste,
+  .p2p-file-check,
+  .p2p-progress span {
+    transition: none !important;
+  }
+}
