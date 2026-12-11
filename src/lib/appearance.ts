@@ -482,8 +482,10 @@ export type FontId =
   | "times";
 
 /**
- * **20 yazı tipi ailesi.** Hepsi sistemde bulunan yığınlardır; ağdan font
- * indirilmez (çevrimdışı kasa ve gizlilik ilkesi).
+ * **20 yazı tipi ailesi.** Paketlenmiş aileler (Inter, JetBrains Mono,
+ * Silkscreen, Space Grotesk, Comic Neue) uygulamayla birlikte gelir; diğerleri
+ * platform yığınlarıdır. Hiçbir aile ağdan istenmez: çevrimdışı kasada da
+ * birebir aynı görünür.
  */
 export const FONT_OPTIONS: { value: FontId; label: string; stack: string }[] = [
   {
@@ -491,29 +493,67 @@ export const FONT_OPTIONS: { value: FontId; label: string; stack: string }[] = [
     label: "Inter",
     stack: '"Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif',
   },
-  { value: "mono", label: "JetBrains Mono", stack: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace' },
-  { value: "pixel", label: "Silkscreen (piksel)", stack: '"Silkscreen", "Press Start 2P", ui-monospace, monospace' },
+  {
+    value: "mono",
+    label: "JetBrains Mono",
+    stack: '"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace',
+  },
+  {
+    value: "pixel",
+    label: "Silkscreen (piksel)",
+    stack: '"Silkscreen", "Press Start 2P", ui-monospace, monospace',
+  },
   { value: "georgia", label: "Georgia", stack: 'Georgia, "Times New Roman", serif' },
-  { value: "grotesk", label: "Grotesk", stack: '"Space Grotesk", "Helvetica Neue", Arial, sans-serif' },
+  {
+    value: "grotesk",
+    label: "Grotesk",
+    stack: '"Space Grotesk", "Space Grotesk Variable", "Helvetica Neue", Arial, sans-serif',
+  },
   { value: "system", label: "System UI", stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
   { value: "helvetica", label: "Helvetica", stack: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
   { value: "arial", label: "Arial", stack: 'Arial, "Liberation Sans", sans-serif' },
   { value: "verdana", label: "Verdana", stack: 'Verdana, Geneva, sans-serif' },
   { value: "tahoma", label: "Tahoma", stack: 'Tahoma, Verdana, sans-serif' },
   { value: "trebuchet", label: "Trebuchet", stack: '"Trebuchet MS", "Lucida Grande", sans-serif' },
-  { value: "palatino", label: "Palatino", stack: '"Palatino Linotype", "Book Antiqua", Palatino, serif' },
-  { value: "garamond", label: "Garamond", stack: 'Garamond, "EB Garamond", "Times New Roman", serif' },
-  { value: "courier", label: "Courier", stack: '"Courier New", Courier, monospace' },
-  { value: "consolas", label: "Consolas", stack: 'Consolas, "Cascadia Mono", "SF Mono", monospace' },
-  { value: "optima", label: "Optima", stack: 'Optima, "Segoe UI", Candara, sans-serif' },
-  { value: "futura", label: "Futura", stack: 'Futura, "Century Gothic", "Avenir Next", sans-serif' },
+  {
+    value: "palatino",
+    label: "Palatino",
+    stack: '"Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", "DejaVu Serif", serif',
+  },
+  {
+    value: "garamond",
+    label: "Garamond",
+    stack: 'Garamond, "EB Garamond", "URW Garamond", "Times New Roman", serif',
+  },
+  { value: "courier", label: "Courier", stack: '"Courier New", Courier, "DejaVu Sans Mono", monospace' },
+  {
+    value: "consolas",
+    label: "Consolas",
+    stack: 'Consolas, "Cascadia Mono", "SF Mono", "DejaVu Sans Mono", monospace',
+  },
+  { value: "optima", label: "Optima", stack: 'Optima, Candara, "URW Classico", "Segoe UI", sans-serif' },
+  {
+    value: "futura",
+    label: "Futura",
+    stack: 'Futura, "Century Gothic", "Avenir Next", "URW Gothic", "DejaVu Sans", sans-serif',
+  },
   { value: "impact", label: "Impact", stack: 'Impact, "Haettenschweiler", "Arial Black", sans-serif' },
-  { value: "comic", label: "Comic", stack: '"Comic Sans MS", "Comic Neue", cursive' },
-  { value: "times", label: "Times", stack: '"Times New Roman", Times, serif' },
+  { value: "comic", label: "Comic", stack: '"Comic Sans MS", "Comic Neue", "URW Comic", cursive' },
+  { value: "times", label: "Times", stack: '"Times New Roman", Times, "Liberation Serif", serif' },
 ];
 
 export function fontStack(id: FontId): string {
   return FONT_OPTIONS.find((option) => option.value === id)?.stack ?? FONT_OPTIONS[0].stack;
+}
+
+/**
+ * Ayar arayüzü ve içerik yüzeyleri için iki ayrı değişken. Aynı aileden
+ * türetilirler; arayüz tarafında sistem yedeği korunur ki ikon/ölçü etiketleri
+ * daralmasın, içerik tarafında ise seçilen aile birinci sırada kalır.
+ */
+export function fontStacks(id: FontId): { ui: string; content: string } {
+  const stack = fontStack(id);
+  return { ui: stack, content: stack };
 }
 
 /* ------------------------------------------------------------------ *
@@ -944,8 +984,10 @@ export function appearanceVars(settings: AppearanceSettings): Record<string, str
     "--color-scrollbar": settings.colorScrollbar,
     "--tw-ring-offset-color": settings.colorWindow,
 
-    // Tipografi
+    // Tipografi — kök değişkenler `!important` kurallarıyla anında uygulanır
     "--cn-font": fontStack(settings.fontFamily),
+    "--font-ui": fontStacks(settings.fontFamily).ui,
+    "--font-content": fontStacks(settings.fontFamily).content,
     "--cn-text": String(Math.round((settings.fontSize / 13.5) * 1000) / 1000),
     "--cn-weight": String(settings.fontWeight),
     "--cn-tracking": `${settings.letterSpacing}em`,

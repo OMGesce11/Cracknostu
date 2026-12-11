@@ -44,7 +44,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=13" />
+    <link rel="stylesheet" href="style.css?v=14" />
   </head>
 
   <body id="top">
@@ -878,6 +878,214 @@
             </figure>
           </article>
 
+          <!-- 8. satır: Sol vitrin / Sağ yazı — oynatıcı içi yt-dlp -->
+          <article class="feature feature--reverse">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">08 · YouTube oynatıcı içi yt-dlp</p>
+              <h3>Oynatıcının İçinden Tek Tıkla İndir</h3>
+              <p>
+                YouTube izlerken indirme düğmesi doğrudan oynatıcının sağ alt kontrol şeridine,
+                ayarlar ve tam ekran düğmelerinin yanına eklenir. Kalite menüsü üç seçenek sunar:
+                <code>1080p MP4</code>, <code>720p MP4</code> ve <code>En İyi Ses MP3</code>.
+                İndirmeyi arka planda <code>yt-dlp</code> yapar; sistemde yoksa yerel ikili
+                otomatik hazırlanır.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-arrow-down" /></svg>
+                  Dosyalar doğrudan <strong>İndirilenler</strong> klasörüne iner.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-file" /></svg>
+                  1080p/720p MP4 ve ses-only MP3; birleştirme ffmpeg ile yapılır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg>
+                  Sayfa yalnızca DOM isteği yazar; uzak siteye IPC köprüsü açılmaz.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="ytdlp">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">youtube.com/watch · 12:04</span>
+                  <span class="browser-tag">yt-dlp · mp4</span>
+                </div>
+                <div class="browser-body">
+                  <div class="demo-fallback demo-ytdl">
+                    <div class="ytdl-stage">
+                      <span class="ytdl-now"><i aria-hidden="true"></i>4K · OYNATILIYOR</span>
+                      <span class="ytdl-caption">GECE YOLCULUĞU · BÖLÜM 12</span>
+                      <span class="ytdl-play" aria-hidden="true">▶</span>
+                    </div>
+                    <div class="ytdl-bar">
+                      <span class="ytdl-time">03:12</span>
+                      <span class="ytdl-track"><i></i></span>
+                      <span class="ytdl-time">12:04</span>
+                      <span class="ytdl-tools">
+                        <span class="ytdl-gear" aria-hidden="true">⚙</span>
+                        <span class="ytdl-download">⬇ İndir</span>
+                        <span class="ytdl-full" aria-hidden="true">⛶</span>
+                      </span>
+                    </div>
+                    <div class="ytdl-picks" aria-hidden="true">
+                      <span class="ytdl-pick">1080p MP4</span>
+                      <span class="ytdl-pick">720p MP4</span>
+                      <span class="ytdl-pick">En İyi Ses MP3</span>
+                    </div>
+                    <div class="ytdl-progress">
+                      <span>İndiriliyor</span>
+                      <i><b></b></i>
+                      <em>%64</em>
+                    </div>
+                  </div>
+                </div>
+                <figcaption>Oynatıcı içi indirme · Kalite seçici &amp; ilerleme</figcaption>
+              </div>
+            </figure>
+          </article>
+
+          <!-- 9. satır: Sol yazı / Sağ vitrin — dahili Tor -->
+          <article class="feature">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">09 · Dahili Tor ağı &amp; gizli rota</p>
+              <h3>Tek Düğmeyle Tor Ağına Gir</h3>
+              <p>
+                <strong>Tor Ağını Başlat</strong> dediğinde sistemdeki Tor servisi veya Tor Browser
+                SOCKS5 çıkışı (<code>127.0.0.1:9050</code> / <code>9150</code>) otomatik algılanır ve
+                tüm gezinme <code>socks5</code> üzerinden gider. Üstte mor
+                <strong>🧅 Tor Ağı Aktif</strong> rozeti görünür. Tor yoksa butonun hemen altında
+                <strong>⬇ Tor İndir</strong> belirir ve resmî indirme sayfası açılır.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
+                  Tüm sekmeler, alt kaynaklar ve WebSocket'ler Tor üzerinden gider.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg>
+                  DNS sızıntısı yok; yerel atlama kuralı kapatılır.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Kurulum gerekmez: servis yoksa yerel <code>tor</code> başlatılır.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="tor">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">cracknostu://ayarlar/gizlilik</span>
+                  <span class="browser-tag">socks5</span>
+                </div>
+                <div class="browser-body">
+                  <div class="demo-fallback demo-tor">
+                    <div class="torx-card">
+                      <div class="torx-head">
+                        <span class="torx-onion" aria-hidden="true">🧅</span>
+                        <span class="torx-title">Tor Ağı Aktif</span>
+                        <span class="torx-switch" aria-hidden="true"><i></i></span>
+                      </div>
+                      <div class="torx-route">
+                        <span class="torx-node">BU CİHAZ</span>
+                        <i class="torx-line" aria-hidden="true"></i>
+                        <span class="torx-node">3 RÖLE</span>
+                        <i class="torx-line" aria-hidden="true"></i>
+                        <span class="torx-node torx-node--exit">ÇIKIŞ · NL</span>
+                      </div>
+                      <div class="torx-meta">
+                        <span>127.0.0.1:9050</span>
+                        <span>socks5</span>
+                        <span>DNS sızıntısı yok</span>
+                      </div>
+                      <div class="torx-packets" aria-hidden="true">
+                        <i></i><i></i><i></i><i></i><i></i>
+                      </div>
+                    </div>
+                    <div class="torx-install">
+                      <span class="torx-download">⬇ Tor İndir</span>
+                      <span class="torx-note">Tor yoksa butonun hemen altında</span>
+                    </div>
+                  </div>
+                </div>
+                <figcaption>Dahili Tor · Otomatik algılama &amp; SOCKS5</figcaption>
+              </div>
+            </figure>
+          </article>
+
+          <!-- 10. satır: Sol vitrin / Sağ yazı — RAM kartı & yer imleri -->
+          <article class="feature feature--reverse">
+            <div class="feature-copy" data-reveal>
+              <p class="feature-index">10 · Akıllı sekme RAM kartı &amp; yer imleri</p>
+              <h3>Sekmenin Gerçek Yükünü Gör, Pencereye Ayır</h3>
+              <p>
+                Sekme üzerine gelince Chrome/Brave tarzı kart açılır: tam başlık, alan adı, ses
+                durumu ve o sekmenin <strong>gerçek</strong> RAM tüketimi
+                (<code>412 MB</code> gibi). Sekmeyi sürükleyip başka pencereye bırakırsan oraya
+                eklenir; pencere dışına bırakırsan bağımsız pencere olur. Adres çubuğunun altındaki
+                kompakt yer imleri çubuğu <code>Ctrl+Shift+B</code> ile açılır.
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
+                  Ölçüm süreçten gelir: <code>app.getAppMetrics</code> + süreç belleği.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-file" /></svg>
+                  Sürükle-bırak: hedef pencereye ekle veya yeni pencere aç.
+                </li>
+                <li>
+                  <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
+                  Yer imleri şifreli kasada; ☆ ile ekle, sağ tıkla düzenle/sil.
+                </li>
+              </ul>
+            </div>
+
+            <figure class="feature-media" data-reveal>
+              <div class="browser" data-demo="ramtabs">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">cracknostu://sekmeler</span>
+                  <span class="browser-tag">RAM · yer imleri</span>
+                </div>
+                <div class="browser-body">
+                  <div class="demo-fallback demo-ram">
+                    <div class="ramx-tabs" aria-hidden="true">
+                      <span class="ramx-tab ramx-tab--active">Cracknostu</span>
+                      <span class="ramx-tab">YouTube</span>
+                      <span class="ramx-tab">GitHub</span>
+                      <span class="ramx-tab ramx-tab--plus">+</span>
+                    </div>
+                    <div class="ramx-card">
+                      <span class="ramx-title">Gece yolculuğu — 4K remaster</span>
+                      <span class="ramx-host">youtube.com · PID 4120</span>
+                      <span class="ramx-audio"><i aria-hidden="true"></i>🔊 Bu sekmede ses çalınıyor</span>
+                      <span class="ramx-mem">Yüksek bellek kullanımı: 412 MB</span>
+                      <span class="ramx-bar" aria-hidden="true"><i></i></span>
+                      <span class="ramx-hint">Sürükle → yeni pencere · sağ tık → seçenekler</span>
+                    </div>
+                    <div class="ramx-split" aria-hidden="true">
+                      <span class="ramx-window">SEKME</span>
+                      <i></i>
+                      <span class="ramx-window ramx-window--new">YENİ PENCERE</span>
+                    </div>
+                    <div class="ramx-bookmarks" aria-hidden="true">
+                      <span class="ramx-bm">★ Kitaplık</span>
+                      <span class="ramx-bm">GitHub</span>
+                      <span class="ramx-bm">Kasam</span>
+                      <span class="ramx-bm-key">Ctrl+Shift+B</span>
+                    </div>
+                  </div>
+                </div>
+                <figcaption>Canlı RAM kartı · Pencere ayırma &amp; yer imleri</figcaption>
+              </div>
+            </figure>
+          </article>
+
         </div>
       </section>
 
@@ -1081,8 +1289,8 @@
       </div>
     </div>
 
-    <script src="scenes.js?v=13" defer></script>
-    <script src="app.js?v=13" defer></script>
-    <script src="cobrowse.js?v=13" defer></script>
+    <script src="scenes.js?v=14" defer></script>
+    <script src="app.js?v=14" defer></script>
+    <script src="cobrowse.js?v=14" defer></script>
   </body>
 </html>

@@ -190,6 +190,163 @@ export function onMergeTabs(handler: (urls: string[]) => void): () => void {
   return onEvent<{ urls: string[] }>(MERGE_EVENT, (payload) => handler(payload.urls ?? []));
 }
 
+/* ------------------------------------------------------------------ *
+ * Sekme ölçümü, sürükle-bırak ve pencereye geri ekleme
+ * ------------------------------------------------------------------ */
+
+/** Tek sekmenin **gerçek** bellek/ses ölçümü (hover kartı). */
+export type TabMetrics = {
+  label: string;
+  url: string;
+  title: string;
+  pid: number | null;
+  /** Chromium süreç çalışma kümesi (MB). Ölçülemezse 0. */
+  memoryMB: number;
+  audible: boolean;
+  muted: boolean;
+  sleeping: boolean;
+  visible: boolean;
+  /** `tasarruf` | `normal` | `uyarı` | `yüksek` */
+  level: string;
+};
+
+/** Açık sekmelerin ölçümü (etiket → ölçüm). Masaüstü dışında boş dizi. */
+export async function tabMetrics(): Promise<TabMetrics[]> {
+  if (!isTauriRuntime) return [];
+  try {
+    return await invoke<TabMetrics[]>("tab_metrics");
+  } catch (error) {
+    warn("tab_metrics", error);
+    return [];
+  }
+}
+
+export type TabDropResult = {
+  ok: boolean;
+  attached: boolean;
+  detached: boolean;
+  target?: string;
+  reason?: string;
+};
+
+/**
+ * Sürüklenen sekmeyi bırakma noktasına göre taşır.
+ *
+ * `clientX/clientY` kabuk istemci koordinatıdır; ana süreç bunları ekran
+ * koordinatına çevirir. Başka bir pencerenin üzerindeyse o pencereye
+ * `attach-tab` olayı gider, değilse yeni bağımsız pencere açılır.
+ */
+export async function dropTabAt(input: {
+  url: string;
+  title: string;
+  clientX: number;
+  clientY: number;
+}): Promise<TabDropResult> {
+  if (!isTauriRuntime) return { ok: false, attached: false, detached: false };
+  try {
+    return await invoke<TabDropResult>("window_tab_drop", input);
+  } catch (error) {
+    warn("window_tab_drop", error);
+    return { ok: false, attached: false, detached: false };
+  }
+}
+
+export const ATTACH_TAB_EVENT = "attach-tab";
+
+export type AttachTabPayload = { url: string; title: string; source?: string };
+
+/** Başka pencereden sürüklenip bırakılan sekmeyi bu pencereye ekler. */
+export function onAttachTab(handler: (payload: AttachTabPayload) => void): () => void {
+  return onEvent<AttachTabPayload>(ATTACH_TAB_EVENT, (payload) => handler(payload));
+}
+
+/* ------------------------------------------------------------------ *
+ * Tor ağı
+ * ------------------------------------------------------------------ */
+
+export type TorStatus = {
+  /** `idle` | `starting` | `active` | `missing` */
+  status: string;
+  active: boolean;
+  port: number | null;
+  message: string;
+  localBinary: boolean;
+  startedAt: number | null;
+  downloadUrl: string;
+  ports: number[];
+};
+
+/** Tor'un anlık durumu (rozet + Ayarlar → Gizlilik). */
+export async function torStatus(): Promise<TorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<TorStatus>("tor_status");
+  } catch (error) {
+    warn("tor_status", error);
+    return null;
+  }
+}
+
+/** Tor ağını başlatır; açık SOCKS5 portu bulur veya Tor'u çalıştırır. */
+export async function torStart(): Promise<TorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<TorStatus>("tor_start");
+  } catch (error) {
+    warn("tor_start", error);
+    return null;
+  }
+}
+
+/** Tor'u kapatır (doğrudan bağlantıya döner). */
+export async function torStop(): Promise<TorStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<TorStatus>("tor_stop");
+  } catch (error) {
+    warn("tor_stop", error);
+    return null;
+  }
+}
+
+/** Resmî Tor indirme sayfasını açar. */
+export async function openTorDownload(): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    return await invoke<boolean>("tor_download");
+  } catch (error) {
+    warn("tor_download", error);
+    return false;
+  }
+}
+
+export const TOR_STATUS_EVENT = "tor-status";
+
+/** Tor durum değişimini dinler (rozet anında güncellenir). */
+export function onTorStatus(handler: (status: TorStatus) => void): () => void {
+  return onEvent<TorStatus>(TOR_STATUS_EVENT, handler);
+}
+
+/** yt-dlp arka ucunun durumu (Ayarlar → Performans bilgisi). */
+export type YtdlpStatus = {
+  available: boolean;
+  source: string;
+  binary: string | null;
+  ffmpeg: boolean;
+  downloadsDir: string;
+  qualities: { id: string; label: string; kind: string }[];
+};
+
+export async function ytdlpStatus(): Promise<YtdlpStatus | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<YtdlpStatus>("ytdlp_status");
+  } catch (error) {
+    warn("ytdlp_status", error);
+    return null;
+  }
+}
+
 /**
  * HTML5 tam ekran (video) olayı.
  *

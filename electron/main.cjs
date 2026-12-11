@@ -79,6 +79,9 @@ const { buildArchive } = require("./lib/vault-archive.cjs");
 const { createChromeBridge } = require("./lib/chrome-bridge.cjs");
 const { randomUUID } = require("node:crypto");
 const { createTabManager } = require("./lib/tabs.cjs");
+const tabMetrics = require("./lib/tabmetrics.cjs");
+const { createTor, DOWNLOAD_TR } = require("./lib/tor.cjs");
+const { createYtdlp } = require("./lib/ytdlp.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
 const { installContextMenu } = require("./lib/context-menu.cjs");
 const { createP2PDownloads, trustedP2PUi } = require("./lib/p2p-downloads.cjs");
@@ -149,6 +152,28 @@ protocol.registerSchemesAsPrivileged([
 
 /** label → { label, win, tabs, bootUrl, urls, private } */
 const windows = new Map();
+/** Tor motoru — tüm pencerelerin oturumlarına SOCKS5 uygular. */
+const tor = createTor({
+  sessions: () => [
+    session.defaultSession,
+    ...[...windows.values()].filter((entry) => !entry.win.isDestroyed()).map((entry) => entry.session),
+  ],
+  onChange: (snapshot) => emit("tor-status", snapshot),
+  log: (message) => console.warn("[tor]", message),
+});
+/** yt-dlp motoru (İndirilenler). İlk kullanımda hazırlanır. */
+let ytdlp = null;
+function ytdlpEngine() {
+  if (!ytdlp) {
+    ytdlp = createYtdlp({
+      userData: app.getPath("userData"),
+      downloadsDir: app.getPath("downloads"),
+      log: (message) => console.warn("[yt-dlp]", message),
+    });
+  }
+  return ytdlp;
+}
+
 /** HTML5 tam ekranda olan pencereler (çıkışta arayüz çubukları geri gelir). */
 const htmlFullscreenWindows = new Set();
 /** Etkin eklenti uygulamaları için son URL (uygulama anında). */
@@ -218,7 +243,8 @@ const tabBundleFor = (url) => {
   })();
 
   if (isVaultUrl(url) || /^chrome-extension:/.test(url)) return { scripts: [], extensions: [] };
-  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }));
+  const youtube = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(String(url || ""));
+  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube });
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
 
   return {
@@ -870,6 +896,8 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   });
 
   windows.set(finalLabel, entry);
+  // Tor aktifse yeni pencerenin oturumu da SOCKS5 üzerinden gider.
+  void tor.refresh().catch(() => {});
 
   // Yenileme/çökme/pencere kapanışında tamamlanmamış P2P dosyaları silinir.
   const p2pOwner = win.webContents.id;
@@ -1646,6 +1674,68 @@ const COMMANDS = {
     emit("merge-tabs", { urls }, buyer.label);
     return urls;
   },
+  /**
+   * Sekme başına gerçek bellek/ses ölçümü (hover kartı).
+   *
+   * `app.getAppMetrics()` süreç çalışma kümelerini verir; sekme yöneticisi
+   * her `WebContents` için `getProcessMemoryInfo()` sonucunu ekler.
+   */
+  tab_metrics: async (event) => {
+    const tabs = requireTabs(event);
+    return tabs.metrics(() => tabMetrics.processIndex(app.getAppMetrics()));
+  },
+  /**
+   * Sürüklenip bırakılan sekmeyi hedef pencereye taşır.
+   *
+   * Bırakma noktası **ekran koordinatına** çevrilir (kabuk istemci koordinatı
+   * gönderir). Nokta başka bir pencerenin içindeyse o pencereye `attach-tab`
+   * olayı gider; değilse Chrome gibi **yeni bağımsız pencere** açılır.
+   */
+  window_tab_drop: async (event, args) => {
+    const source = requireWindow(event);
+    const url = String(args?.url || "");
+    if (!/^(?:https?|vault|cracknostu|chrome-extension):\/\//i.test(url)) {
+      return { ok: false, attached: false, detached: false, reason: "invalid-url" };
+    }
+    const bounds = source.win.getContentBounds();
+    const x = Math.round(bounds.x + (Number(args?.clientX) || 0));
+    const y = Math.round(bounds.y + (Number(args?.clientY) || 0));
+    const title = String(args?.title || "");
+
+    for (const entry of windows.values()) {
+      if (entry === source || entry.win.isDestroyed()) continue;
+      const box = entry.win.getContentBounds();
+      if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) {
+        emit("attach-tab", { url, title, source: source.label }, entry.label);
+        // Pencere odağı çalınmaz: kullanıcı sürükleyip bıraktığı pencerede
+        // kalmaya devam eder (arka planda pencere öne alınmaz).
+        return { ok: true, attached: true, detached: false, target: entry.label };
+      }
+    }
+
+    const label = nextLabel();
+    createWindow({ label, bootUrl: url });
+    const entry = windows.get(label);
+    if (entry && !entry.win.isDestroyed()) {
+      try {
+        entry.win.setPosition(Math.round(x - 90), Math.round(y - 42));
+      } catch {
+        /* konum desteklenmiyorsa varsayılan kalır */
+      }
+    }
+    return { ok: true, attached: false, detached: true, target: label };
+  },
+  /* ---- Tor ---- */
+  tor_status: async () => tor.snapshot(),
+  tor_start: async () => tor.start(),
+  tor_stop: async () => tor.stop(),
+  tor_download: async () => {
+    await shell.openExternal(DOWNLOAD_TR);
+    return true;
+  },
+  /* ---- yt-dlp ---- */
+  ytdlp_status: async () => ytdlpEngine().status(),
+  ytdlp_cancel: async (_event, args) => ytdlpEngine().cancel(String(args?.id || "")),
   window_fullscreen: async (event, args) => {
     const entry = requireWindow(event);
     const on = Boolean(args?.on);
@@ -2330,6 +2420,31 @@ ipcMain.on("cn:crx-install", (event, payload) => {
     });
 });
 
+/**
+ * **YouTube indirme isteği** (oynatıcı içi düğme).
+ *
+ * Yalnızca ana çerçeveden, yalnızca YouTube kökenli sayfalardan kabul edilir.
+ * İndirilecek adres **gönderen sekmenin kendi adresidir**; sayfanın verdiği
+ * URL yalnızca doğrulama için kullanılır. Böylece uzak sayfa başka bir adresi
+ * indirmeye zorlayamaz. İlerleme aynı sekmenin ön yüklemesine gönderilir.
+ */
+ipcMain.on("cn:ytdlp-download", (event, payload) => {
+  const frame = event.senderFrame;
+  const senderUrl = String((frame && frame.url) || event.sender.getURL() || "");
+  const youtubeUrl = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(senderUrl);
+  if (!frame || frame.parent || !youtubeUrl) return;
+  const quality = String(payload?.quality || "");
+  if (!["1080", "720", "audio"].includes(quality)) return;
+  const id = String(payload?.id || `cn-${Date.now().toString(36)}`).slice(0, 60);
+  const notify = (progress) => {
+    if (event.sender.isDestroyed()) return;
+    event.sender.send("cn:ytdlp-progress", progress);
+  };
+  ytdlpEngine()
+    .download({ url: senderUrl, quality, id }, notify)
+    .catch((error) => notify({ id, stage: "error", message: String(error?.message || error) }));
+});
+
 /* ------------------------------------------------------------------ */
 /* Yaşam döngüsü                                                       */
 /* ------------------------------------------------------------------ */
@@ -2391,6 +2506,12 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   quitting = true;
+  // Devam eden yt-dlp süreçleri kapatılır; yarım dosya bırakılmaz.
+  try {
+    ytdlp?.cancelAll();
+  } catch {
+    /* yok sayılır */
+  }
 });
 
 // Popup, arka plan sayfası ve normal sekme aynı gerçek yeni-sekme yolunu kullanır.

@@ -16,9 +16,25 @@ function categoryForRequest(raw, type = "other") {
   // Reklam alan adından gelen .mp4 dosyası içerik CDN'i gibi muaf tutulmaz.
   if (domain) return domain;
   if (isHost(host, "facebook.com") && /^\/tr\/?$/i.test(url.pathname)) return "izleyici";
-  if ((isHost(host, "youtube.com") || host === "youtubei.googleapis.com") &&
-      /^\/(?:pagead\/|api\/stats\/(?:ads|atr|qoe)|ptracking(?:\/|$))/.test(url.pathname)) return "reklam";
-  if (isHost(host, "googlevideo.com") && (url.searchParams.get("source") === "yt_ads" || url.searchParams.get("oad") === "1")) return "reklam";
+  // YouTube: reklam uç noktaları. Oynatıcı/akış uç noktaları **korunur**;
+  // yalnızca reklam istekleri ve orta-rule reklam planlayıcısı kesilir.
+  if (isHost(host, "youtube.com")) {
+    if (/^\/(?:pagead\/|api\/stats\/(?:ads|atr)|ptracking(?:\/|$)|get_midroll_info|api\/stats\/qoe)/.test(url.pathname)) {
+      return "reklam";
+    }
+    if (/^\/youtubei\/v1\/(?:log_event|player\/ad_break)/.test(url.pathname)) return "reklam";
+  }
+  // YouTube'un reklam API'si ayrı alan adında da çalışır.
+  if (host === "youtubei.googleapis.com" &&
+      /^\/youtubei\/v1\/(?:log_event|player\/ad_break)/.test(url.pathname)) return "reklam";
+  if (isHost(host, "googlevideo.com") &&
+      (url.searchParams.get("source") === "yt_ads" ||
+       url.searchParams.get("oad") === "1" ||
+       /(?:^|&)ctier=/.test(url.search) && url.searchParams.get("source") === "yt_ads")) return "reklam";
+  // DoubleClick/GPT reklam yuvaları: alan adı listesine ek olarak yol bazlı
+  // istekler de kesilir (gpt.js, pubads, securepubads, adsbygoogle).
+  if (isHost(host, "googlesyndication.com") || isHost(host, "doubleclick.net")) return "reklam";
+  if (isHost(host, "googletagservices.com") || isHost(host, "googletagmanager.com")) return "reklam";
   return null;
 }
 

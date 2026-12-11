@@ -457,6 +457,18 @@ function decryptFails(seal, collection, code) {
     "tab_frame",
     // Electron: büyük medyayı ana süreçte akışla kopyalar (Tauri yolu kullanır).
     "background_import",
+    // Sekme hover kartı: gerçek süreç belleği/ses ölçümü (Tauri'de yok).
+    "tab_metrics",
+    // Sürükle-bırak: hedef pencereye ekleme veya yeni pencere açma.
+    "window_tab_drop",
+    // Dahili Tor: SOCKS5 algılama/başlatma ve resmî indirme sayfası.
+    "tor_status",
+    "tor_start",
+    "tor_stop",
+    "tor_download",
+    // YouTube oynatıcı içi yt-dlp: ikili durumu ve iptal.
+    "ytdlp_status",
+    "ytdlp_cancel",
   ]);
   const extra = implemented.filter((name) => !commands.includes(name) && !electronOnly.has(name));
   check("komut yüzeyi: fazladan komut yok", extra.length === 0, `fazla: ${extra.join(", ")}`);

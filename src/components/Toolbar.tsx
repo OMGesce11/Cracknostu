@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShieldOff,
   Sparkles,
+  Star,
   Users,
   X,
   Zap,
@@ -23,7 +24,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
-import type { ZapRule } from "../lib/bridge";
+import type { TorStatus, ZapRule } from "../lib/bridge";
 import type { ExtensionItem, ScriptHit } from "../lib/extensions";
 import { useOverlayLayer } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
@@ -96,6 +97,12 @@ type ToolbarProps = {
   savingPdf: boolean;
   /** Mobilde menüden adres kopyalama. */
   onCopyAddress: () => void;
+  /* Yer imleri (adres çubuğundaki ☆) */
+  bookmarked?: boolean;
+  onToggleBookmark?: () => void;
+  /* Tor rozeti */
+  tor?: TorStatus | null;
+  onTorToggle?: () => void;
   /* Yapay zekâ yan paneli */
   aiOpen: boolean;
   onToggleAi: () => void;
@@ -203,6 +210,10 @@ export function Toolbar({
   onSettings,
   onQuit,
   onCopyAddress,
+  bookmarked = false,
+  onToggleBookmark,
+  tor = null,
+  onTorToggle,
   aiOpen,
   onToggleAi,
   coBrowseOpen,
@@ -443,6 +454,25 @@ export function Toolbar({
             </span>
           )}
 
+          {onToggleBookmark && (
+            <button
+              type="button"
+              onClick={onToggleBookmark}
+              disabled={!tab.url}
+              data-bookmark-toggle
+              aria-pressed={bookmarked}
+              aria-label={bookmarked ? "Yer imini kaldır" : "Yer imlerine ekle"}
+              title={bookmarked ? "Yer imini kaldır (Ctrl+D)" : "Yer imlerine ekle (Ctrl+D)"}
+              className={cn(
+                "grid h-6 w-6 shrink-0 place-items-center rounded-full transition",
+                bookmarked ? "text-accent" : "text-inkmuted hover:bg-ink/10 hover:text-ink",
+                !tab.url && "pointer-events-none opacity-25",
+              )}
+            >
+              <Star size={13} strokeWidth={1.6} fill={bookmarked ? "currentColor" : "none"} />
+            </button>
+          )}
+
           {!mobile && (
           <button
             type="button"
@@ -507,6 +537,20 @@ export function Toolbar({
               </button>
             ))}
           </div>
+        )}
+
+        {/* Dahili Tor: üstte mor rozet (tıklayınca kapatılır). */}
+        {tor?.active && !mobile && (
+          <button
+            type="button"
+            onClick={onTorToggle}
+            data-tor-badge
+            title={`Tor Ağı Aktif · SOCKS5 127.0.0.1:${tor.port ?? 9050} — kapatmak için tıklayın`}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-violet-600/15 px-2 text-[calc(10px*var(--cn-text))] font-semibold text-violet-800 ring-1 ring-violet-500/35 transition hover:bg-violet-600/25"
+          >
+            <span aria-hidden>🧅</span>
+            Tor Ağı Aktif
+          </button>
         )}
 
         {/* Sabitlenmiş Chrome uzantıları: adres çubuğunun hemen sağı */}

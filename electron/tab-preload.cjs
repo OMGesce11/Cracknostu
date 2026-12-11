@@ -127,6 +127,112 @@ const { ipcRenderer, webFrame } = require("electron");
     });
   }
 
+  /* ------------------------------------------------------------------ *
+   * YouTube oynatıcı içi indirici (yt-dlp) köprüsü
+   *
+   * Yalnızca **youtube.com** sayfalarında, yalnızca ana çerçevede kurulur.
+   * Sayfa (ana dünya) `data-cn-ytdlp-request` özniteliği veya
+   * `cn:ytdlp-request` olayıyla istek yazar; burada kalite ve adres yeniden
+   * doğrulanır ve sabit kanala (`cn:ytdlp-download`) iletilir. İlerleme ters
+   * yönde `cn:ytdlp-progress` olayı + öznitelik olarak döner. Sayfaya hiçbir
+   * IPC yüzeyi verilmez.
+   * ------------------------------------------------------------------ */
+  const YT_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"];
+  const YT_REQUEST_ATTR = "data-cn-ytdlp-request";
+  const YT_PROGRESS_ATTR = "data-cn-ytdlp-progress";
+  const YT_QUALITIES = ["1080", "720", "audio"];
+
+  (function setupYoutubeDownloader() {
+    let mainFrame = true;
+    try {
+      mainFrame = window.top === window;
+    } catch {
+      mainFrame = false;
+    }
+    if (!mainFrame || YT_HOSTS.indexOf(location.hostname) === -1) return;
+
+    let lastId = "";
+
+    const send = function (payload) {
+      if (!payload || typeof payload !== "object") return false;
+      const quality = String(payload.quality || "");
+      if (YT_QUALITIES.indexOf(quality) === -1) return false;
+      let url = "";
+      try {
+        url = new URL(String(payload.url || location.href));
+      } catch {
+        return false;
+      }
+      if (!/^https?:$/.test(url.protocol)) return false;
+      if (YT_HOSTS.indexOf(url.hostname) === -1) return false;
+      const id = String(payload.id || `cn-${Date.now().toString(36)}`).slice(0, 60);
+      if (id === lastId) return false;
+      lastId = id;
+      try {
+        ipcRenderer.send("cn:ytdlp-download", {
+          id,
+          quality,
+          url: url.href,
+          title: String(payload.title || document.title || "").slice(0, 200),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const readAttribute = function () {
+      try {
+        const root = document.documentElement;
+        if (!root || typeof root.getAttribute !== "function") return;
+        const raw = root.getAttribute(YT_REQUEST_ATTR) || "";
+        if (!raw) return;
+        root.removeAttribute(YT_REQUEST_ATTR);
+        send(JSON.parse(raw));
+      } catch {
+        /* geçersiz JSON yok sayılır */
+      }
+    };
+
+    const publish = function (payload) {
+      try {
+        const root = document.documentElement;
+        if (root && typeof root.setAttribute === "function") {
+          root.setAttribute(YT_PROGRESS_ATTR, JSON.stringify(payload || {}));
+        }
+      } catch {
+        /* yoksay */
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("cn:ytdlp-progress", { detail: payload || {} }));
+      } catch {
+        /* yoksay */
+      }
+    };
+
+    ipcRenderer.on("cn:ytdlp-progress", (_event, payload) => publish(payload));
+
+    window.addEventListener("cn:ytdlp-request", (event) => {
+      send(event.detail);
+    });
+
+    try {
+      const observer = new MutationObserver(readAttribute);
+      const watch = () => {
+        if (!document.documentElement) return;
+        observer.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: [YT_REQUEST_ATTR],
+        });
+        readAttribute();
+      };
+      if (document.documentElement) watch();
+      else document.addEventListener("DOMContentLoaded", watch, { once: true });
+    } catch {
+      /* gözlemci kurulamazsa olay yolu yine çalışır */
+    }
+  })();
+
   const scripts = Array.isArray(bundle.scripts) ? bundle.scripts : [];
   const extensions = Array.isArray(bundle.extensions) ? bundle.extensions : [];
 

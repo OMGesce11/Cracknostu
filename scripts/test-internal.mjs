@@ -213,7 +213,7 @@ const uiActions = lib.SHORTCUTS.map((item) => item.action).sort();
 const mainActions = Object.values(electronShortcuts.SHORTCUTS)
   .map((item) => item.action)
   .sort();
-check("kısayol: yirmi belgelenmiş satır", lib.SHORTCUTS.length === 20, `${lib.SHORTCUTS.length} satır`);
+check("kısayol: yirmi bir belgelenmiş satır", lib.SHORTCUTS.length === 21, `${lib.SHORTCUTS.length} satır`);
 const uiSet = new Set(uiActions);
 const mainSet = new Set(mainActions);
 // Arayüz tablosu her eylemi içerir; `tab-2…8` tek satırda (`Ctrl+1…8`) anlatılır.
@@ -252,6 +252,8 @@ check(
     press("-", { ctrlKey: true }) === "zoom-out" &&
     press("0", { ctrlKey: true }) === "zoom-reset",
 );
+check("kısayol: Ctrl+Shift+B yer imleri çubuğu", press("b", { ctrlKey: true, shiftKey: true }) === "bookmarks-bar");
+check("kısayol: Ctrl+B yer imleri çubuğu değil", press("b", { ctrlKey: true }) === null);
 check("kısayol: F11 tam ekran", press("F11") === "fullscreen");
 check("kısayol: kip olmayan tuş yok sayılır", press("t", { ctrlKey: true, shiftKey: false }) !== null && lib.shortcutAction({ key: "t", ctrlKey: true, type: "keyup" }) === null);
 check("kısayol: modsuz harf eşleşmez", press("t") === null && press("a") === null);

@@ -8,6 +8,8 @@ import { cn } from "../lib/utils";
 import { AppearancePanel } from "./AppearancePanel";
 import { PerformancePanel } from "./PerformancePanel";
 import { SecurePanel } from "./SecurePanel";
+import { TorPanel } from "./TorPanel";
+import type { TorStatus } from "../lib/bridge";
 import { ToggleRow } from "./ToggleRow";
 import type { DohProbe, SealStatus, SealTest } from "../lib/seal";
 import type { DohConfig } from "../lib/doh";
@@ -37,6 +39,12 @@ type PreferencesDialogProps = {
   onDohProbe: (server: string) => Promise<DohProbe | null>;
   onDoh: (patch: Partial<DohConfig>) => void;
   onNotice: (text: string, tone?: "info" | "error") => void;
+  /* Tor ağı */
+  tor: TorStatus | null;
+  torBusy: boolean;
+  onTorStart: () => void;
+  onTorStop: () => void;
+  onTorDownload: () => void;
   /* Performans ve Ağ */
   turboSettings: TurboSettings;
   turboStats: {
@@ -87,6 +95,11 @@ export function PreferencesDialog({
   onDohProbe,
   onDoh,
   onNotice,
+  tor,
+  torBusy,
+  onTorStart,
+  onTorStop,
+  onTorDownload,
   turboSettings,
   turboStats,
   turboProbe,
@@ -236,6 +249,14 @@ export function PreferencesDialog({
                 Cracknostu hesap, giriş ekranı veya telemetri içermez. Tarama verisi cihazınızda
                 şifreli kodlar hâlinde kalır.
               </p>
+
+              <TorPanel
+                status={tor}
+                busy={torBusy}
+                onStart={onTorStart}
+                onStop={onTorStop}
+                onDownload={onTorDownload}
+              />
 
               <SecurePanel
                 status={seal}

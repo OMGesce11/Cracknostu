@@ -224,6 +224,26 @@ const vars = appearanceVars(DEFAULT_APPEARANCE);
 check("CSS değişkeni: sekme konumu", vars["--cn-tabpos"] === "top", String(vars["--cn-tabpos"]));
 check("CSS değişkeni: geçiş", vars["--cn-transition"] === "0.32s", String(vars["--cn-transition"]));
 check("CSS değişkeni: doku", "--cn-bg-texture-opacity" in vars);
+// Yeni tipografi köprüsü: iki kök değişken ve !important uygulama kuralı.
+check("CSS değişkeni: --font-ui", String(vars["--font-ui"] || "").includes("Inter"), String(vars["--font-ui"]));
+check(
+  "CSS değişkeni: --font-content aynı aile",
+  String(vars["--font-content"] || "") === String(vars["--font-ui"] || ""),
+  String(vars["--font-content"]),
+);
+const cssText = fs.readFileSync(path.join(root, "src", "index.css"), "utf8");
+check(
+  "index.css: --font-ui/--font-content !important",
+  /font-family: var\(--font-ui\) !important/.test(cssText) &&
+    /font-family: var\(--font-content\) !important/.test(cssText),
+);
+const mainTsx = fs.readFileSync(path.join(root, "src", "main.tsx"), "utf8");
+for (const family of ["jetbrains-mono", "silkscreen", "space-grotesk", "comic-neue"]) {
+  check(`paket font: ${family}`, mainTsx.includes(`@fontsource/${family}/`));
+}
+for (const stack of FONT_OPTIONS) {
+  check(`yığın dolu: ${stack.label}`, Boolean(stack.stack && stack.stack.length > 3));
+}
 check("CSS değişkeni: imleç", "--cn-cursor-size" in vars);
 const extra = appearanceExtraCss({ ...DEFAULT_APPEARANCE, customCss: ".deneme { color: red }" });
 check("ek CSS: imleç kuralı", extra.includes("cursor:"));
