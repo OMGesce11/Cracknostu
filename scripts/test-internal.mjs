@@ -213,7 +213,7 @@ const uiActions = lib.SHORTCUTS.map((item) => item.action).sort();
 const mainActions = Object.values(electronShortcuts.SHORTCUTS)
   .map((item) => item.action)
   .sort();
-check("kısayol: yirmi bir belgelenmiş satır", lib.SHORTCUTS.length === 21, `${lib.SHORTCUTS.length} satır`);
+check("kısayol: yirmi iki belgelenmiş satır", lib.SHORTCUTS.length === 22, `${lib.SHORTCUTS.length} satır`);
 const uiSet = new Set(uiActions);
 const mainSet = new Set(mainActions);
 // Arayüz tablosu her eylemi içerir; `tab-2…8` tek satırda (`Ctrl+1…8`) anlatılır.

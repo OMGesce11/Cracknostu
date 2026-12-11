@@ -8,6 +8,7 @@ import {
   Pin,
   PinOff,
   Power,
+  RefreshCw,
   Settings2,
   ShieldCheck,
   Trash2,
@@ -24,7 +25,9 @@ import {
   onCrxChanged,
   onCrxProgress,
   clickCrxExtension,
+  openCrxOptions,
   pinCrxExtension,
+  reloadCrxExtension,
   removeCrxExtension,
   setCrxAccess,
   splitCrxByAccess,
@@ -132,6 +135,12 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
     });
   }, []);
 
+  const openOptions = useCallback((item: CrxExtension) => {
+    void openCrxOptions(item.id).then((url) => {
+      setError(url ? null : `${item.name} seçenekler sayfası sunmuyor`);
+    });
+  }, []);
+
   const groups = splitCrxByAccess(list);
   const pinned = list.filter((item) => item.pinned).length;
 
@@ -186,6 +195,8 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
           onMenu={setMenuFor}
           onPin={(item) => void run(`pin:${item.id}`, () => pinCrxExtension(item.id, !item.pinned))}
           onOpen={open}
+          onOptions={openOptions}
+          onReload={(item) => void run(`reload:${item.id}`, () => reloadCrxExtension(item.id))}
           onRemove={(item) => void run(`rm:${item.id}`, () => removeCrxExtension(item.id))}
           onToggle={(item, enabled) =>
             void run(`tg:${item.id}`, () => toggleCrxExtension(item.id, enabled))
@@ -201,6 +212,8 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
           onMenu={setMenuFor}
           onPin={(item) => void run(`pin:${item.id}`, () => pinCrxExtension(item.id, !item.pinned))}
           onOpen={open}
+          onOptions={openOptions}
+          onReload={(item) => void run(`reload:${item.id}`, () => reloadCrxExtension(item.id))}
           onRemove={(item) => void run(`rm:${item.id}`, () => removeCrxExtension(item.id))}
           onToggle={(item, enabled) =>
             void run(`tg:${item.id}`, () => toggleCrxExtension(item.id, enabled))
@@ -322,6 +335,8 @@ type GroupProps = {
   onMenu: (id: string | null) => void;
   onPin: (item: CrxExtension) => void;
   onOpen: (item: CrxExtension) => void;
+  onOptions: (item: CrxExtension) => void;
+  onReload: (item: CrxExtension) => void;
   onRemove: (item: CrxExtension) => void;
   onToggle: (item: CrxExtension, enabled: boolean) => void;
   onAccess: (item: CrxExtension, access: "full" | "request") => void;
@@ -336,6 +351,8 @@ function CrxGroup({
   onMenu,
   onPin,
   onOpen,
+  onOptions,
+  onReload,
   onRemove,
   onToggle,
   onAccess,
@@ -349,7 +366,8 @@ function CrxGroup({
       </p>
       <ul className="flex flex-col gap-1">
         {items.map((item) => {
-          const working = busy === `pin:${item.id}` || busy === `tg:${item.id}`;
+          const working =
+            busy === `pin:${item.id}` || busy === `tg:${item.id}` || busy === `reload:${item.id}`;
           const menuOpen = menuFor === item.id;
           return (
             <li key={item.id} className="relative">
@@ -401,6 +419,22 @@ function CrxGroup({
 
                 <button
                   type="button"
+                  onClick={() => onReload(item)}
+                  data-crx-reload={item.id}
+                  disabled={!item.enabled}
+                  title="🔄 Yeniden Yükle"
+                  aria-label={`${item.name} yeniden yükle`}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted/70 transition hover:bg-ink/8 hover:text-ink disabled:opacity-30"
+                >
+                  {busy === `reload:${item.id}` ? (
+                    <LoaderCircle size={11} strokeWidth={1.5} className="animate-spin" />
+                  ) : (
+                    <RefreshCw size={11} strokeWidth={1.5} />
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => onPin(item)}
                   data-crx-pin={item.id}
                   aria-pressed={item.pinned}
@@ -429,6 +463,16 @@ function CrxGroup({
                 </button>
               </div>
 
+              {item.error && (
+                <pre
+                  data-crx-error={item.id}
+                  title={item.error}
+                  className="mt-1 max-h-16 overflow-auto whitespace-pre-wrap break-words rounded-md bg-rose-500/10 px-2 py-1 font-mono text-[calc(9px*var(--cn-text))] leading-relaxed text-rose-700 ring-1 ring-rose-500/20"
+                >
+                  {item.error}
+                </pre>
+              )}
+
               {menuOpen && (
                 <div
                   role="menu"
@@ -439,11 +483,18 @@ function CrxGroup({
                     icon={<Settings2 size={12} strokeWidth={1.5} />}
                     label="Seçenekler"
                     hint={
-                      item.hasPopup ? "açılır pencere" : item.hasSidePanel ? "yan panel" : "sayfa yok"
+                      item.hasOptions
+                        ? "yeni sekme"
+                        : item.hasPopup
+                          ? "açılır pencere"
+                          : item.hasSidePanel
+                            ? "yan panel"
+                            : "sayfa yok"
                     }
                     onClick={() => {
                       onMenu(null);
-                      onOpen(item);
+                      if (item.hasOptions) onOptions(item);
+                      else onOpen(item);
                     }}
                   />
                   <MenuItem

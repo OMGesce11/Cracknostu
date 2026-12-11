@@ -140,8 +140,12 @@ check("kablolama: duraklatma kalıcı", main.includes("shield-paused.json"));
 check("kablolama: yeni sekmeler izlenir", main.includes("networkShield.observe(contents)"));
 check("kablolama: popup politikası kullanıcı hareketi ister", main.includes("blockPopup(contents") && main.includes("openInTab"));
 check(
-  "dürüstlük: desteklenmeyen Chrome API'leri vaat edilmez",
-  !bridge.includes("webNavigation") && !bridge.includes("declarativeNetRequest") && bridge.includes("tabCapture"),
+  "dürüstlük: statik DNR kuralları uygulanır, sahte webRequest API'si yok",
+  main.includes("createDnrEngine") &&
+    main.includes("extensionRules: (details) => extensionRuleMatcher") &&
+    bridge.includes('"declarativeNetRequest"') &&
+    !bridge.includes('"webRequest"') &&
+    bridge.includes("tabCapture"),
 );
 
 const failed = results.filter(([ok]) => !ok);

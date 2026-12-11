@@ -48,6 +48,7 @@ const {
   safeStorage,
   session,
   shell,
+  screen,
   webContents,
 } = require("electron");
 
@@ -75,12 +76,13 @@ const {
 } = require("./lib/sites.cjs");
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
+const { createDnrEngine } = require("./lib/dnr.cjs");
 const { buildArchive } = require("./lib/vault-archive.cjs");
 const { createChromeBridge, ensureExtensionPreloads } = require("./lib/chrome-bridge.cjs");
 const { randomUUID } = require("node:crypto");
 const { createTabManager } = require("./lib/tabs.cjs");
 const tabMetrics = require("./lib/tabmetrics.cjs");
-const { createTor, DOWNLOAD_TR } = require("./lib/tor.cjs");
+const { createTor, DOWNLOAD_TR, DOWNLOAD_URL, proxyFor, detectPort } = require("./lib/tor.cjs");
 const { createYtdlp } = require("./lib/ytdlp.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
 const { installContextMenu } = require("./lib/context-menu.cjs");
@@ -184,9 +186,16 @@ let windowCounter = 0;
 let quitting = false;
 let chromeBridge = null;
 const shieldPausePath = path.join(dataDir(), "shield-paused.json");
+/** Statik `declarativeNetRequest` kuralları; uzantı yüklenince doldurulur. */
+const dnrEngine = createDnrEngine({
+  onError: (id, message) => console.warn(`[dnr] ${id}: ${message}`),
+});
+let extensionRuleMatcher = null;
+extensionRuleMatcher = (details) => dnrEngine.evaluate(details);
 const networkShield = createNetworkShield({
   loadPaused: () => util.readJson(shieldPausePath, {}),
   savePaused: (value) => util.writeJson(shieldPausePath, value),
+  extensionRules: (details) => extensionRuleMatcher?.(details) ?? null,
 });
 
 const scripts = createScripts({ dir: scriptsDir(), pagesDir: path.join(__dirname, "pages") });
@@ -339,6 +348,59 @@ function openInTab(contents, details) {
 const loadedExtensions = new Map();
 
 /**
+ * Uzantı sağlığı: servis çalışanı / uzantı sayfası konsol hataları.
+ *
+ * `cracknostu://extensions` kartında "🔄 Yeniden Yükle" ve hata metni bu
+ * kayıttan beslenir. Hatalar diske yazılmaz; oturumla birlikte temizlenir.
+ */
+const extensionHealth = new Map();
+
+function extensionIdFromContentUrl(raw) {
+  try {
+    const url = new URL(String(raw || ""));
+    if (url.protocol !== "chrome-extension:") return null;
+    return isValidExtensionId(url.hostname) ? url.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
+function noteExtensionError(id, message) {
+  if (!isValidExtensionId(id)) return;
+  const text = String(message || "").trim().slice(0, 600);
+  if (!text) return;
+  const previous = extensionHealth.get(id);
+  if (previous === text) return;
+  extensionHealth.set(id, text);
+  emit("crx-changed", { id, error: text });
+}
+
+function watchExtensionHealth(contents) {
+  if (!contents || contents.__cnHealthWatched) return;
+  contents.__cnHealthWatched = true;
+  contents.on("console-message", (_event, level, message, line, sourceId) => {
+    if (!(Number(level) >= 2 || String(level) === "error")) return;
+    const id =
+      extensionIdFromContentUrl(contents.getURL?.() || "") ||
+      extensionIdFromContentUrl(sourceId || "");
+    if (id) {
+      noteExtensionError(
+        id,
+        `${message}${line ? ` (satır ${line})` : ""}${sourceId ? ` · ${sourceId}` : ""}`,
+      );
+    }
+  });
+  contents.on("render-process-gone", (_event, details) => {
+    const id = extensionIdFromContentUrl(contents.getURL?.() || "");
+    if (id) noteExtensionError(id, `Uzantı süreci çöktü: ${details?.reason || "bilinmeyen"}`);
+  });
+  contents.on("preload-error", (_event, preloadPath, error) => {
+    const id = extensionIdFromContentUrl(contents.getURL?.() || "");
+    if (id) noteExtensionError(id, `Ön yükleme hatası (${preloadPath}): ${error?.message || error}`);
+  });
+}
+
+/**
  * Uzantıyı oturuma yükler.
  *
  * Electron 33 `session.loadExtension()`, yeni sürümler
@@ -362,9 +424,18 @@ async function loadChromeExtension(id, dirPath, targetSession = sharedTabSession
     await manager.loadExtension(dirPath, { allowFileAccess: true });
     loadedExtensions.set(id, dirPath);
     crxStore.markLoaded(id, true);
+    // Statik reklam/izleyici kuralları ağ katmanına bağlanır.
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(dirPath, "manifest.json"), "utf8"));
+      const count = dnrEngine.addExtension(id, dirPath, manifest);
+      if (count) console.log(`[dnr] ${id}: ${count} statik kural etkin`);
+    } catch (error) {
+      console.warn(`[dnr] ${id}: manifest okunamadı (${error.message})`);
+    }
     return true;
   } catch (error) {
     crxStore.markLoaded(id, false);
+    noteExtensionError(id, `Uzantı yüklenemedi: ${error && error.message ? error.message : error}`);
     throw new Error(`Uzantı yüklenemedi: ${error && error.message ? error.message : error}`);
   }
 }
@@ -382,6 +453,7 @@ function unloadChromeExtension(id, targetSession = sharedTabSession()) {
     /* yüklü değildi */
   }
   loadedExtensions.delete(id);
+  dnrEngine.removeExtension(id);
   // Uzantı düşürülünce açık yüzeyleri (popup + yan panel) de kapanır.
   closeSidePanel(id);
   const popup = extensionPopups.get(id);
@@ -419,7 +491,7 @@ function crxListUi() {
         /* simge yoksa harf gösterilir */
       }
     }
-    return { ...item, icon };
+    return { ...item, icon, error: extensionHealth.get(item.id) || null };
   });
 }
 
@@ -495,18 +567,33 @@ function openExtensionPopup(id, url, anchor = null) {
     hasShadow: true,
     roundedCorners: true,
     title: "Uzantı",
-    backgroundColor: "#0f1720",
+    // Siyah kare görünümünü önler: uzantı sayfası yüklenene kadar koyu zemin
+    // yerine beyaz yüzey kullanılır, `ready-to-show` gelmezse did-finish-load
+    // yedeği pencereyi açar.
+    backgroundColor: "#ffffff",
+    paintWhenInitiallyHidden: true,
     webPreferences: {
       // Uzantı bu oturuma yüklendi: popup aynı bölümde açılmalı.
       session: sharedTabSession(),
+      // Chrome uzantı bağlamı sandbox içinde `chrome.*` yüzeyini kaybedebiliyor:
+      // popup/yan panel/options pencereleri sandbox'sız, izole dünyada açılır.
+      sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
       spellcheck: false,
+      backgroundThrottling: false,
     },
   });
 
-  popup.once("ready-to-show", () => popup.show());
+  let popupShown = false;
+  const showPopup = () => {
+    if (popupShown || popup.isDestroyed()) return;
+    popupShown = true;
+    popup.show();
+  };
+  popup.once("ready-to-show", showPopup);
+  popup.webContents.once("did-finish-load", showPopup);
+  setTimeout(showPopup, 1500);
   popup.on("blur", () => {
     if (!popup.isDestroyed()) popup.close();
   });
@@ -664,16 +751,18 @@ function openSidePanel(id, url, { toggle = true } = {}) {
     skipTaskbar: true,
     alwaysOnTop: false,
     title: item ? `${item.name} — Yan Panel` : "Uzantı — Yan Panel",
-    backgroundColor: "#0f1720",
+    backgroundColor: "#ffffff",
+    paintWhenInitiallyHidden: true,
     webPreferences: {
       // Yan panel bir uzantı sayfasıdır: **sekmelerle aynı** oturumda açılır.
       // Özel pencereden açılsa bile `chrome-extension://` kaynağı ve uzantı
       // depolaması ortak oturumda bulunur.
       session: sharedTabSession(),
+      sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
       spellcheck: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -681,9 +770,15 @@ function openSidePanel(id, url, { toggle = true } = {}) {
   sidePanelOwner.set(id, entry);
   loadedExtensions.set(`side-panel:${id}`, url);
 
-  panel.once("ready-to-show", () => {
-    if (!panel.isDestroyed()) panel.show();
-  });
+  let panelShown = false;
+  const showPanel = () => {
+    if (panelShown || panel.isDestroyed()) return;
+    panelShown = true;
+    panel.show();
+  };
+  panel.once("ready-to-show", showPanel);
+  panel.webContents.once("did-finish-load", showPanel);
+  setTimeout(showPanel, 1500);
   panel.on("closed", () => {
     sidePanels.delete(id);
     sidePanelOwner.delete(id);
@@ -721,7 +816,8 @@ function clickExtensionAction(id, anchor = null) {
     return { kind: "side-panel", url: panel, open: Boolean(opened) };
   }
 
-  // `browserAction.onClicked`: uzantının servis çalışanına gerçek olay gider.
+  // `browserAction.onClicked` / `action.onClicked`: uzantının servis
+  // çalışanına gerçek olay gider. `default_popup` yoksa Chrome da bunu yapar.
   try {
     const ctx = chromeBridge?.bridge?.ctx;
     const store = ctx?.store;
@@ -729,12 +825,34 @@ function clickExtensionAction(id, anchor = null) {
     const details = tab ? store?.tabDetailsCache?.get(tab.id) : null;
     if (routerAvailable(ctx) && tab) {
       ctx.router.sendEvent(id, "browserAction.onClicked", details || {});
-      return { kind: "clicked", url: null };
+      ctx.router.sendEvent(id, "action.onClicked", details || {});
     }
   } catch (error) {
     console.warn("Uzantı tıklaması iletilemedi:", error?.message || error);
   }
+
+  // `options_page` / `options_ui.page` varsa gerçek bir sekmede aç
+  // (Enhancer for YouTube gibi popup'sız uzantıların ayar arayüzü).
+  const options = crxStore.optionsUrl(id);
+  if (options) {
+    const entry = activeWindowEntry();
+    if (entry) {
+      createNativeTab(entry, options, true);
+      return { kind: "options", url: options };
+    }
+  }
+
   return { kind: "clicked", url: null };
+}
+
+/** Uzantının seçenekler sayfasını gerçek sekmede açar. */
+function openExtensionOptions(id) {
+  const url = crxStore.optionsUrl(id);
+  if (!url) return null;
+  const entry = activeWindowEntry();
+  if (!entry) return null;
+  createNativeTab(entry, url, true);
+  return url;
 }
 
 /** Köprünün iç API'si bu sürümde var mı? (savunmacı kontrol) */
@@ -812,8 +930,180 @@ function nextLabel() {
   return `w${windowCounter}`;
 }
 
-function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}) {
+
+/* ------------------------------------------------------------------ */
+/* Native sekme hover kartı (ayrı şeffaf pencere)                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Sekme hover kartı **kendi BrowserWindow'unda** çizilir.
+ *
+ * Önceki sürüm kartı arayüz DOM'unda çiziyor, native `WebContentsView`'in
+ * üstüne çıkmak için saydam kabuğu öne alıyordu. Bu, YouTube gibi sayfalarda
+ * görsel katman değişimine yol açabiliyordu. Yeni yol:
+ *
+ *  • `setVisible(false)` **hiç çağrılmaz**; sayfa oynamaya devam eder.
+ *  • Kart `transparent + frame:false + focusable:false + alwaysOnTop` bir
+ *    penceredir, fare olaylarını yutar (`setIgnoreMouseEvents`).
+ *  • İçerik yeniden yüklenmez; `window.__cnTabCard(data)` ile yerinde
+ *    güncellenir → titreme/kararma yok.
+ */
+const TAB_CARD_WIDTH = 300;
+const TAB_CARD_HEIGHT = 196;
+const TAB_CARD_HTML = `<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,system-ui,"Segoe UI",Roboto,sans-serif}
+  #card{margin:4px;padding:11px 12px;border-radius:13px;background:rgba(24,18,38,.97);color:#f4ecff;
+        box-shadow:0 18px 40px -18px rgba(0,0,0,.65);border:1px solid rgba(185,140,255,.28);box-sizing:border-box}
+  #title{font-size:12.5px;font-weight:650;line-height:1.35;max-height:50px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+  #meta{margin-top:3px;font-size:10.5px;color:#c9b3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #audio{margin-top:6px;font-size:10.5px;font-weight:500;color:#c9b3e6;display:flex;align-items:center;gap:5px}
+  #audio.on{color:#8ee6b0}
+  #sep{margin:8px 0 7px;height:1px;background:rgba(201,179,230,.18)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px}
+  #mem{display:flex;align-items:center;gap:5px;color:#c9b3e6;font-weight:600;min-width:0}
+  #mb{font-size:9.5px;font-weight:700;color:#e8dcff;flex:none}
+  #bar{margin-top:6px;height:4px;border-radius:2px;background:rgba(201,179,230,.16);overflow:hidden}
+  #fill{display:block;height:100%;width:0;border-radius:2px;background:#b98cff;transition:width .18s ease}
+  #card[data-level="uyarı"] #fill{background:#f0b45a}
+  #card[data-level="yüksek"] #fill{background:#f27b8a}
+  #card[data-level="tasarruf"] #fill{background:rgba(185,140,255,.45)}
+  #tip{margin-top:7px;font-size:9px;color:rgba(201,179,230,.62);line-height:1.3}
+  .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+</style></head>
+<body><div id="card" data-level="normal">
+  <div id="title"></div>
+  <div id="meta"></div>
+  <div id="audio"><span class="dot"></span><span id="audioText"></span></div>
+  <div id="sep"></div>
+  <div class="row"><span id="mem"><span aria-hidden="true">▤</span><span id="memText"></span></span><span id="mb"></span></div>
+  <div id="bar"><i id="fill"></i></div>
+  <div id="tip">Sürükleyip bırakın → yeni pencere · sağ tık → seçenekler</div>
+</div>
+<script>
+  window.__cnTabCard = function (data) {
+    data = data || {};
+    var $ = function (id) { return document.getElementById(id); };
+    var card = $("card");
+    card.setAttribute("data-level", String(data.level || "normal"));
+    $("title").textContent = String(data.title || "Yeni sekme");
+    $("meta").textContent = String(data.host || "Ana sayfa") + (data.pid ? " · PID " + data.pid : "") + (data.sleeping ? " · Uyuyor" : "");
+    var audio = $("audio");
+    audio.className = data.audible ? "on" : "";
+    $("audioText").textContent = data.muted ? "Bu sekmede ses kapalı" : data.audible ? "Bu sekmede ses çalınıyor" : "Ses yok";
+    $("memText").textContent = String(data.memoryText || "Bellek ölçülüyor…");
+    $("mb").textContent = data.memoryMB ? Math.round(data.memoryMB) + " MB" : "";
+    $("fill").style.width = Math.max(0, Math.min(100, Number(data.barPercent) || 0)) + "%";
+  };
+</script>
+</body></html>`;
+
+let tabCardWindow = null;
+let tabCardReady = false;
+let tabCardPending = null;
+
+function ensureTabCardWindow() {
+  if (tabCardWindow && !tabCardWindow.isDestroyed()) return tabCardWindow;
+  tabCardReady = false;
+  tabCardWindow = new BrowserWindow({
+    width: TAB_CARD_WIDTH,
+    height: TAB_CARD_HEIGHT,
+    show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    acceptFirstMouse: false,
+    backgroundColor: "#00000000",
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  });
+  try {
+    tabCardWindow.setAlwaysOnTop(true, "floating");
+    tabCardWindow.setIgnoreMouseEvents(true, { forward: true });
+  } catch {
+    /* platform desteklemiyorsa kart yine çizilir */
+  }
+  tabCardWindow.webContents.once("did-finish-load", () => {
+    tabCardReady = true;
+    const pending = tabCardPending;
+    tabCardPending = null;
+    if (pending) void paintTabCard(pending);
+  });
+  tabCardWindow.on("closed", () => {
+    tabCardWindow = null;
+    tabCardReady = false;
+    tabCardPending = null;
+  });
+  tabCardWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(TAB_CARD_HTML)}`).catch(() => {});
+  return tabCardWindow;
+}
+
+/**
+ * Kartı yerinde günceller ve pencereyi fareyi bırakmadan gösterir.
+ * @param {{entry: object, x: number, y: number, data: object}} request
+ */
+async function paintTabCard(request) {
+  const card = ensureTabCardWindow();
+  if (!tabCardReady) {
+    tabCardPending = request;
+    return true;
+  }
+  const entry = request.entry;
+  if (!entry || !entry.win || entry.win.isDestroyed()) return false;
+  const payload = JSON.stringify(request.data || {});
+  try {
+    await card.webContents.executeJavaScript(
+      `window.__cnTabCard && window.__cnTabCard(${payload});`,
+      false,
+    );
+  } catch {
+    return false;
+  }
+  const bounds = entry.win.getContentBounds();
+  let x = Math.round(bounds.x + Number(request.x || 0));
+  let y = Math.round(bounds.y + Number(request.y || 0));
+  let work = null;
+  try {
+    work = screen.getDisplayMatching(bounds).workArea;
+  } catch {
+    work = null;
+  }
+  if (work) {
+    x = Math.min(Math.max(work.x + 4, x), work.x + work.width - TAB_CARD_WIDTH - 4);
+    y = Math.min(Math.max(work.y + 4, y), work.y + work.height - TAB_CARD_HEIGHT - 4);
+  }
+  if (!card.isDestroyed()) {
+    card.setBounds({ x, y, width: TAB_CARD_WIDTH, height: TAB_CARD_HEIGHT });
+    if (!card.isVisible()) card.showInactive();
+  }
+  return true;
+}
+
+function hideTabCard() {
+  tabCardPending = null;
+  if (tabCardWindow && !tabCardWindow.isDestroyed() && tabCardWindow.isVisible()) {
+    tabCardWindow.hide();
+  }
+}
+
+function createWindow({ label, bootUrl = null, private: isPrivate = false, torWindow = false, torPort = null } = {}) {
   const finalLabel = label || (windows.has(MAIN_LABEL) ? nextLabel() : MAIN_LABEL);
+  // Tor penceresi her zaman gizlidir; ayrıca kendi bellekteki oturumunda yaşar.
+  const privateMode = Boolean(isPrivate || torWindow);
 
   const win = new BaseWindow({
     width: 1360,
@@ -824,7 +1114,8 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     // Pencere asla "hep üstte" olmaz: kullanıcı başka bir uygulamaya geçtiğinde
     // Cracknostu önde kalmaz ve kendiliğinden odak çalamaz.
     alwaysOnTop: false,
-    backgroundColor: "#0f1720",
+    // Tor penceresi koyu mor açılır (beyaz flaş yok).
+    backgroundColor: torWindow ? "#1b1029" : "#0f1720",
     title: APP_NAME,
     autoHideMenuBar: true,
   });
@@ -852,17 +1143,43 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
 
   // Normal pencereler **her zaman** ortak sekmeler oturumunu kullanır; özel
   // pencere bilinçli olarak geçici `temp:` bölümünde kalır (uzantı yok).
-  const tabSession = isPrivate ? session.fromPartition(`temp:${finalLabel}`) : sharedTabSession();
+  const partition = torWindow
+    ? `tor-ephemeral-${Date.now()}-${finalLabel}`
+    : privateMode
+      ? `temp:${finalLabel}`
+      : TAB_PARTITION;
+  // `persist:` öneki yok → Chromium bölümü tamamen bellekte tutar; pencere
+  // kapanınca çerez/önbellek/geçmiş izi kalmaz.
+  const tabSession = privateMode ? session.fromPartition(partition) : sharedTabSession();
   tabSession.setSpellCheckerEnabled(false);
   registerProtocols(tabSession);
   networkShield.install(tabSession);
+  if (torWindow) {
+    // Proxy sekmeler oluşmadan ayarlanır: ilk gezinme bile Tor üzerinden gider.
+    void tabSession
+      .setProxy(torPort ? proxyFor(torPort) : { mode: "direct" })
+      .catch(() => {});
+    void tabSession.clearCache().catch(() => {});
+  }
 
   const entry = {
     label: finalLabel,
     win,
     bootUrl,
     urls: [],
-    private: isPrivate,
+    private: privateMode,
+    torWindow: Boolean(torWindow),
+    torStatus: torWindow
+      ? {
+          status: torPort ? "active" : "missing",
+          active: Boolean(torPort),
+          port: torPort || null,
+          message: torPort
+            ? `✓ Tor Ağına Bağlandı · SOCKS5 127.0.0.1:${torPort}`
+            : "Tor servisi bulunamadı. Tor Browser'ı kurun ya da başlatın.",
+          downloadUrl: DOWNLOAD_URL,
+        }
+      : null,
     session: tabSession,
     pendingTabs: new Map(),
     tabs: null,
@@ -882,7 +1199,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       onTabCreated: (contents, tabLabel) => {
         attachStoreBridge(contents);
         networkShield.observe(contents);
-        if (!isPrivate && !tabLabel.startsWith("ai-")) {
+        if (!privateMode && !tabLabel.startsWith("ai-")) {
           try {
             chromeBridge?.bridge.addTab(contents, win);
           } catch (error) {
@@ -896,7 +1213,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
         attachYouTubeDownloader(contents);
       },
       onTabSelected: (contents, tabLabel) => {
-        if (isPrivate || tabLabel.startsWith("ai-")) return;
+        if (privateMode || tabLabel.startsWith("ai-")) return;
         try {
           chromeBridge?.bridge.selectTab(contents);
         } catch (error) {
@@ -904,7 +1221,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
         }
       },
       onTabClosed: (contents, tabLabel) => {
-        if (!isPrivate) {
+        if (!privateMode) {
           try {
             chromeBridge?.bridge.removeTab(contents);
           } catch (error) {
@@ -956,16 +1273,20 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   win.on("resize", () => {
     layoutShell();
     entry.tabs?.relayout();
+    hideTabCard();
     // Popup'ın çapası pencere içi pikseldi: taşınca/boyut değişince kapat.
     closeExtensionPopups();
     // Yan paneller ana pencerenin sağına yapışık kalır.
     for (const id of sidePanels.keys()) placeSidePanel(id);
   });
   win.on("move", () => {
+    hideTabCard();
     closeExtensionPopups();
     for (const id of sidePanels.keys()) placeSidePanel(id);
   });
+  win.on("blur", () => hideTabCard());
   win.on("minimize", () => {
+    hideTabCard();
     closeExtensionPopups();
     for (const panel of sidePanels.values()) {
       if (panel && !panel.isDestroyed()) panel.minimize();
@@ -980,6 +1301,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   });
   win.on("closed", () => {
     htmlFullscreenWindows.delete(finalLabel);
+    hideTabCard();
     // Bu pencereye bağlı yan paneller penceresiyle birlikte kapanır.
     for (const [id, owner] of sidePanelOwner.entries()) {
       if (owner?.label === finalLabel) closeSidePanel(id);
@@ -990,7 +1312,17 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     }
     windows.delete(finalLabel);
     if (!win.webContents.isDestroyed()) win.webContents.close();
-    if (isPrivate) {
+    if (privateMode) {
+      // Tor/özel pencere kapanınca tüm izler silinir; Tor penceresinde proxy
+      // de kaldırılır ve bellek içi bölüm başka pencereye taşınmaz.
+      if (torWindow) {
+        try {
+          tabSession.setProxy({ mode: "direct" });
+          tabSession.clearHostResolverCache?.();
+        } catch {
+          /* oturum kapanıyor */
+        }
+      }
       tabSession
         .clearStorageData()
         .then(() => tabSession.clearCache())
@@ -1729,6 +2061,10 @@ const COMMANDS = {
       label: entry.label,
       initialUrl: entry.bootUrl || null,
       detached: entry.label !== MAIN_LABEL,
+      private: Boolean(entry.private),
+      torWindow: Boolean(entry.torWindow),
+      torPort: entry.torStatus?.port ?? null,
+      torActive: Boolean(entry.torStatus?.active),
     };
   },
   window_report_tabs: async (event, args) => {
@@ -1743,6 +2079,14 @@ const COMMANDS = {
   },
   window_new: async (_event, args) => {
     const label = windows.has(MAIN_LABEL) ? nextLabel() : MAIN_LABEL;
+    if (args?.tor) {
+      // Brave tarzı izole Tor penceresi: port **pencere açılmadan** bulunur,
+      // böylece ilk gezinme bile proxy'siz başlamaz. Tor yoksa pencere yine
+      // açılır ve yeni sekmede "⬇ Tor İndir" gösterilir.
+      const port = await detectPort({ envPort: process.env.CN_TOR_SOCKS }).catch(() => null);
+      createWindow({ label, private: true, torWindow: true, torPort: port });
+      return label;
+    }
     createWindow({ label, private: Boolean(args?.private) });
     return label;
   },
@@ -1770,6 +2114,23 @@ const COMMANDS = {
     // kart açılır açılmaz gelir.
     const label = typeof args?.label === "string" && args.label ? args.label : null;
     return tabs.metrics(() => tabMetrics.processIndex(app.getAppMetrics()), label);
+  },
+  /**
+   * Native hover kartı: ayrı şeffaf pencere. Sayfanın `WebContentsView`'i
+   * görünür kalır (`setVisible(false)` yok).
+   */
+  tab_card_show: async (event, args) => {
+    const entry = requireWindow(event);
+    return paintTabCard({
+      entry,
+      x: Number(args?.x) || 0,
+      y: Number(args?.y) || 0,
+      data: args?.data && typeof args.data === "object" ? args.data : {},
+    });
+  },
+  tab_card_hide: async () => {
+    hideTabCard();
+    return true;
   },
   /**
    * Sürüklenip bırakılan sekmeyi hedef pencereye taşır.
@@ -1823,6 +2184,25 @@ const COMMANDS = {
   /* ---- yt-dlp ---- */
   ytdlp_status: async () => ytdlpEngine().status(),
   ytdlp_cancel: async (_event, args) => ytdlpEngine().cancel(String(args?.id || "")),
+  /** Tor penceresi açıkken Tor sonradan başlatılırsa proxy'yi bağlar. */
+  window_tor_connect: async (event) => {
+    const entry = requireWindow(event);
+    if (!entry?.torWindow) return null;
+    const port = await detectPort({ envPort: process.env.CN_TOR_SOCKS });
+    if (port) {
+      await entry.session.setProxy(proxyFor(port)).catch(() => {});
+      entry.torPort = port;
+      entry.torStatus = {
+        status: "active",
+        active: true,
+        port,
+        message: `✓ Tor Ağına Bağlandı · SOCKS5 127.0.0.1:${port}`,
+        downloadUrl: DOWNLOAD_URL,
+      };
+      emit("window-tor-status", entry.torStatus, entry.label);
+    }
+    return entry.torStatus;
+  },
   window_fullscreen: async (event, args) => {
     const entry = requireWindow(event);
     const on = Boolean(args?.on);
@@ -2047,10 +2427,27 @@ const COMMANDS = {
     const id = String(args?.id || "");
     const enabled = Boolean(args?.enabled);
     const record = crxStore.toggle(id, enabled);
-    if (enabled) await loadChromeExtension(record.id, record.path);
-    else unloadChromeExtension(id);
+    if (enabled) {
+      extensionHealth.delete(id);
+      await loadChromeExtension(record.id, record.path);
+    } else {
+      unloadChromeExtension(id);
+    }
     return crxListUi();
   },
+  /** Uzantıyı kaldırmadan yeniden yükler (geliştirme/onarım). */
+  crx_reload: async (_event, args) => {
+    const id = String(args?.id || "");
+    const item = crxStore.record(id);
+    if (!item) throw new Error("Uzantı bulunamadı");
+    unloadChromeExtension(id);
+    extensionHealth.delete(id);
+    await loadChromeExtension(item.id, item.path);
+    emit("crx-changed", { id });
+    return crxListUi();
+  },
+  /** `options_page` / `options_ui.page` adresini yeni sekmede açar. */
+  crx_options: async (_event, args) => openExtensionOptions(String(args?.id || "")),
   crx_pin: async (_event, args) => {
     crxStore.pin(String(args?.id || ""), Boolean(args?.pinned));
     return crxListUi();
@@ -2538,6 +2935,31 @@ ipcMain.on("cn:ytdlp-download", (event, payload) => {
 
 app.whenReady().then(async () => {
   const mainSession = sharedTabSession();
+  // Uzantı sayfaları/popup'ları ve servis çalışanları hata verirse panele
+  // konsol bilgisi olarak yansıtılır.
+  app.on("web-contents-created", (_event, contents) => watchExtensionHealth(contents));
+  try {
+    mainSession.serviceWorkers.on("running-status-changed", ({ runningStatus, versionId }) => {
+      if (runningStatus !== "starting") return;
+      const worker = mainSession.serviceWorkers.getWorkerFromVersionID(versionId);
+      const id = extensionIdFromContentUrl(worker?.scope || "");
+      if (!worker || !id) return;
+      try {
+        worker.on("console-message", (_event, level, message, line, sourceId) => {
+          if (!(Number(level) >= 2 || String(level) === "error")) return;
+          noteExtensionError(
+            id,
+            `${message}${line ? ` (satır ${line})` : ""}${sourceId ? ` · ${sourceId}` : ""}`,
+          );
+        });
+        worker.on("error", (error) => noteExtensionError(id, `Servis çalışanı: ${error?.message || error}`));
+      } catch {
+        /* bu Electron sürümü worker konsolunu sunmuyor */
+      }
+    });
+  } catch {
+    /* serviceWorkers API yok */
+  }
   registerProtocols(mainSession);
   networkShield.install(mainSession);
   try {

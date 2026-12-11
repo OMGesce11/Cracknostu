@@ -281,6 +281,20 @@ function sidePanelPath(manifest) {
   return isSafeEntry(relative) ? relative : null;
 }
 
+/**
+ * Seçenekler sayfası yolu (`options_page` veya `options_ui.page`).
+ *
+ * `default_popup` olmayan uzantılar (Enhancer for YouTube vb.) ayarlarını bu
+ * sayfada açar; ikona tıklanınca `chrome.action.onClicked` yanında gerçek bir
+ * sekme olarak gösterilir.
+ */
+function optionsPath(manifest) {
+  const raw = manifest?.options_page || manifest?.options_ui?.page;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const relative = raw.trim().replace(/^\/+/, "");
+  return isSafeEntry(relative) ? relative : null;
+}
+
 /** popup/action adresi (`chrome-extension://<ID>/…`) — yoksa `null`. */
 function popupPath(manifest) {
   const candidates = [manifest?.action?.default_popup, manifest?.browser_action?.default_popup];
@@ -361,6 +375,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
         const manifest = readManifest(item.path);
         const popup = popupPath(manifest);
         const sidePanel = sidePanelPath(manifest);
+        const options = optionsPath(manifest);
         return {
           id: item.id,
           // `__MSG_extName__` gibi yer tutucular `_locales` sözlüğünden çözülür.
@@ -375,6 +390,8 @@ function createCrxStore({ dir, fetchBuffer = null }) {
           popup,
           hasSidePanel: Boolean(sidePanel),
           sidePanel,
+          hasOptions: Boolean(options),
+          options,
           /** Tıklama bir yüzey açar mı? (popup → yan panel → onClicked) */
           hasSurface: Boolean(popup || sidePanel),
           iconPath: iconPath(manifest),
@@ -542,6 +559,14 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     return relative ? `chrome-extension://${id}/${relative}` : null;
   }
 
+  /** Seçenekler adresi (`chrome-extension://<ID>/<options yolu>`). */
+  function optionsUrl(id) {
+    const item = record(id);
+    if (!item || item.enabled === false) return null;
+    const relative = optionsPath(readManifest(item.path));
+    return relative ? `chrome-extension://${id}/${relative}` : null;
+  }
+
   /** Yan panel adresi (`chrome-extension://<ID>/<side_panel yolu>`). */
   function sidePanelUrl(id) {
     const item = record(id);
@@ -567,6 +592,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     autoLoad,
     popupUrl,
     sidePanelUrl,
+    optionsUrl,
   };
 }
 
@@ -586,6 +612,7 @@ module.exports = {
   readManifest,
   popupPath,
   sidePanelPath,
+  optionsPath,
   iconFiles,
   iconPath,
   idFromSeed,

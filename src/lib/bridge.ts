@@ -69,6 +69,14 @@ export type WindowBoot = {
   /** Ayrı pencereye taşınan sekmenin başlangıç adresi. */
   initialUrl: string | null;
   detached: boolean;
+  /** Gizli/özel pencere mi? (geçmişe yazılmaz) */
+  private: boolean;
+  /** Brave tarzı izole Tor özel penceresi mi? */
+  torWindow: boolean;
+  /** Tor özel penceresinin SOCKS5 portu (yoksa null). */
+  torPort: number | null;
+  /** Tor tespiti başarılı mı? */
+  torActive: boolean;
 };
 
 function warn(scope: string, error: unknown) {
@@ -211,6 +219,49 @@ export type TabMetrics = {
 };
 
 /** Açık sekmelerin ölçümü (etiket → ölçüm). Masaüstü dışında boş dizi. */
+/** Native sekme hover kartına gönderilen veri (ayrı şeffaf pencere çizer). */
+export type TabCardData = {
+  title: string;
+  host: string;
+  url: string;
+  pid: number | null;
+  sleeping: boolean;
+  muted: boolean;
+  audible: boolean;
+  memoryMB: number;
+  memoryText: string;
+  level: string;
+  barPercent: number;
+};
+
+/**
+ * Hover kartını **ayrı, şeffaf, odak çalmayan** BrowserWindow'da gösterir.
+ *
+ * Sayfanın `WebContentsView`'i gizlenmez; kart kendi penceresinde çizildiği
+ * için YouTube/video arkasında kararma veya titreme olmaz. Koordinatlar
+ * arayüzün istemci pikselidir; ana süreç pencere konumunu ekler.
+ */
+export async function showTabCard(x: number, y: number, data: TabCardData): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    return await invoke<boolean>("tab_card_show", { x, y, data });
+  } catch (error) {
+    warn("tab_card_show", error);
+    return false;
+  }
+}
+
+/** Hover kartı penceresini gizler (pencere yok edilmez; titreme olmaz). */
+export async function hideTabCard(): Promise<boolean> {
+  if (!isTauriRuntime) return false;
+  try {
+    return await invoke<boolean>("tab_card_hide");
+  } catch (error) {
+    warn("tab_card_hide", error);
+    return false;
+  }
+}
+
 export async function tabMetrics(label?: string): Promise<TabMetrics[]> {
   if (!isTauriRuntime) return [];
   try {
@@ -277,6 +328,28 @@ export type TorStatus = {
 };
 
 /** Tor'un anlık durumu (rozet + Ayarlar → Gizlilik). */
+/**
+ * Tor penceresi açıkken Tor sonradan başlatıldıysa SOCKS5 proxy'sini bağlar.
+ *
+ * Yeni pencerede Tor yoksa indirme bağlantısı gösterilir; kullanıcı Tor
+ * Browser'ı başlattığında bu çağrı pencere oturumunu Tor'a geçirir.
+ */
+export async function connectTorWindow(): Promise<{
+  status: string;
+  active: boolean;
+  port: number | null;
+  message: string;
+  downloadUrl: string;
+} | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke("window_tor_connect");
+  } catch (error) {
+    warn("window_tor_connect", error);
+    return null;
+  }
+}
+
 export async function torStatus(): Promise<TorStatus | null> {
   if (!isTauriRuntime) return null;
   try {

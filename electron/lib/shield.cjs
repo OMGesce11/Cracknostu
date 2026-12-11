@@ -39,7 +39,7 @@ function categoryForRequest(raw, type = "other") {
 }
 
 /** Oturum başına tek webRequest dinleyicisi; tüm frame/worker kaynakları kapsanır. */
-function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {} } = {}) {
+function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, extensionRules = null } = {}) {
   const installed = new WeakSet();
   const paused = new Set(Object.entries(loadPaused()).filter(([, value]) => value).map(([host]) => host));
   const counters = new Map();
@@ -84,6 +84,14 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {} } 
         }
         const page = hosts.get(details.webContentsId) || wc?.getURL?.() || origin;
         if (isPaused(page)) return callback({ cancel: false });
+        // Statik `declarativeNetRequest` kuralları (uBlock Origin vb.) kalkan
+        // listesinden önce uygulanır; motor yoksa hiçbir maliyet yoktur.
+        const extension = extensionRules?.(details);
+        if (extension?.cancel) {
+          record(details.webContentsId, details.url, "eklenti");
+          return callback({ cancel: true });
+        }
+        if (extension?.redirectURL) return callback({ redirectURL: extension.redirectURL });
         const category = categoryForRequest(details.url, details.resourceType);
         if (category) record(details.webContentsId, details.url, category);
         callback({ cancel: Boolean(category) });

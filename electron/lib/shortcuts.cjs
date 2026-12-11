@@ -52,6 +52,7 @@ const SHORTCUTS = [
   { action: "zoom-out", keys: "Ctrl+-", label: "Uzaklaştır" },
   { action: "zoom-reset", keys: "Ctrl+0", label: "Yakınlaştırmayı sıfırla" },
   { action: "fullscreen", keys: "F11", label: "Tam ekran" },
+  { action: "tor-window", keys: "Alt+Shift+N", label: "Tor ile yeni özel pencere" },
 ];
 
 /** Eylem kimlikleri (arayüz aynı adları kullanır). */
@@ -91,6 +92,8 @@ function shortcutAction(input, options = {}) {
   if (alt && key === "arrowleft") return "back";
   if (alt && key === "arrowright") return "forward";
   if (alt && !ctrl && key === "d") return "focus-address";
+  // Brave tarzı: Alt+Shift+N → bağımsız Tor özel penceresi.
+  if (alt && shift && !ctrl && key === "n") return "tor-window";
 
   if (!ctrl) return null;
 

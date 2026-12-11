@@ -183,8 +183,11 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   const toolbar = read("src", "components", "Toolbar.tsx");
   const torPanel = read("src", "components", "TorPanel.tsx");
   check(
-    "hover kartı: WebContentsView üstüne katman kaydı",
-    tabStrip.includes('useOverlayLayer("tab-hover-card", Boolean(card))') && tabStrip.includes("onMouseEnter"),
+    "hover kartı: ayrı üst katman penceresi (DOM katmanı değil)",
+    tabStrip.includes("showTabCard(") &&
+      tabStrip.includes("hideTabCard(") &&
+      tabStrip.includes("onMouseEnter") &&
+      !tabStrip.includes('useOverlayLayer("tab-hover-card"'),
   );
   check(
     "hover kartı: başlık, alan adı, ses ve gerçek MB",

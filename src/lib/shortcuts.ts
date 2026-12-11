@@ -41,7 +41,9 @@ export type ShortcutAction =
   | "zoom-in"
   | "zoom-out"
   | "zoom-reset"
-  | "fullscreen";
+  | "fullscreen"
+  /** Alt+Shift+N: bağımsız, izole Tor özel penceresi. */
+  | "tor-window";
 
 /** Belgelenmiş kısayol tablosu (Ayarlar → Hakkında’da listelenir). */
 export const SHORTCUTS: { keys: string; label: string; action: ShortcutAction }[] = [
@@ -66,6 +68,7 @@ export const SHORTCUTS: { keys: string; label: string; action: ShortcutAction }[
   { keys: "Ctrl+-", label: "Uzaklaştır", action: "zoom-out" },
   { keys: "Ctrl+0", label: "Yakınlaştırmayı sıfırla", action: "zoom-reset" },
   { keys: "F11", label: "Tam ekran", action: "fullscreen" },
+  { keys: "Alt+Shift+N", label: "Tor ile yeni özel pencere", action: "tor-window" },
 ];
 
 type KeyLike = {
@@ -102,6 +105,8 @@ export function shortcutAction(
   if (alt && key === "arrowleft") return "back";
   if (alt && key === "arrowright") return "forward";
   if (alt && !ctrl && key === "d") return "focus-address";
+  // Brave tarzı: Alt+Shift+N → bağımsız Tor özel penceresi.
+  if (alt && shift && !ctrl && key === "n") return "tor-window";
 
   if (!ctrl) return null;
 

@@ -116,9 +116,12 @@ type ToolbarProps = {
   onToggleCoBrowse: () => void;
   /* Ana menü */
   privateWindow: boolean;
+  /** Bu pencere izole Tor özel penceresi mi? (mor tema + rozet) */
+  torWindow?: boolean;
   onNewTab: () => void;
   onNewWindow: () => void;
   onNewPrivateWindow: () => void;
+  onNewTorWindow?: () => void;
   sidebarMode: SidebarMode;
   onSidebarMode: (mode: SidebarMode) => void;
   onBookmarks: () => void;
@@ -372,9 +375,11 @@ export function Toolbar({
   onSavePdf,
   savingPdf,
   privateWindow,
+  torWindow = false,
   onNewTab,
   onNewWindow,
   onNewPrivateWindow,
+  onNewTorWindow,
   sidebarMode,
   onSidebarMode,
   onBookmarks,
@@ -544,6 +549,16 @@ export function Toolbar({
         )}
       >
         <div data-toolbar-icons className={cn("flex items-center gap-0.5", mobile && "hidden")}>
+          {torWindow && (
+            <span
+              data-tor-window-badge
+              className="mr-1 flex h-7 shrink-0 items-center gap-1 rounded-full bg-violet-600 px-2 text-[calc(10px*var(--cn-text))] font-semibold text-white shadow-sm"
+              title="Tor Özel Pencere — trafik Tor ağı üzerinden gider, geçmiş kaydedilmez"
+            >
+              <span aria-hidden>🧅</span>
+              Tor Özel Pencere
+            </span>
+          )}
           <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
           <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
           {!mobile && (
@@ -756,6 +771,8 @@ export function Toolbar({
               onNewTab={onNewTab}
               onNewWindow={onNewWindow}
               onNewPrivateWindow={onNewPrivateWindow}
+              onNewTorWindow={onNewTorWindow}
+              torWindow={torWindow}
               sidebarMode={sidebarMode}
               onSidebarMode={onSidebarMode}
               onBookmarks={onBookmarks}

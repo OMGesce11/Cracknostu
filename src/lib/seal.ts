@@ -252,11 +252,16 @@ export async function browserDataClear(): Promise<number> {
 }
 
 
-/** Yeni pencere (gizli olabilir). */
-export async function windowNew(privateWindow = false): Promise<string | null> {
+/**
+ * Yeni pencere.
+ *
+ * `torWindow` doğruysa Brave tarzı **bağımsız, izole Tor penceresi** açılır:
+ * kendi bellekteki oturumu, SOCKS5 proxy'si ve Tor teması vardır.
+ */
+export async function windowNew(privateWindow = false, torWindow = false): Promise<string | null> {
   if (!isTauriRuntime) return null;
   try {
-    return await invoke<string>("window_new", { private: privateWindow });
+    return await invoke<string>("window_new", { private: privateWindow, tor: torWindow });
   } catch (error) {
     warn("window_new", error);
     return null;

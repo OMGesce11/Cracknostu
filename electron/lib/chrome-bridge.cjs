@@ -22,7 +22,9 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
         "activeTab", "tabs", "storage", "scripting", "contextMenus", "notifications",
         "audioCapture", "videoCapture", "tabCapture", "desktopCapture",
         "clipboardRead", "clipboardWrite", "sidePanel", "offscreen",
-        "unlimitedStorage",
+        "unlimitedStorage", "cookies", "webNavigation",
+        "declarativeNetRequest", "declarativeNetRequestWithHostAccess",
+        "declarativeNetRequestFeedback", "alarms", "idle", "downloads", "tts",
       ]);
       return (permissions.permissions || []).every((permission) => supported.has(permission));
     },
@@ -65,10 +67,16 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     "speaker-selection", "clipboard-read", "clipboard-sanitized-write",
     "fullscreen",
   ]);
+  // Uzantı kökenine otomatik verilen ek izinler (MV3 yüzeyi).
+  const extensionPermissions = new Set([
+    ...mediaPermissions,
+    "notifications", "clipboardRead", "clipboardWrite", "background-sync",
+    "idle-detection", "pointerLock", "keyboardLock",
+  ]);
   const permissionAllowed = (contents, permission, details = {}) => {
     const origin = details.requestingUrl || details.securityOrigin || details.requestingOrigin || contents?.getURL?.() || "";
     if (/^(?:vault:|https?:\/\/vault\.localhost)/i.test(origin)) return false;
-    if (extensionFor(origin)) return mediaPermissions.has(permission);
+    if (extensionFor(origin)) return extensionPermissions.has(permission);
     return mediaPermissions.has(permission) && (/^https?:\/\//.test(origin) || trustedUi(origin));
   };
   session.setPermissionRequestHandler((contents, permission, callback, details) => callback(permissionAllowed(contents, permission, details)));
