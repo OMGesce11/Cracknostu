@@ -212,6 +212,35 @@ export function onHtmlFullscreen(handler: (event: HtmlFullscreenEvent) => void):
   return onEvent<HtmlFullscreenEvent>(HTML_FULLSCREEN_EVENT, handler);
 }
 
+/**
+ * Sağ tık menüsünden gelen arayüz eylemleri.
+ *
+ * Ana süreç menüyü kendisi çizer (geri/ileri/yenile, kopyala, kasaya kaydet,
+ * DevTools…). Yalnızca **arayüz durumuna** dokunan üç eylem olay olarak
+ * gönderilir:
+ *
+ *  • `search`      → seçili metni seçili arama motorunda **yeni sekmede** ara,
+ *  • `editor`      → Canlı Web Stüdyosu'nu bu sekme için aç,
+ *  • `sealed`      → seçili metin mühürlendi (kod panoda),
+ *  • `seal-error`  → mühürleme başarısız,
+ *  • `notice`      → kısa bilgi/hata metni.
+ */
+export type ContextActionPayload = {
+  /** Menünün açıldığı sekmenin etiketi. */
+  label?: string;
+  action: "search" | "editor" | "sealed" | "seal-error" | "notice";
+  text?: string;
+  code?: string;
+  message?: string;
+};
+
+/** Sağ tık menüsü eylemlerini dinler. */
+export function onContextAction(handler: (payload: ContextActionPayload) => void): () => void {
+  return onEvent<ContextActionPayload>("context-action", (payload) => {
+    if (payload && typeof payload.action === "string") handler(payload);
+  });
+}
+
 /** Sekmenin alt webview'ini kapatır. */
 export async function closeTabWebview(label: string): Promise<void> {
   if (!isTauriRuntime) return;
@@ -226,7 +255,9 @@ export async function closeTabWebview(label: string): Promise<void> {
 export async function reloadTabWebview(label: string, hard = false): Promise<void> {
   if (!isTauriRuntime) return;
   try {
-    await invoke("tab_reload", { label, hard });
+    // `hard` yalnızca gerçek `true` olabilir: olay nesnesi gibi değerler
+    // IPC'de serileştirilemez ve komut sessizce düşerdi.
+    await invoke("tab_reload", { label, hard: hard === true });
   } catch (error) {
     warn("tab_reload", error);
   }

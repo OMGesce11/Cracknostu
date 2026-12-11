@@ -450,6 +450,9 @@ function decryptFails(seal, collection, code) {
     "crx_popup",
     "crx_popup_close",
     "crx_url_for",
+    "crx_click",
+    "crx_side_panel",
+    "crx_side_panel_close",
     // Ortak Tarayıcı Oturumu: canlı sekme karesi (ekran izni gerekmez).
     "tab_frame",
     // Electron: büyük medyayı ana süreçte akışla kopyalar (Tauri yolu kullanır).

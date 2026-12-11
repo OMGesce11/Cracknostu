@@ -67,6 +67,7 @@ import {
   onMergeTabs,
   hibernateTab,
   onEvent,
+  onContextAction,
   onHtmlFullscreen,
   onTabEvent,
   reloadTabWebview,
@@ -155,6 +156,7 @@ import {
 import { InternalPages, type InternalPageProps } from "./components/InternalPages";
 import { cn, hostOf } from "./lib/utils";
 import { nameFromInstallUrl } from "./lib/store";
+import { SEARCH_ENGINES } from "./lib/smartUrl";
 import { parseUserscript, scriptNameFromFile, scriptNameFromUrl } from "./lib/userscript";
 import {
   deleteVaultEntry,
@@ -1454,9 +1456,18 @@ export default function App() {
     bumpWake();
   }, [activeLabel, activeTab.id, bumpWake, wakeTab]);
 
-  /** @param hard `true` → önbelleği atlayarak yenile (Ctrl+Shift+R). */
+  /**
+   * Yenile: **doğrudan** aktif `WebContentsView`'un `webContents`'ine bağlanır.
+   *
+   * @param hard `true` → önbelleği atlayarak yenile (`Ctrl+Shift+R`).
+   *
+   * `hard` yalnızca gerçek `true` olduğunda önbelleksiz yenilenir; araç
+   * çubuğu düğmesinden gelen tıklama olayı gibi **nesne** argümanlar sessizce
+   * `false` sayılır. Böylece `Ctrl+R` ve `F5` her zaman yumuşak yenileme yapar.
+   */
   const handleReload = useCallback(
-    (hard = false) => {
+    (hard: boolean | unknown = false) => {
+      const ignoreCache = hard === true;
       if (!activeUrl) return;
       // Dahili sayfa React ile çizilir: yenilenecek bir webview yok.
       if (pageForUrl(activeUrl)) {
@@ -1468,7 +1479,9 @@ export default function App() {
         wakeActiveTab();
         return;
       }
-      void reloadTabWebview(activeLabel, hard);
+      // Önce gerçek sayfa yenilenir; arayüz durumu (dönen simge) hemen ardından
+      // güncellenir. `reload()` tek başına yalnızca simgeyi döndürürdü.
+      void reloadTabWebview(activeLabel, ignoreCache);
       reload();
     },
     [activeLabel, activeTab.sleeping, activeUrl, reload, wakeActiveTab],
@@ -2107,6 +2120,40 @@ export default function App() {
       if (payload?.action) runShortcut(payload.action);
     });
   }, [runShortcut]);
+
+  /**
+   * **Sağ tık menüsü** eylemleri.
+   *
+   * Menünün kendisi ana süreçte çizilir; yalnızca arayüz durumuna dokunan
+   * eylemler buraya gelir: seçili metni seçili arama motorunda yeni sekmede
+   * aramak, Canlı Web Stüdyosu'nu açmak ve mühürleme sonucunu bildirmek.
+   */
+  useEffect(() => {
+    return onContextAction((payload) => {
+      if (payload.action === "search") {
+        const engine = SEARCH_ENGINES[preferences.engine] ?? SEARCH_ENGINES.google;
+        const text = String(payload.text || "").trim();
+        if (!text) return;
+        handleNewTab(`${engine.searchUrl}${encodeURIComponent(text)}`);
+        return;
+      }
+      if (payload.action === "editor") {
+        void toggleEditor();
+        return;
+      }
+      if (payload.action === "sealed") {
+        notify("Seçili metin gizli dille şifrelendi; kod panoya kopyalandı");
+        return;
+      }
+      if (payload.action === "seal-error") {
+        notify(payload.message || "Metin şifrelenemedi", "error");
+        return;
+      }
+      if (payload.action === "notice" && payload.message) {
+        notify(payload.message, "error");
+      }
+    });
+  }, [handleNewTab, notify, preferences.engine, toggleEditor]);
 
   // Dahili sayfa tek panelde tam sayfa çizilir; bölünmüş ekran kapatılır.
   useEffect(() => {

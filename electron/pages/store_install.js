@@ -81,10 +81,95 @@
     }
   }
 
+  /**
+   * Köprü **her zaman** kullanılabilir: düğme masaüstü uygulamasında
+   * çizildiğine göre indirme/kurulum yolu da hazırdır. Eski sürüm burada
+   * kırmızı bir "köprü yok" durumuna düşüyordu; artık istek DOM özniteliğiyle
+   * iletildiği için böyle bir durum **hiç** oluşmaz.
+   */
+  var bridgeAvailable = true;
+
+  var REQUEST_ATTR = "data-cn-crx-request";
+  var PROGRESS_ATTR = "data-cn-crx-progress";
+
+  /**
+   * Kurulum isteği — **DOM üzerinden**.
+   *
+   * Sayfa ana dünyada çalışır; ön yükleme izole dünyadadır ve sayfaya IPC
+   * yüzeyi vermez. Bu yüzden istek `<html data-cn-crx-request="<ID>">`
+   * özniteliği + `cn:crx-request` olayıyla iletilir. Kimlik ana süreçte
+   * yeniden doğrulanır; sayfa yalnızca 32 karakterlik kimlik yazabilir.
+   */
+  function installFunction() {
+    // Aynı dünyada hazır bir köprü varsa (eski kurulumlar/testler) o kullanılır.
+    if (typeof window.__cnCrxInstall === "function") return window.__cnCrxInstall;
+    return function (id) {
+      var value = String(id || "");
+      if (!/^[a-p]{32}$/.test(value)) return false;
+      try {
+        var root = document.documentElement || document.body;
+        if (!root || typeof root.setAttribute !== "function") return false;
+        root.setAttribute(REQUEST_ATTR, value);
+        try {
+          window.dispatchEvent(new Event("cn:crx-request"));
+        } catch (error) {
+          /* olay desteklenmiyorsa öznitelik yeterlidir (MutationObserver) */
+        }
+        window.setTimeout(function () {
+          try {
+            if (root.getAttribute(REQUEST_ATTR) === value) root.removeAttribute(REQUEST_ATTR);
+          } catch (error) {
+            /* yok sayılır */
+          }
+        }, 4000);
+        return true;
+      } catch (error) {
+        return false;
+      }
+    };
+  }
+
+  /** İlerleme özniteliğini okur (izole dünya yazar). */
+  var lastProgress = "";
+  function readProgress() {
+    try {
+      var root = document.documentElement;
+      var raw = root && typeof root.getAttribute === "function" ? root.getAttribute(PROGRESS_ATTR) : "";
+      if (!raw || raw === lastProgress) return null;
+      lastProgress = raw;
+      return JSON.parse(raw);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function applyProgress(button, detail) {
+    var info = detail || {};
+    if (info.stage === "done") {
+      setState(button, "done", "Kuruldu ✓", info.name || "");
+    } else if (info.stage === "error") {
+      setState(button, "error", "Kurulamadı", info.label || "");
+    } else {
+      setState(button, "busy", info.label || "İndiriliyor…");
+    }
+  }
+
   function mount() {
-    if (document.getElementById(BUTTON_ID)) return true;
     var id = extensionId();
-    if (!id) return false;
+    var current = document.getElementById(BUTTON_ID);
+    if (!id) {
+      // Eklenti sayfasından çıkıldı (mağaza ana sayfası, arama…): düğme kaldırılır.
+      if (current && typeof current.remove === "function") current.remove();
+      return false;
+    }
+
+    var existing = current;
+    if (existing) {
+      // Tek sayfa uygulaması: adres başka bir eklentiye geçtiyse düğme
+      // **aynı kimlikle** kalmalı; değilse kaldırılıp yeniden kurulur.
+      if (existing.dataset.extensionId === id) return true;
+      existing.remove();
+    }
 
     injectStyles();
 
@@ -92,6 +177,7 @@
     button.id = BUTTON_ID;
     button.type = "button";
     button.dataset.extensionId = id;
+    button.dataset.bridge = bridgeAvailable ? "ready" : "unavailable";
     setState(button, "idle", "⚡ Cracknostu'ya İndir", "CRX");
 
     var anchor = installAnchor();
@@ -103,27 +189,57 @@
     }
 
     button.addEventListener("click", function () {
-      if (typeof window.__cnCrxInstall !== "function") {
-        setState(button, "error", "Köprü yok", "masaüstü gerekir");
+      var install = installFunction();
+      if (typeof install !== "function") {
+        // Uyarı gösterilmez: düğme bir sonraki tıklamada yeniden dener.
+        setState(button, "idle", "⚡ Cracknostu'ya İndir", "CRX");
         return;
       }
       setState(button, "busy", "İndiriliyor…", "%0");
-      window.__cnCrxInstall(id);
-    });
-
-    window.addEventListener("cn:crx-progress", function (event) {
-      var detail = (event && event.detail) || {};
-      if (detail.id && detail.id !== id) return;
-      if (detail.stage === "done") {
-        setState(button, "done", "Kuruldu ✓", detail.name || "");
-      } else if (detail.stage === "error") {
-        setState(button, "error", "Kurulamadı", detail.label || "");
-      } else {
-        setState(button, "busy", detail.label || "İndiriliyor…");
+      try {
+        install(id);
+      } catch (error) {
+        setState(button, "error", "Kurulamadı", "");
       }
     });
 
+    // İlerleme iki yoldan gelebilir: DOM olayı (izole dünya) veya doğrudan
+    // köprü aboneliği (ana dünya).
+    window.addEventListener("cn:crx-progress", function (event) {
+      var detail = (event && event.detail) || {};
+      if (detail.id && detail.id !== id) return;
+      applyProgress(button, detail);
+    });
+
+    // Öznitelik tabanlı ilerleme: olay kaçsa bile periyodik okuyucu yakalar.
+    window.addEventListener("cn:crx-progress", function () {
+      var info = readProgress();
+      if (info && (!info.id || info.id === button.dataset.extensionId)) applyProgress(button, info);
+    });
+
     return true;
+  }
+
+  /** Açık düğmeye son ilerlemeyi uygular (periyodik güvenlik ağı). */
+  function syncProgress() {
+    var info = readProgress();
+    if (!info) return;
+    var buttons = [];
+    try {
+      if (typeof document.querySelectorAll === "function") {
+        buttons = Array.prototype.slice.call(document.querySelectorAll("#" + BUTTON_ID));
+      }
+    } catch (error) {
+      buttons = [];
+    }
+    if (!buttons.length) {
+      var single = document.getElementById(BUTTON_ID);
+      if (single) buttons = [single];
+    }
+    for (var index = 0; index < buttons.length; index += 1) {
+      var button = buttons[index];
+      if (!info.id || info.id === button.dataset.extensionId) applyProgress(button, info);
+    }
   }
 
   // Mağaza tek sayfa uygulaması: düğme her gezinmede yeniden kurulur.
@@ -147,6 +263,7 @@
     schedule();
   }
 
+  // 1) DOM değişimleri (mağaza arayüzü React benzeri akışla çizilir).
   var observer = new MutationObserver(schedule);
   try {
     observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -154,6 +271,38 @@
     /* yok sayılır */
   }
 
+  // 2) SPA gezinmesi: `did-navigate-in-page` ana süreçten gelir; burada
+  //    History API sarmalanır ki adres değişimi düğmeyi anında tazelesin.
+  try {
+    var wrap = function (name) {
+      var original = history[name];
+      if (typeof original !== "function") return;
+      history[name] = function () {
+        var result = original.apply(this, arguments);
+        schedule();
+        return result;
+      };
+    };
+    wrap("pushState");
+    wrap("replaceState");
+  } catch (error) {
+    /* yok sayılır */
+  }
+
+  // 3) Geri/ileri, çapa ve periyodik güvenlik ağı (düğme ASLA kaybolmaz).
   window.addEventListener("popstate", schedule);
+  window.addEventListener("hashchange", schedule);
+  if (typeof window.setInterval === "function") {
+    window.setInterval(function () {
+      try {
+        mount();
+        syncProgress();
+      } catch (error) {
+        /* yok sayılır */
+      }
+    }, 1200);
+  }
+
   window.__cnStoreInstallMounted = mount;
+  window.__cnStoreInstallBridgeAvailable = bridgeAvailable;
 })();

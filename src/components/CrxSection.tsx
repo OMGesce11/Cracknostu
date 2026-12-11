@@ -23,7 +23,7 @@ import {
   listCrxExtensions,
   onCrxChanged,
   onCrxProgress,
-  openCrxPopup,
+  clickCrxExtension,
   pinCrxExtension,
   removeCrxExtension,
   setCrxAccess,
@@ -120,9 +120,15 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
     setStoreUrl("");
   }, [run, storeUrl]);
 
+  /**
+   * Uzantıyı açar: Chrome sırası → `default_popup` → `side_panel` (sağdaki
+   * canlı yan panel) → `browserAction.onClicked` (uzantı kendi sekmesini
+   * açar). Hiçbiri yoksa kullanıcıya kısa bir açıklama gösterilir.
+   */
   const open = useCallback((item: CrxExtension) => {
-    void openCrxPopup(item.id).then((url) => {
-      if (!url) setError(`${item.name} için açılır pencere yok`);
+    void clickCrxExtension(item.id).then((result) => {
+      if (result.kind === "none") setError(`${item.name} açılacak bir yüzey sunmuyor`);
+      else setError(null);
     });
   }, []);
 
@@ -357,7 +363,13 @@ function CrxGroup({
                 <button
                   type="button"
                   onClick={() => onOpen(item)}
-                  title={item.hasPopup ? `${item.name} açılır penceresini aç` : item.name}
+                  title={
+                    item.hasPopup
+                      ? `${item.name} açılır penceresini aç`
+                      : item.hasSidePanel
+                        ? `${item.name} yan panelini aç`
+                        : `${item.name} uzantısını çalıştır`
+                  }
                   className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-accent/25 to-accent/10 text-[calc(11px*var(--cn-text))] font-bold text-accent"
                   aria-label={`${item.name} simgesi`}
                 >
@@ -426,7 +438,9 @@ function CrxGroup({
                   <MenuItem
                     icon={<Settings2 size={12} strokeWidth={1.5} />}
                     label="Seçenekler"
-                    hint={item.hasPopup ? "açılır pencere" : "sayfa yok"}
+                    hint={
+                      item.hasPopup ? "açılır pencere" : item.hasSidePanel ? "yan panel" : "sayfa yok"
+                    }
                     onClick={() => {
                       onMenu(null);
                       onOpen(item);

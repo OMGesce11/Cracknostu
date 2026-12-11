@@ -5,7 +5,7 @@ import {
   isCrxRuntime,
   listCrxExtensions,
   onCrxChanged,
-  openCrxPopup,
+  clickCrxExtension,
   pinnedCrxExtensions,
   type CrxExtension,
 } from "../lib/crx";
@@ -15,7 +15,9 @@ import { cn } from "../lib/utils";
  * Araç çubuğundaki sabitlenmiş uzantı simgeleri.
  *
  * Adres çubuğunun **hemen sağında**, yapboz (🧩) düğmesinin **solunda** durur.
- * Tıklama uzantının kendi açılır penceresini açar (`action.default_popup`).
+ * Tıklama Chrome sırasını izler: kendi açılır penceresi (`default_popup`),
+ * sağdaki **canlı yan panel** (`side_panel.default_path`) veya
+ * `browserAction.onClicked` (uzantı kendi sekmesini açar).
  * Liste `crx-changed` olayı ve panel açılışında tazelenir.
  */
 export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
@@ -58,7 +60,7 @@ export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
             setOpening(item.id);
             // Popup ikonun **hemen altında** açılsın: dikdörtgen ana sürece gider.
             const rect = event.currentTarget.getBoundingClientRect();
-            void openCrxPopup(item.id, {
+            void clickCrxExtension(item.id, {
               x: rect.left,
               y: rect.top,
               width: rect.width,
@@ -71,13 +73,13 @@ export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
           className={cn(
             "relative grid h-7 w-7 place-items-center overflow-hidden rounded-lg text-[calc(10.5px*var(--cn-text))] font-bold",
             "text-accent transition-colors hover:bg-accent/10 active:scale-95",
-            !item.hasPopup && "opacity-60",
+            !item.hasPopup && !item.hasSidePanel && "opacity-60",
             opening === item.id && "bg-accent/15",
           )}
         >
           {item.icon ? (
             <img src={item.icon} alt="" className="h-5 w-5 object-contain" />
-          ) : item.hasPopup ? (
+          ) : item.hasPopup || item.hasSidePanel ? (
             crxInitial(item.name)
           ) : (
             <Puzzle size={13} strokeWidth={1.5} />

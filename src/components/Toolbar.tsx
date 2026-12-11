@@ -356,7 +356,7 @@ export function Toolbar({
             <IconButton
               icon={RotateCw}
               label="Yenile (Ctrl+R)"
-              onClick={onReload}
+              onClick={() => onReload()}
               disabled={!tab.url}
               className={cn(tab.loading && "text-accent")}
             />
