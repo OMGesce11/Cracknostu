@@ -1,5 +1,11 @@
 name: Paketler
 
+# Aynı dal için yeni tetikleme eskisini iptal eder: `latest` Release etiketine
+# eşzamanlı iki yükleme yapılmaz (softprops/action-gh-release HttpError önlenir).
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 # Otomatik masaüstü derlemesi ve yayın:
 #   • `main` dalına her push (veya elle "Run workflow") üç işi paralel başlatır:
 #       Linux   (ubuntu-22.04)   → electron-builder → .AppImage + .deb
@@ -29,10 +35,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: paketler-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   CI: "true"
