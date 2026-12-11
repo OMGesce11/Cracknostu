@@ -22,6 +22,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const MAX_RULES = 120000;
+// Alan adı ipucu olmayan genel kurallar her istekte taranır: üst sınır koy.
+const MAX_GLOBAL_RULES = 25000;
 const MAX_RULE_FILE_BYTES = 24 * 1024 * 1024;
 const MAX_REGEX_LENGTH = 2000;
 
@@ -115,6 +117,8 @@ function compileCondition(condition = {}) {
     initiatorDomains: null,
     excludedInitiatorDomains: null,
     thirdParty: typeof condition.thirdParty === "boolean" ? condition.thirdParty : null,
+    /** İstek alan adına göre hızlı ön eleme için ipuçları. */
+    hostHints: [],
   };
   if (typeof condition.urlFilter === "string" && condition.urlFilter) {
     compiled.url = urlFilterToRegex(condition.urlFilter, condition.isUrlFilterCaseSensitive === true);
@@ -140,6 +144,19 @@ function compileCondition(condition = {}) {
   } else if (Array.isArray(condition.excludedDomains) && condition.excludedDomains.length) {
     compiled.excludedRequestDomains = condition.excludedDomains;
   }
+  const hints = new Set();
+  for (const domain of compiled.requestDomains || []) {
+    const value = String(domain || "").toLowerCase().replace(/^\./, "");
+    if (value) hints.add(value);
+  }
+  // `||example.com^` / `||example.com/path` → alan adı ipucu (tüm istekler
+  // taranmadan yalnız ilgili alan adının kurallarına bakılır).
+  if (typeof condition.urlFilter === "string" && condition.urlFilter.startsWith("||")) {
+    const match = condition.urlFilter.slice(2).match(/^([^/^*|:]+)/);
+    const value = match?.[1]?.toLowerCase().replace(/^\./, "");
+    if (value && value.includes(".")) hints.add(value);
+  }
+  compiled.hostHints = [...hints];
   if (Array.isArray(condition.initiatorDomains) && condition.initiatorDomains.length) {
     compiled.initiatorDomains = condition.initiatorDomains;
   }
@@ -252,12 +269,37 @@ function compileRules(rawRules, extensionId) {
 function createDnrEngine({ onError = () => {}, readFile = fs.readFileSync } = {}) {
   /** @type {Map<string, {rules: object[], count: number}>} */
   const groups = new Map();
-  let sorted = [];
+  let byHost = new Map();
+  let globalRules = [];
   let dirty = false;
+  /** Aynı URL'nin tekrarında doğrusal taramayı önleyen küçük önbellek. */
+  const cache = new Map();
 
   function rebuild() {
-    sorted = [...groups.values()].flatMap((group) => group.rules);
-    sorted.sort((a, b) => b.priority - a.priority || a.id - b.id);
+    byHost = new Map();
+    globalRules = [];
+    for (const group of groups.values()) {
+      for (const rule of group.rules) {
+        const hints = rule.condition.hostHints;
+        if (hints && hints.length) {
+          for (const host of hints) {
+            const list = byHost.get(host) || [];
+            list.push(rule);
+            byHost.set(host, list);
+          }
+        } else {
+          globalRules.push(rule);
+        }
+      }
+    }
+    const byPriority = (a, b) => b.priority - a.priority || a.id - b.id;
+    for (const list of byHost.values()) list.sort(byPriority);
+    globalRules.sort(byPriority);
+    if (globalRules.length > MAX_GLOBAL_RULES) {
+      onError("dnr", `Genel kural sınırı aşıldı (${globalRules.length}); ilk ${MAX_GLOBAL_RULES} kural kullanılıyor.`);
+      globalRules = globalRules.slice(0, MAX_GLOBAL_RULES);
+    }
+    cache.clear();
     dirty = false;
   }
 
@@ -281,19 +323,55 @@ function createDnrEngine({ onError = () => {}, readFile = fs.readFileSync } = {}
    */
   function evaluate(request) {
     if (dirty) rebuild();
-    if (sorted.length === 0) return null;
-    for (const rule of sorted) {
-      if (!ruleMatches(rule, request)) continue;
-      if (rule.action === "allow" || rule.action === "allowAllRequests") return null;
-      if (rule.action === "block") return { cancel: true, ruleId: rule.id, extensionId: rule.extensionId };
-      if (rule.action === "redirect") {
-        const redirectURL = rule.redirectURL
-          ? rule.redirectURL
-          : `chrome-extension://${rule.extensionId}/${rule.redirectExtensionPath}`;
-        return { redirectURL, extensionId: rule.extensionId, ruleId: rule.id };
+    if (byHost.size === 0 && globalRules.length === 0) return null;
+    const cacheKey = `${request.resourceType || "other"}|${request.initiator || request.referrer || ""}|${request.url || ""}`;
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    const host = hostOf(request.url);
+    const parts = host ? host.split(".") : [];
+    const candidates = [];
+    const seen = new Set();
+    for (let index = 0; index < parts.length; index += 1) {
+      const list = byHost.get(parts.slice(index).join("."));
+      if (!list) continue;
+      for (const rule of list) {
+        if (!seen.has(rule)) {
+          seen.add(rule);
+          candidates.push(rule);
+        }
       }
     }
-    return null;
+    for (const rule of globalRules) {
+      if (!seen.has(rule)) {
+        seen.add(rule);
+        candidates.push(rule);
+      }
+    }
+    candidates.sort((a, b) => b.priority - a.priority || a.id - b.id);
+    let verdict = null;
+    for (const rule of candidates) {
+      if (!ruleMatches(rule, request)) continue;
+      if (rule.action === "allow" || rule.action === "allowAllRequests") {
+        verdict = null;
+        break;
+      }
+      if (rule.action === "block") {
+        verdict = { cancel: true, ruleId: rule.id, extensionId: rule.extensionId };
+        break;
+      }
+      if (rule.action === "redirect") {
+        verdict = {
+          redirectURL: rule.redirectURL
+            ? rule.redirectURL
+            : `chrome-extension://${rule.extensionId}/${rule.redirectExtensionPath}`,
+          extensionId: rule.extensionId,
+          ruleId: rule.id,
+        };
+        break;
+      }
+    }
+    if (cache.size >= 4000) cache.delete(cache.keys().next().value);
+    cache.set(cacheKey, verdict);
+    return verdict;
   }
 
   function stats() {
