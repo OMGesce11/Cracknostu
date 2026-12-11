@@ -445,7 +445,10 @@ function createTabManager({
         sandbox: extensionPage ? false : true,
         webSecurity: true,
         spellcheck: false,
-        backgroundThrottling: extensionPage ? false : true,
+        // Arka plan sekmesi de Chrome gibi canlı kalır: YouTube müziği başka
+        // sekmede gezinirken kesilmez. Ses yalnızca kullanıcı susturduğunda
+        // veya kasa/ayarlar tam ekranına geçildiğinde durdurulur.
+        backgroundThrottling: false,
         images: true,
       },
     });
