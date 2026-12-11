@@ -37,7 +37,7 @@ export function TorPanel({ status, busy, onStart, onStop, onDownload }: TorPanel
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
             <Network size={13} strokeWidth={1.7} className={active ? "text-accent" : "text-inkmuted"} />
-            {active ? "🧅 Tor Ağı Aktif" : "Tor Ağı"}
+            {active ? "🧅 Tor Ağı Aktif" : "🧅 Tor Ağını Başlat"}
           </p>
           <p className="mt-1 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted">
             {active

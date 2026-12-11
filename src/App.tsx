@@ -2354,7 +2354,7 @@ export default function App() {
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
         onDropTab={(tab, point) => void handleDropTab(tab, point)}
         onTabMetrics={(label) =>
-          tabMetrics().then((list: TabMetrics[]) => list.find((item) => item.label === label) ?? null)
+          tabMetrics(label).then((list: TabMetrics[]) => list.find((item) => item.label === label) ?? null)
         }
         onFloatTab={(id) => {
           const t = browser.tabs.find((x) => x.id === id);
@@ -2418,7 +2418,10 @@ export default function App() {
       bookmarked={Boolean(activeBookmark)}
       onToggleBookmark={() => void handleQuickBookmark()}
       tor={tor}
-      onTorToggle={() => openInternal("settings", "privacy")}
+      torBusy={torBusy}
+      onTorStart={() => void handleTorStart()}
+      onTorStop={() => void handleTorStop()}
+      onTorDownload={handleTorDownload}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}

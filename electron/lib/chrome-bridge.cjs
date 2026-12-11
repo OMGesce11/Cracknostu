@@ -137,4 +137,38 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
   return { bridge, extensionFor, activeContents };
 }
 
-module.exports = { createChromeBridge };
+/**
+ * Motor kurulamazsa bile uzantı ön yüklemelerini kaydeder.
+ *
+ * `ElectronChromeExtensions` kurucusu bir nedenle hata verirse (ör. sürüm
+ * uyuşmazlığı) içerik betikleri ve MV3 servis çalışanları `chrome.*` API'siz
+ * kalırdı. Burada **aynı** preload dosyası `frame` + `service-worker`
+ * türleriyle kaydedilir; motorun kendi kimlikleri zaten kayıtlıysa tekrar
+ * eklenmez (çift enjeksiyon yok).
+ */
+function ensureExtensionPreloads(session) {
+  try {
+    const registered = new Set((session.getPreloadScripts?.() || []).map((item) => item.id));
+    if (registered.has("crx-mv2-preload") || registered.has("crx-mv3-preload")) return true;
+  } catch {
+    /* liste okunamazsa aşağıda denenir */
+  }
+  let preloadPath;
+  try {
+    preloadPath = require.resolve("electron-chrome-extensions/preload");
+  } catch {
+    return false;
+  }
+  let ok = false;
+  for (const [id, type] of [["cn-crx-frame", "frame"], ["cn-crx-worker", "service-worker"]]) {
+    try {
+      session.registerPreloadScript({ id, type, filePath: preloadPath });
+      ok = true;
+    } catch {
+      /* zaten kayıtlı */
+    }
+  }
+  return ok;
+}
+
+module.exports = { createChromeBridge, ensureExtensionPreloads };

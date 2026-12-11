@@ -822,11 +822,14 @@ function createTabManager({
    * listelenir, yalnızca `memoryMB: 0` döner — uydurma değer yok.
    *
    * @param {(metrics: object[]) => Map<number, object>} [indexer]
+   * @param {string|null} [onlyLabel] Yalnız bu sekme ölçülür (hover kartı).
    */
-  async function metrics(indexer) {
+  async function metrics(indexer, onlyLabel = null) {
     const index = typeof indexer === "function" ? indexer() : null;
+    const wanted = typeof onlyLabel === "string" && onlyLabel ? onlyLabel : null;
     const probes = [];
     for (const [label, entry] of views) {
+      if (wanted && label !== wanted) continue;
       const wc = entry.view.webContents;
       if (!wc || wc.isDestroyed()) continue;
       probes.push(
@@ -852,6 +855,7 @@ function createTabManager({
     }
     const live = await Promise.all(probes);
     for (const [label, item] of sleeping) {
+      if (wanted && label !== wanted) continue;
       live.push({
         label,
         url: item.url,

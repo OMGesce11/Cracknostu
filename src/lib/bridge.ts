@@ -211,10 +211,10 @@ export type TabMetrics = {
 };
 
 /** Açık sekmelerin ölçümü (etiket → ölçüm). Masaüstü dışında boş dizi. */
-export async function tabMetrics(): Promise<TabMetrics[]> {
+export async function tabMetrics(label?: string): Promise<TabMetrics[]> {
   if (!isTauriRuntime) return [];
   try {
-    return await invoke<TabMetrics[]>("tab_metrics");
+    return await invoke<TabMetrics[]>("tab_metrics", label ? { label } : undefined);
   } catch (error) {
     warn("tab_metrics", error);
     return [];

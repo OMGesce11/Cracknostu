@@ -513,12 +513,26 @@ check("mağaza: düğme kurulumda kilitlenir", button.disabled === true);
     /loadChromeExtension\(id, dirPath, targetSession = sharedTabSession\(\)\)/.test(mainCjs),
   );
   check(
+    "oturum: uzantılar ilk sekmeden önce yüklenir (content script kaçmaz)",
+    mainCjs.indexOf("crxStore.autoLoad()") < mainCjs.indexOf("createWindow({ label: MAIN_LABEL })"),
+  );
+  check(
     "oturum: popup penceresi ortak oturumda açılır",
     /session: sharedTabSession\(\)/.test(mainCjs),
   );
   check(
     "oturum: sekmeler de aynı bölümü kullanır",
-    /isPrivate \? `temp:\$\{finalLabel\}` : TAB_PARTITION/.test(mainCjs),
+    /isPrivate \? session\.fromPartition\(`temp:\$\{finalLabel\}`\) : sharedTabSession\(\)/.test(mainCjs),
+  );
+  check(
+    "oturum: yanlış oturum verilse bile uzantı ortak oturuma sabitlenir",
+    /targetSession !== shared[\s\S]{0,220}targetSession = shared/.test(mainCjs),
+  );
+  const sidePanelStart = mainCjs.indexOf("function openSidePanel");
+  const sidePanelBlock = mainCjs.slice(sidePanelStart, sidePanelStart + 4000);
+  check(
+    "oturum: yan panel uzantı sayfası ortak oturumda açılır",
+    sidePanelBlock.includes("session: sharedTabSession()"),
   );
   check(
     "oturum: eski uyarı notu kaldırıldı",

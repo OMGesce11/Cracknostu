@@ -76,7 +76,7 @@ const {
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
 const { buildArchive } = require("./lib/vault-archive.cjs");
-const { createChromeBridge } = require("./lib/chrome-bridge.cjs");
+const { createChromeBridge, ensureExtensionPreloads } = require("./lib/chrome-bridge.cjs");
 const { randomUUID } = require("node:crypto");
 const { createTabManager } = require("./lib/tabs.cjs");
 const tabMetrics = require("./lib/tabmetrics.cjs");
@@ -280,8 +280,17 @@ const crxStore = createCrxStore({
 const TAB_PARTITION = "persist:cracknostu";
 
 /** Sekmelerle aynı oturum (uzantılar, popup'lar, izinler burada yaşar). */
+let sharedSessionRef = null;
 function sharedTabSession() {
-  return session.fromPartition(TAB_PARTITION);
+  // `session.fromPartition` aynı bölüm için aynı nesneyi döndürür; yine de
+  // tek referans tutmak `ElectronChromeExtensions`/`WebContents` oturum
+  // eşitliğini garanti eder (yanlış oturuma uzantı yüklenmesi imkânsız).
+  const destroyed =
+    sharedSessionRef && typeof sharedSessionRef.isDestroyed === "function" && sharedSessionRef.isDestroyed();
+  if (!sharedSessionRef || destroyed) {
+    sharedSessionRef = session.fromPartition(TAB_PARTITION);
+  }
+  return sharedSessionRef;
 }
 
 function parseTabUrl(raw) {
@@ -312,10 +321,15 @@ function createNativeTab(entry, raw, active = true) {
 
 function openInTab(contents, details) {
   const raw = String(details.url || "");
-  const entry = entryForContents(contents) || [...windows.values()].find((item) => !item.private && !item.win.isDestroyed());
+  let entry = entryForContents(contents) || [...windows.values()].find((item) => !item.private && !item.win.isDestroyed());
   const extension = chromeBridge?.extensionFor(contents.getURL());
   const gesture = details.disposition !== "other" || Boolean(extension);
   if (!entry || (!/^https?:\/\//i.test(raw) && !(extension && /^chrome-extension:/.test(raw)))) return { action: "deny" };
+  // Uzantı sayfaları (popup/yan panel/`chrome.tabs.create`) yalnız ortak
+  // oturumda yüklenebilir: özel pencereden açılsa bile normal pencereye taşınır.
+  if (entry.private && extension && /^chrome-extension:/i.test(raw)) {
+    entry = [...windows.values()].find((item) => !item.private && !item.win.isDestroyed()) || entry;
+  }
   if (networkShield.blockPopup(contents, raw, gesture)) return { action: "deny" };
   createNativeTab(entry, raw, details.disposition !== "background-tab");
   return { action: "deny" };
@@ -331,6 +345,14 @@ const loadedExtensions = new Map();
  * `session.extensions.loadExtension()` sunar; ikisi de desteklenir.
  */
 async function loadChromeExtension(id, dirPath, targetSession = sharedTabSession()) {
+  // Uzantı **her zaman** sekmelerin ortak oturumuna yüklenir. Çağıran taraf
+  // yanlışlıkla başka bir oturum (ör. özel pencere `temp:`) geçirse bile
+  // içerik betikleri ve `chrome-extension://` sayfaları çalışmaya devam eder.
+  const shared = sharedTabSession();
+  if (targetSession !== shared) {
+    console.warn("Uzantı oturumu sekmelerden farklıydı; persist:cracknostu'ya sabitlendi");
+    targetSession = shared;
+  }
   const manager =
     targetSession.extensions && typeof targetSession.extensions.loadExtension === "function"
       ? targetSession.extensions
@@ -349,6 +371,7 @@ async function loadChromeExtension(id, dirPath, targetSession = sharedTabSession
 
 /** Uzantıyı oturumdan düşürür (dosyalar silinmeden). */
 function unloadChromeExtension(id, targetSession = sharedTabSession()) {
+  targetSession = sharedTabSession();
   const manager =
     targetSession.extensions && typeof targetSession.extensions.removeExtension === "function"
       ? targetSession.extensions
@@ -643,7 +666,10 @@ function openSidePanel(id, url, { toggle = true } = {}) {
     title: item ? `${item.name} — Yan Panel` : "Uzantı — Yan Panel",
     backgroundColor: "#0f1720",
     webPreferences: {
-      session: entry.session,
+      // Yan panel bir uzantı sayfasıdır: **sekmelerle aynı** oturumda açılır.
+      // Özel pencereden açılsa bile `chrome-extension://` kaynağı ve uzantı
+      // depolaması ortak oturumda bulunur.
+      session: sharedTabSession(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -824,7 +850,9 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   };
   layoutShell();
 
-  const tabSession = session.fromPartition(isPrivate ? `temp:${finalLabel}` : TAB_PARTITION);
+  // Normal pencereler **her zaman** ortak sekmeler oturumunu kullanır; özel
+  // pencere bilinçli olarak geçici `temp:` bölümünde kalır (uzantı yok).
+  const tabSession = isPrivate ? session.fromPartition(`temp:${finalLabel}`) : sharedTabSession();
   tabSession.setSpellCheckerEnabled(false);
   registerProtocols(tabSession);
   networkShield.install(tabSession);
@@ -852,19 +880,37 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       mediaPauseScript: scripts.read("media_pause.js"),
       openWindow: openInTab,
       onTabCreated: (contents, tabLabel) => {
-        networkShield.observe(contents);
-        if (!isPrivate && !tabLabel.startsWith("ai-")) chromeBridge?.bridge.addTab(contents, win);
-        // Chrome Web Store: SPA gezinmesinde "⚡ Cracknostu'ya İndir" düğmesi
-        // yeniden kurulur (ilk girişte de görünür).
         attachStoreBridge(contents);
+        networkShield.observe(contents);
+        if (!isPrivate && !tabLabel.startsWith("ai-")) {
+          try {
+            chromeBridge?.bridge.addTab(contents, win);
+          } catch (error) {
+            // Sekme oluşturmayı asla engelleme: hata yalnız günlüğe yazılır.
+            console.warn("Uzantı sekmesi kaydedilemedi:", error?.message || error);
+          }
+        }
         // Tüm web sayfalarında sağ tık menüsü (kasa sayfaları dâhil).
         attachTabContextMenu(entry, contents, tabLabel);
+        // YouTube: oynatıcı içi ⬇ İndir düğmesi (yt-dlp) her yüklemede kurulur.
+        attachYouTubeDownloader(contents);
       },
       onTabSelected: (contents, tabLabel) => {
-        if (!isPrivate && !tabLabel.startsWith("ai-")) chromeBridge?.bridge.selectTab(contents);
+        if (isPrivate || tabLabel.startsWith("ai-")) return;
+        try {
+          chromeBridge?.bridge.selectTab(contents);
+        } catch (error) {
+          console.warn("Uzantı sekmesi seçilemedi:", error?.message || error);
+        }
       },
       onTabClosed: (contents, tabLabel) => {
-        if (!isPrivate) chromeBridge?.bridge.removeTab(contents);
+        if (!isPrivate) {
+          try {
+            chromeBridge?.bridge.removeTab(contents);
+          } catch (error) {
+            console.warn("Uzantı sekmesi kapatılamadı:", error?.message || error);
+          }
+        }
         entry.pendingTabs.delete(tabLabel);
         emit("tab-event", { kind: "closed", label: tabLabel, url: "", title: "" }, finalLabel);
       },
@@ -1562,6 +1608,44 @@ function attachStoreBridge(contents) {
   contents.on("did-finish-load", () => remount(contents.getURL(), 60));
 }
 
+/**
+ * YouTube oynatıcısına **ana süreçten** yt-dlp indirme düğmesi yerleştirir.
+ *
+ * Belge başındaki enjeksiyon (`tabBundleFor` → `youtube_download.js`) tek
+ * başına yeterli değildir: YouTube oynatıcıyı sonradan kurabilir. Bu yüzden
+ * `did-finish-load` ve SPA gezinmelerindeki `did-navigate-in-page` olaylarında
+ * betik yeniden çalıştırılır; sayfa içindeki 1 sn'lik yoklama ve
+ * `MutationObserver` düğmeyi kontrol şeridine geri koyar.
+ */
+const YOUTUBE_PAGE = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i;
+
+function mountYouTubeDownloader(contents) {
+  if (!contents || contents.isDestroyed()) return;
+  if (!YOUTUBE_PAGE.test(contents.getURL() || "")) return;
+  let code;
+  try {
+    code = scripts.read("youtube_download.js");
+  } catch {
+    return;
+  }
+  contents
+    .executeJavaScript(
+      `${code}\n;try { window.__cnYtDlpApi && window.__cnYtDlpApi.mount && window.__cnYtDlpApi.mount(); } catch (error) {}`,
+      false,
+    )
+    .catch(() => {});
+}
+
+function attachYouTubeDownloader(contents) {
+  if (!contents || contents.__cnYtDlpBound) return;
+  contents.__cnYtDlpBound = true;
+  const run = () => mountYouTubeDownloader(contents);
+  contents.on("did-finish-load", run);
+  contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => {
+    if (isMainFrame) run();
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Komutlar                                                            */
 /* ------------------------------------------------------------------ */
@@ -1680,9 +1764,12 @@ const COMMANDS = {
    * `app.getAppMetrics()` süreç çalışma kümelerini verir; sekme yöneticisi
    * her `WebContents` için `getProcessMemoryInfo()` sonucunu ekler.
    */
-  tab_metrics: async (event) => {
+  tab_metrics: async (event, args) => {
     const tabs = requireTabs(event);
-    return tabs.metrics(() => tabMetrics.processIndex(app.getAppMetrics()));
+    // Hover kartı yalnız kendi sekmesini ölçer: IPC gecikmesi düşer ve değer
+    // kart açılır açılmaz gelir.
+    const label = typeof args?.label === "string" && args.label ? args.label : null;
+    return tabs.metrics(() => tabMetrics.processIndex(app.getAppMetrics()), label);
   },
   /**
    * Sürüklenip bırakılan sekmeyi hedef pencereye taşır.
@@ -2488,13 +2575,22 @@ app.whenReady().then(async () => {
     // Chrome uzantıları devre dışı kalır (sessiz çökme yok).
     console.warn("Chrome uzantı motoru başlatılamadı:", error?.message || error);
     chromeBridge = null;
+    // Motor olmasa da `chrome.*` API ön yüklemeleri kayıtlı kalsın: içerik
+    // betikleri ve MV3 servis çalışanları çalışmaya devam eder.
+    try {
+      ensureExtensionPreloads(mainSession);
+    } catch {
+      /* preload dosyası pakette yoksa yalnız uzantı API'leri devre dışı kalır */
+    }
   }
 
-  createWindow({ label: MAIN_LABEL });
   // Köprü ve worker preload'ları uzantılar yüklenmeden ÖNCE kaydedilir.
+  // Uzantılar ilk sekme oluşturulmadan yüklenir: aksi hâlde açılışta geri
+  // yüklenen sayfalara content script'ler enjekte edilmezdi.
   for (const record of crxStore.autoLoad()) {
     await loadChromeExtension(record.id, record.path, mainSession).catch(() => {});
   }
+  createWindow({ label: MAIN_LABEL });
   app.on("activate", () => {
     if (windows.size === 0) createWindow({ label: MAIN_LABEL });
   });

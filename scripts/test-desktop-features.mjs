@@ -177,6 +177,39 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   check("reklam: içerik videosuna dokunmaz", !adsScript.includes("setSuspended"));
   check("kalkan: orta-reklam planlayıcısı engellenir", shield.includes("get_midroll_info"));
   check("kalkan: ad_break uç noktası", shield.includes("ad_break"));
+
+  // Görünürlük sözleşmeleri: parçalar yalnız kod düzeyinde değil, arayüzde.
+  const tabStrip = read("src", "components", "TabStrip.tsx");
+  const toolbar = read("src", "components", "Toolbar.tsx");
+  const torPanel = read("src", "components", "TorPanel.tsx");
+  check(
+    "hover kartı: WebContentsView üstüne katman kaydı",
+    tabStrip.includes('useOverlayLayer("tab-hover-card", Boolean(card))') && tabStrip.includes("onMouseEnter"),
+  );
+  check(
+    "hover kartı: başlık, alan adı, ses ve gerçek MB",
+    tabStrip.includes("hostOf(card.tab.url)") && tabStrip.includes("audible") && tabStrip.includes("memoryMB"),
+  );
+  check(
+    "oynatıcı: did-finish-load + did-navigate-in-page enjeksiyonu",
+    main.includes("attachYouTubeDownloader(contents)") &&
+      main.includes('contents.on("did-finish-load", run)') &&
+      main.includes('contents.on("did-navigate-in-page"') &&
+      main.includes("youtube_download.js"),
+  );
+  check("oynatıcı: her 1 saniyede kontrol şeridi", ytScript.includes("setInterval(tick, 1000)"));
+  check("oynatıcı: youtu.be kısa bağlantıları", ytScript.includes("youtu\\.be"));
+  check("oynatıcı: MutationObserver", ytScript.includes("MutationObserver"));
+  check(
+    "Tor: pasifken de araç çubuğunda 🧅 düğmesi",
+    toolbar.includes("data-tor-button") && toolbar.includes("🧅"),
+  );
+  check("Tor: aktif mor rozet metni", toolbar.includes("Tor Aktif") && toolbar.includes("violet-500"));
+  check(
+    "Tor: yoksa hemen altında ⬇ Tor İndir",
+    toolbar.includes("data-tor-download") && toolbar.includes("⬇ Tor İndir"),
+  );
+  check("Tor: Gizlilik kartı başlığı", torPanel.includes("🧅 Tor Ağını Başlat"));
 }
 
 /* ---------------- sonuç ---------------- */
