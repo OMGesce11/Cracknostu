@@ -69,6 +69,7 @@ import {
   onMergeTabs,
   onAttachTab,
   onTorStatus,
+  connectTorWindow,
   openTorDownload,
   tabMetrics,
   torStart,
@@ -227,6 +228,10 @@ export default function App() {
   /* ---------- Dahili Tor ---------- */
   const [tor, setTor] = useState<TorStatus | null>(null);
   const [torBusy, setTorBusy] = useState(false);
+  /** Bu pencere Brave tarzı izole Tor özel penceresi mi? */
+  const [torWindow, setTorWindow] = useState(false);
+  const [torWindowPort, setTorWindowPort] = useState<number | null>(null);
+  const [torWindowActive, setTorWindowActive] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [videoExitPending, setVideoExitPending] = useState<{ label: string; run: () => void; newTabUrl?: string } | null>(null);
@@ -968,9 +973,43 @@ export default function App() {
   useEffect(() => {
     if (!isTauriRuntime) return;
     void windowBoot().then((boot) => {
-      if (boot?.detached && boot.initialUrl) newTab(boot.initialUrl);
+      if (!boot) return;
+      setTorWindow(Boolean(boot.torWindow));
+      setTorWindowPort(boot.torPort ?? null);
+      setTorWindowActive(Boolean(boot.torActive));
+      if (boot.detached && boot.initialUrl) newTab(boot.initialUrl);
     });
   }, [newTab]);
+
+  // Tor özel penceresi koyu mor temaya geçer (CSS değişkenleri).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (torWindow) root.dataset.torWindow = "true";
+    else delete root.dataset.torWindow;
+    return () => {
+      delete root.dataset.torWindow;
+    };
+  }, [torWindow]);
+
+  // Tor penceresi açıkken Tor sonradan başlatılırsa oturumu Tor'a geçir.
+  // Bağlanana kadar indirme bağlantısı görünür kalır; rozet ✓'ye döner.
+  useEffect(() => {
+    if (!isTauriRuntime || !torWindow || torWindowActive) return;
+    let cancelled = false;
+    const attempt = async () => {
+      const result = await connectTorWindow();
+      if (cancelled || !result?.active) return;
+      setTorWindowActive(true);
+      setTorWindowPort(result.port ?? null);
+      notify("Tor ağına bağlandı");
+    };
+    void attempt();
+    const timer = window.setInterval(() => void attempt(), 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isTauriRuntime, notify, torWindow, torWindowActive]);
 
   /* ---------- Pencere birleştirme: gelen sekmeler ---------- */
   useEffect(() => {
@@ -1894,11 +1933,17 @@ export default function App() {
 
   /* ---------- Pencereler, tarama verisi, kapanış ---------- */
   const handleNewWindow = useCallback(
-    async (privateWindow: boolean) => {
-      const label = await windowNew(privateWindow);
+    async (privateWindow: boolean, torWindowMode = false) => {
+      const label = await windowNew(privateWindow, torWindowMode);
       if (!label) notify("Yeni pencere açılamadı (masaüstü gerekir)", "error");
     },
     [notify],
+  );
+
+  /** Brave tarzı: bağımsız, izole Tor özel penceresi. */
+  const handleNewTorWindow = useCallback(
+    () => handleNewWindow(false, true),
+    [handleNewWindow],
   );
 
   const handleQuit = useCallback(async () => {
@@ -2093,6 +2138,9 @@ export default function App() {
         case "fullscreen":
           void toggleFullscreen();
           return;
+        case "tor-window":
+          void handleNewTorWindow();
+          return;
         default: {
           const index = tabIndexForAction(action);
           if (index === null) return;
@@ -2108,6 +2156,7 @@ export default function App() {
       handleCloseTab,
       handleForward,
       handleNewTab,
+      handleNewTorWindow,
       handleReopenTab,
       handleReload,
       handleSelectTab,
@@ -2271,6 +2320,10 @@ export default function App() {
       compact={compact}
       customShortcuts={customShortcuts}
       onShortcuts={setCustomShortcuts}
+      torWindow={torWindow}
+      torActive={torWindowActive}
+      torPort={torWindowPort}
+      onTorDownload={() => void handleTorDownload()}
     />
   );
 
@@ -2440,9 +2493,11 @@ export default function App() {
       onInstallExtensionFromPage={handleInstallExtensionFromPage}
       onQuickInstallExtension={handleQuickInstallExtension}
       privateWindow={false}
+      torWindow={torWindow}
       onNewTab={() => handleNewTab()}
       onNewWindow={() => void handleNewWindow(false)}
       onNewPrivateWindow={() => void handleNewWindow(true)}
+      onNewTorWindow={() => void handleNewTorWindow()}
       sidebarMode={sidebarMode}
       onSidebarMode={changeSidebarMode}
       onBookmarks={() => setLibraryTab("bookmarks")}
@@ -2485,6 +2540,7 @@ export default function App() {
     <MainMenu
       onClose={close}
       privateWindow={false}
+      torWindow={torWindow}
       mobile
       sheet
       onReload={handleReload}
@@ -2492,6 +2548,7 @@ export default function App() {
       onNewTab={() => handleNewTab()}
       onNewWindow={() => void handleNewWindow(false)}
       onNewPrivateWindow={() => void handleNewWindow(true)}
+      onNewTorWindow={() => void handleNewTorWindow()}
       sidebarMode={sidebarMode}
       onSidebarMode={changeSidebarMode}
       onBookmarks={() => setLibraryTab("bookmarks")}

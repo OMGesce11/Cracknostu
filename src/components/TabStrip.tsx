@@ -1,7 +1,7 @@
 import { Cpu, LoaderCircle, Moon, Plus, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
-import type { TabMetrics } from "../lib/bridge";
+import { hideTabCard, showTabCard, type TabMetrics } from "../lib/bridge";
 import { useOverlayLayer } from "../lib/overlay";
 import { cn, hostOf } from "../lib/utils";
 import { Favicon } from "./Favicon";
@@ -82,10 +82,14 @@ export function TabStrip({
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [card, setCard] = useState<{ tab: Tab; metrics: TabMetrics | null; x: number; y: number } | null>(null);
   const [ghost, setGhost] = useState<{ tab: Tab; x: number; y: number } | null>(null);
-  // Native `WebContentsView` DOM’un üstünde durur: kart açıkken saydam arayüz
-  // görünümü öne alınır, aksi hâlde kart ekranda görünmez.
-  useOverlayLayer("tab-hover-card", Boolean(card));
-  // Sürükleme hayaleti de sayfanın üstünde kalmalı.
+  /**
+   * Electron kabuğunda kart **ayrı şeffaf BrowserWindow**'da çizilir; DOM
+   * kopyası yalnız masaüstü dışı önizleme için tutulur.
+   */
+  const nativeCard =
+    typeof window !== "undefined" &&
+    (window as unknown as { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron";
+  // Sürükleme hayaleti sayfanın üstünde kalmalı (sayfa gizlenmez).
   useOverlayLayer("tab-drag-ghost", Boolean(ghost));
   const hoverTimer = useRef<number | null>(null);
   const suppressClick = useRef(false);
@@ -118,6 +122,43 @@ export function TabStrip({
   }, [card?.tab.label, onTabMetrics]);
 
   useEffect(() => () => clearHover(), []);
+
+  /**
+   * Hover kartını ana süreçteki ayrı pencereye aktarır.
+   *
+   * Sayfanın `WebContentsView`'i **hiç gizlenmez**; kart kendi penceresinde
+   * yerinde güncellenir. Ölçüm sonucu geldiğinde aynı pencere yeniden
+   * konumlandırılmadan içeriği tazelenir → titreme/kararma yok.
+   */
+  useEffect(() => {
+    if (!nativeCard) return;
+    if (!card) {
+      void hideTabCard();
+      return;
+    }
+    const metrics = card.metrics;
+    const memoryMB = metrics ? Math.round(metrics.memoryMB) : 0;
+    void showTabCard(card.x, card.y, {
+      title: card.tab.title || "Yeni sekme",
+      host: card.tab.url ? hostOf(card.tab.url) : "Ana sayfa",
+      url: card.tab.url || "",
+      pid: metrics?.pid ?? null,
+      sleeping: Boolean(card.tab.sleeping),
+      muted: Boolean(metrics?.muted),
+      audible: Boolean(metrics?.audible),
+      memoryMB,
+      memoryText: metrics ? memoryText(metrics) : "Bellek ölçülüyor…",
+      level: metrics?.level || "normal",
+      barPercent: Math.min(100, Math.round(((metrics?.memoryMB || 0) / MEMORY_SCALE_MB) * 100)),
+    });
+  }, [nativeCard, card]);
+
+  useEffect(
+    () => () => {
+      if (nativeCard) void hideTabCard();
+    },
+    [nativeCard],
+  );
 
   const openCard = (tab: Tab, element: HTMLElement) => {
     const rect = element.getBoundingClientRect();
@@ -345,7 +386,7 @@ export function TabStrip({
       </button>
 
       {/* Hover kartı: tam başlık, alan adı, ses ve gerçek RAM. */}
-      {card && (
+      {card && !nativeCard && (
         <div
           role="tooltip"
           data-tab-card

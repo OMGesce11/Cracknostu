@@ -438,3 +438,41 @@ pre,
 samp {
   font-family: var(--cn-font-keep, "JetBrains Mono", ui-monospace, monospace) !important;
 }
+
+/* ------------------------------------------------------------------ *
+ * 🧅 Tor Özel Pencere teması — Brave'deki gibi koyu mor vurgu
+ *
+ * Yalnız o pencerenin `document.documentElement` değeri `data-tor-window`
+ * taşır; normal pencereler mavi temada kalır. Tailwind renkleri CSS
+ * değişkenlerinden okunduğu için tüm bileşenler tek yerden mora döner.
+ * ------------------------------------------------------------------ */
+html[data-tor-window="true"] {
+  --color-canvas: #1b1029;
+  --color-content: #241536;
+  --color-surface: #33204d;
+  --color-panel: #2f1c47;
+  --color-line: #6f4a9c;
+  --color-ink: #f4ecff;
+  --color-inkmuted: #c9b3e6;
+  --color-accent: #b98cff;
+  --color-accent-soft: #4a2c6d;
+  --color-navy: #120a1d;
+  --tw-ring-offset-color: #1b1029;
+}
+
+html[data-tor-window="true"] body {
+  background-color: #1b1029;
+  background-image:
+    radial-gradient(1100px 620px at 12% -10%, rgba(108, 63, 163, 0.55), transparent 62%),
+    radial-gradient(900px 560px at 94% -6%, rgba(67, 38, 112, 0.7), transparent 60%),
+    radial-gradient(900px 640px at 100% 110%, rgba(185, 140, 255, 0.18), transparent 64%),
+    linear-gradient(180deg, #241536 0%, #1b1029 55%, #160d22 100%);
+}
+
+html[data-tor-window="true"] ::selection {
+  background: rgba(185, 140, 255, 0.32);
+}
+
+html[data-tor-window="true"] :focus-visible {
+  outline-color: rgba(185, 140, 255, 0.85);
+}

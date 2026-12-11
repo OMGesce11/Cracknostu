@@ -64,6 +64,11 @@ type HomePageProps = {
   /** Kullanıcının eklediği özel kısayollar (kalıcı). */
   customShortcuts?: CustomShortcut[];
   onShortcuts?: (next: CustomShortcut[]) => void;
+  /** 🧅 Brave tarzı izole Tor özel penceresi bilgi kartı. */
+  torWindow?: boolean;
+  torActive?: boolean;
+  torPort?: number | null;
+  onTorDownload?: () => void;
 };
 
 /**
@@ -90,6 +95,10 @@ export function HomePage({
   compact = false,
   customShortcuts = [],
   onShortcuts,
+  torWindow = false,
+  torActive = false,
+  torPort = null,
+  onTorDownload,
 }: HomePageProps) {
   const [value, setValue] = useState("");
   const [editing, setEditing] = useState(false);
@@ -603,6 +612,48 @@ export function HomePage({
             />
           )}
           <div className="absolute inset-0 z-0" style={{ background: styles.overlay }} />
+        </div>
+      )}
+
+      {/* 🧅 Tor özel penceresi: yeni sekme bilgi kartı + durum çubuğu. */}
+      {torWindow && (
+        <div
+          data-tor-home-card
+          role="status"
+          className="absolute left-1/2 top-3 z-30 w-[min(560px,92%)] -translate-x-1/2 rounded-2xl border border-violet-300/40 bg-[#2b1745]/92 px-4 py-3 text-left text-[#f4ecff] shadow-lift backdrop-blur-md"
+        >
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="text-[18px]">🧅</span>
+            <span className="text-[calc(12.5px*var(--cn-text))] font-bold">Tor Özel Pencere</span>
+            <span
+              data-tor-home-status={torActive ? "active" : "missing"}
+              className={cn(
+                "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[calc(9.5px*var(--cn-text))] font-semibold",
+                torActive ? "bg-emerald-400/20 text-emerald-200" : "bg-amber-400/20 text-amber-100",
+              )}
+            >
+              {torActive ? `✓ Tor Ağına Bağlandı${torPort ? ` · ${torPort}` : ""}` : "Tor bulunamadı"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-[#d8c8ef]">
+            Bu pencere trafiğinizi Tor ağı üzerinden yönlendirir ve geçmişi kaydetmez.
+            Çerezler normal sekmelerden tamamen izole, bellekte tutulur.
+          </p>
+          {!torActive && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="text-[calc(10px*var(--cn-text))] text-[#c9b3e6]">
+                Tor servisi 9050/9150 portlarında bulunamadı. Tor Browser'ı kurup bir kez açın.
+              </p>
+              <button
+                type="button"
+                onClick={() => onTorDownload?.()}
+                data-tor-home-download
+                className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-lg bg-violet-500 px-3 text-[calc(10.5px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-400"
+              >
+                ⬇ Tor İndir
+              </button>
+            </div>
+          )}
         </div>
       )}
 

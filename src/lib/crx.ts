@@ -41,6 +41,12 @@ export type CrxExtension = {
   hasSidePanel: boolean;
   /** Yan panelin göreli yolu (`side_panel.default_path`). */
   sidePanel: string | null;
+  /** `options_page` / `options_ui.page` var mı? */
+  hasOptions: boolean;
+  /** Seçenekler sayfasının göreli yolu. */
+  options: string | null;
+  /** Son servis çalışanı/uzantı hatası (konsol bilgisi). */
+  error: string | null;
   /** `icons` girdisinden okunan simge (data URL). */
   icon: string | null;
 };
@@ -92,6 +98,9 @@ function normalize(raw: unknown): CrxExtension[] {
       hasPopup: record.hasPopup === true,
       hasSidePanel: record.hasSidePanel === true,
       sidePanel: typeof record.sidePanel === "string" && record.sidePanel ? record.sidePanel : null,
+      hasOptions: record.hasOptions === true,
+      options: typeof record.options === "string" && record.options ? record.options : null,
+      error: typeof record.error === "string" && record.error ? record.error : null,
       icon: typeof record.icon === "string" && record.icon.startsWith("data:image/") ? record.icon : null,
     });
   }
@@ -164,7 +173,7 @@ export async function openCrxPopup(
 /** Uzantı ikonuna tıklamanın sonucu (Chrome sırası). */
 export type CrxClickResult = {
   /** `popup` → açılır pencere, `side-panel` → sağ yan panel, `clicked` → onClicked. */
-  kind: "popup" | "side-panel" | "clicked" | "none";
+  kind: "popup" | "side-panel" | "options" | "clicked" | "none";
   /** Açılan yüzeyin adresi (`clicked` ise null). */
   url: string | null;
 };
@@ -188,13 +197,28 @@ export async function clickCrxExtension(
       anchor: anchor ?? null,
     });
     const kind = result?.kind;
-    if (kind === "popup" || kind === "side-panel" || kind === "clicked") {
+    if (kind === "popup" || kind === "side-panel" || kind === "options" || kind === "clicked") {
       return { kind, url: typeof result?.url === "string" ? result.url : null };
     }
     return { kind: "none", url: null };
   } catch {
     return { kind: "none", url: null };
   }
+}
+
+/** Uzantının seçenekler sayfasını yeni sekmede açar. */
+export async function openCrxOptions(id: string): Promise<string | null> {
+  if (!isCrxRuntime()) return null;
+  try {
+    return await callCommand<string | null>("crx_options", { id });
+  } catch {
+    return null;
+  }
+}
+
+/** Uzantıyı yeniden yükler ve güncel listeyi döner. */
+export async function reloadCrxExtension(id: string): Promise<CrxExtension[]> {
+  return normalize(await callCommand<unknown>("crx_reload", { id }));
 }
 
 /** Yan paneli açar/kapatır; açılan adresi döner. */

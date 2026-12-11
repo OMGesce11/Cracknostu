@@ -431,17 +431,21 @@ function createTabManager({
   /* ---------------- oluşturma / yok etme ---------------- */
 
   function create(label, url, area) {
+    // `chrome-extension://` sayfaları (options/popup/yan panel) kendi uzantı
+    // bağlamında çalışır: kabuk preload'u yüklenmez, sandbox kapalıdır. Aksi
+    // hâlde Chromium uzantı sayfasını beyaz/siyah kare olarak bırakabiliyor.
+    const extensionPage = /^chrome-extension:/i.test(url.toString());
     const view = new WebContentsView({
       webPreferences: {
         session,
-        preload: tabPreloadPath,
+        ...(extensionPage ? {} : { preload: tabPreloadPath }),
         // MV3 servis çalışanı ön yüklemeleri sandbox ister. Sayfaya Node/IPC yok.
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: true,
+        sandbox: extensionPage ? false : true,
         webSecurity: true,
         spellcheck: false,
-        backgroundThrottling: true,
+        backgroundThrottling: extensionPage ? false : true,
         images: true,
       },
     });

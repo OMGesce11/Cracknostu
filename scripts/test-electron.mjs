@@ -445,6 +445,8 @@ function decryptFails(seal, collection, code) {
     "crx_install_folder",
     "crx_remove",
     "crx_toggle",
+    "crx_reload",
+    "crx_options",
     "crx_pin",
     "crx_access",
     "crx_popup",
@@ -459,10 +461,14 @@ function decryptFails(seal, collection, code) {
     "background_import",
     // Sekme hover kartı: gerçek süreç belleği/ses ölçümü (Tauri'de yok).
     "tab_metrics",
+    // Sekme hover kartı: ayrı şeffaf üst katman penceresi (Electron'a özgü).
+    "tab_card_show",
+    "tab_card_hide",
     // Sürükle-bırak: hedef pencereye ekleme veya yeni pencere açma.
     "window_tab_drop",
     // Dahili Tor: SOCKS5 algılama/başlatma ve resmî indirme sayfası.
     "tor_status",
+    "window_tor_connect",
     "tor_start",
     "tor_stop",
     "tor_download",

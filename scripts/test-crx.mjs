@@ -522,7 +522,11 @@ check("mağaza: düğme kurulumda kilitlenir", button.disabled === true);
   );
   check(
     "oturum: sekmeler de aynı bölümü kullanır",
-    /isPrivate \? session\.fromPartition\(`temp:\$\{finalLabel\}`\) : sharedTabSession\(\)/.test(mainCjs),
+    /privateMode\s*\? session\.fromPartition\(partition\) : sharedTabSession\(\)/.test(mainCjs),
+  );
+  check(
+    "oturum: Tor penceresi kalıcı olmayan ayrı bölüm kullanır",
+    /torWindow\s*\? `tor-ephemeral-\$\{Date\.now\(\)\}-\$\{finalLabel\}`/.test(mainCjs),
   );
   check(
     "oturum: yanlış oturum verilse bile uzantı ortak oturuma sabitlenir",

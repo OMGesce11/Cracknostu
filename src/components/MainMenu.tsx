@@ -29,9 +29,12 @@ type MainMenuProps = {
   onClose: () => void;
   /** Menü panelinin ölçümü (webview kaydırması için). */
   privateWindow: boolean;
+  /** Brave tarzı izole Tor özel penceresi. */
+  torWindow?: boolean;
   onNewTab: () => void;
   onNewWindow: () => void;
   onNewPrivateWindow: () => void;
+  onNewTorWindow?: () => void;
   /** Mobil kabukta yenileme/adres kopyalama menüden yapılır. */
   mobile?: boolean;
   /**
@@ -73,9 +76,11 @@ type MainMenuProps = {
 export function MainMenu({
   onClose,
   privateWindow,
+  torWindow = false,
   onNewTab,
   onNewWindow,
   onNewPrivateWindow,
+  onNewTorWindow,
   sidebarMode,
   onSidebarMode,
   onBookmarks,
@@ -122,7 +127,9 @@ export function MainMenu({
         <div className="mb-1 flex items-center gap-2 rounded-lg bg-accent/12 px-2.5 py-1.5">
           <EyeOff size={13} strokeWidth={1.5} className="text-accent" />
           <span className="text-[calc(11px*var(--cn-text))] font-medium text-accent">
-            Gizli pencere — geçmişe ve şifrelere yazılmaz
+            {torWindow
+              ? "🧅 Tor Özel Pencere — trafik Tor üzerinden gider, geçmiş kaydedilmez"
+              : "Gizli pencere — geçmişe ve şifrelere yazılmaz"}
           </span>
         </div>
       )}
@@ -142,6 +149,12 @@ export function MainMenu({
         label="Yeni gizli pencere"
         hint="Ctrl+Shift+N"
         onClick={run(onNewPrivateWindow)}
+      />
+      <MenuRow
+        icon={EyeOff}
+        label="🧅 Tor ile Yeni Özel Pencere"
+        hint="Alt+Shift+N"
+        onClick={run(() => onNewTorWindow?.())}
       />
 
       <Divider />

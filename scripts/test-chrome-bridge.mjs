@@ -138,8 +138,10 @@ check(
 /* ---------------- 4) Dürüst sınırlar + paketleme ---------------- */
 
 check(
-  "sınır: webRequest uzantı API'si sahte desteklenmez",
-  !bridge.includes("onBeforeRequest.addListener") && !bridge.includes("declarativeNetRequest"),
+  "sınır: statik DNR kuralları ayrı motorda, sahte API yok",
+  !bridge.includes("onBeforeRequest.addListener") &&
+    !/apiHandler[\s\S]{0,160}declarativeNetRequest/.test(bridge) &&
+    main.includes("createDnrEngine"),
 );
 check(
   "sınır: chrome.tabs.query aktifliği gerçek sekmeye dayanır",
