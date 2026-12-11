@@ -29,7 +29,13 @@
 
   function isWatch() {
     try {
-      return /(^|\.)youtube\.com$/.test(location.hostname) && /^\/(watch|shorts|live)/.test(location.pathname);
+      // `youtu.be/<id>` ve `/embed/<id>` de oynatıcı sayfasıdır: düğme
+      // yalnız `/watch` ile sınırlı kalsaydı kısa bağlantılarda görünmezdi.
+      if (/(^|\.)youtu\.be$/i.test(location.hostname)) return true;
+      if (/(^|\.)youtube\.com$/i.test(location.hostname)) {
+        return /^\/(watch|shorts|live|embed|v)(\/|$)/.test(location.pathname);
+      }
+      return false;
     } catch (error) {
       return false;
     }
@@ -67,6 +73,33 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+  /**
+   * İndirme oku (SVG) — `innerHTML` **kullanılmaz**.
+   *
+   * YouTube bazı sayfalarda Trusted Types (`require-trusted-types-for
+   * 'script'`) uygular; `innerHTML` ataması orada `TypeError` fırlatır ve
+   * düğme hiç görünmezdi. DOM düğümleri doğrudan oluşturulur.
+   */
+  function arrowIcon() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"].forEach(function (d) {
+      var path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+    });
+    return svg;
+  }
+
   function build() {
     var wrap = document.createElement("div");
     wrap.id = ROOT_ID;
@@ -75,13 +108,13 @@
     var button = document.createElement("button");
     button.type = "button";
     button.className = "cn-dl-btn";
-    button.title = "Bu videoyu indir (yt-dlp)";
-    button.setAttribute("aria-label", "Videoyu indir");
+    button.title = "⬇ İndir (yt-dlp)";
+    button.setAttribute("aria-label", "⬇ İndir");
     button.setAttribute("aria-haspopup", "menu");
-    button.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/>' +
-      '<path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>İndir</span>';
+    button.appendChild(arrowIcon());
+    var buttonText = document.createElement("span");
+    buttonText.textContent = "İndir";
+    button.appendChild(buttonText);
 
     var menu = document.createElement("div");
     menu.className = "cn-dl-menu";
@@ -97,7 +130,12 @@
       item.className = "cn-dl-item";
       item.setAttribute("role", "menuitem");
       item.setAttribute("data-quality", quality.id);
-      item.innerHTML = "<b>" + quality.label + "</b><span>" + quality.hint + "</span>";
+      var label = document.createElement("b");
+      label.textContent = quality.label;
+      var hint = document.createElement("span");
+      hint.textContent = quality.hint;
+      item.appendChild(label);
+      item.appendChild(hint);
       item.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
@@ -109,7 +147,14 @@
     var pill = document.createElement("div");
     pill.className = "cn-dl-pill";
     pill.setAttribute("role", "status");
-    pill.innerHTML = '<span class="cn-dl-text">Hazırlanıyor…</span><div class="cn-dl-bar"><i></i></div>';
+    var pillText = document.createElement("span");
+    pillText.className = "cn-dl-text";
+    pillText.textContent = "Hazırlanıyor…";
+    var pillBar = document.createElement("div");
+    pillBar.className = "cn-dl-bar";
+    pillBar.appendChild(document.createElement("i"));
+    pill.appendChild(pillText);
+    pill.appendChild(pillBar);
 
     button.addEventListener("click", function (event) {
       event.preventDefault();
@@ -300,7 +345,12 @@
   window.addEventListener("yt-page-data-updated", function () {
     setTimeout(tick, 250);
   });
-  setInterval(tick, 2500);
+  window.addEventListener("popstate", function () {
+    setTimeout(tick, 250);
+  });
+  // Kullanıcı isteği: oynatıcı kontrol şeridi **her 1 saniyede** kontrol
+  // edilir; YouTube DOM'u yenilese bile düğme geri gelir.
+  setInterval(tick, 1000);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", tick, { once: true });
   } else {
@@ -308,5 +358,14 @@
   }
 
   /* Testler için saf yüzey (sayfada davranış değiştirmez). */
-  window.__cnYtDlpApi = { qualities: QUALITIES, isWatch: isWatch, parse: null };
+  window.__cnYtDlpApi = {
+    qualities: QUALITIES,
+    isWatch: isWatch,
+    parse: null,
+    // Ana süreç `did-finish-load` / `did-navigate-in-page` sonrası düğmeyi
+    // beklemeden yerleştirir; aynı betik ikinci kez enjekte edilirse yalnız
+    // bu hafif yüzey çalışır (yeniden tanımlama yok).
+    mount: tick,
+    tick: tick,
+  };
 })();

@@ -2,6 +2,7 @@ import { Cpu, LoaderCircle, Moon, Plus, Volume2, VolumeX, X } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
 import type { TabMetrics } from "../lib/bridge";
+import { useOverlayLayer } from "../lib/overlay";
 import { cn, hostOf } from "../lib/utils";
 import { Favicon } from "./Favicon";
 import { TabContextMenu, type TabMenuState } from "./TabContextMenu";
@@ -81,6 +82,11 @@ export function TabStrip({
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [card, setCard] = useState<{ tab: Tab; metrics: TabMetrics | null; x: number; y: number } | null>(null);
   const [ghost, setGhost] = useState<{ tab: Tab; x: number; y: number } | null>(null);
+  // Native `WebContentsView` DOM’un üstünde durur: kart açıkken saydam arayüz
+  // görünümü öne alınır, aksi hâlde kart ekranda görünmez.
+  useOverlayLayer("tab-hover-card", Boolean(card));
+  // Sürükleme hayaleti de sayfanın üstünde kalmalı.
+  useOverlayLayer("tab-drag-ghost", Boolean(ghost));
   const hoverTimer = useRef<number | null>(null);
   const suppressClick = useRef(false);
 
@@ -215,13 +221,14 @@ export function TabStrip({
               data-sleeping={tab.sleeping ? "true" : "false"}
               tabIndex={0}
               onPointerDown={(event) => beginDrag(tab, event)}
-              onPointerEnter={(event) => {
+              onMouseEnter={(event) => {
                 if (ghost) return;
                 const element = event.currentTarget;
                 if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
                 hoverTimer.current = window.setTimeout(() => openCard(tab, element), 300);
               }}
-              onPointerLeave={clearHover}
+              onMouseLeave={clearHover}
+              onPointerDownCapture={clearHover}
               onFocus={(event) => openCard(tab, event.currentTarget)}
               onBlur={clearHover}
               onClick={() => {
@@ -354,16 +361,31 @@ export function TabStrip({
             {card.tab.sleeping ? " · Uyuyor" : ""}
           </p>
 
-          {card.metrics && (card.metrics.audible || card.metrics.muted) && (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-accent">
-              {card.metrics.muted ? (
-                <VolumeX size={11} strokeWidth={1.7} />
-              ) : (
-                <Volume2 size={11} strokeWidth={1.7} />
-              )}
-              {card.metrics.muted ? "Bu sekmede ses kapalı" : "Bu sekmede ses çalınıyor"}
-            </p>
-          )}
+          {/* Ses durumu her zaman görünür (Chrome/Brave kartı gibi). */}
+          <p
+            data-tab-card-audio
+            className={cn(
+              "mt-1.5 flex items-center gap-1.5 text-[calc(10.5px*var(--cn-text))] font-medium",
+              card.metrics?.audible ? "text-accent" : "text-inkmuted",
+            )}
+          >
+            {!card.metrics ? (
+              <LoaderCircle size={11} strokeWidth={1.7} className="animate-spin" />
+            ) : card.metrics.muted ? (
+              <VolumeX size={11} strokeWidth={1.7} />
+            ) : card.metrics.audible ? (
+              <Volume2 size={11} strokeWidth={1.7} />
+            ) : (
+              <VolumeX size={11} strokeWidth={1.7} />
+            )}
+            {!card.metrics
+              ? "Ses durumu ölçülüyor…"
+              : card.metrics.muted
+                ? "Bu sekmede ses kapalı"
+                : card.metrics.audible
+                  ? "Bu sekmede ses çalınıyor"
+                  : "Ses yok"}
+          </p>
 
           <div className="mt-2 border-t border-line/60 pt-2">
             <div className="flex items-center justify-between gap-2">

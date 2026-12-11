@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
+  Download,
   Globe,
   HardDriveDownload,
   LayoutGrid,
@@ -100,9 +101,12 @@ type ToolbarProps = {
   /* Yer imleri (adres çubuğundaki ☆) */
   bookmarked?: boolean;
   onToggleBookmark?: () => void;
-  /* Tor rozeti */
+  /* Tor rozeti — pasifken de araç çubuğunda görünür. */
   tor?: TorStatus | null;
-  onTorToggle?: () => void;
+  torBusy?: boolean;
+  onTorStart?: () => void;
+  onTorStop?: () => void;
+  onTorDownload?: () => void;
   /* Yapay zekâ yan paneli */
   aiOpen: boolean;
   onToggleAi: () => void;
@@ -150,6 +154,182 @@ type ToolbarProps = {
   /** Popüler karttan tek tıkla kur. */
   onQuickInstallExtension?: (card: PopularCard) => Promise<void>;
 };
+
+
+/**
+ * Araç çubuğundaki **🧅 Tor** düğmesi.
+ *
+ * Tor pasifken de görünür (kullanıcı isteği): tıklanınca `127.0.0.1:9050` ve
+ * `9150` sırayla denenir. Başarılıysa düğme mor **"🧅 Tor Aktif"** rozetine
+ * dönüşür. Tor yoksa açılır kartta **⬇ Tor İndir** (torproject.org/download)
+ * düğmesi hemen gösterilir.
+ */
+function TorToolbarButton({
+  status,
+  busy,
+  onStart,
+  onStop,
+  onDownload,
+  onOpenPrivacy,
+}: {
+  status: TorStatus | null;
+  busy: boolean;
+  onStart?: () => void;
+  onStop?: () => void;
+  onDownload?: () => void;
+  onOpenPrivacy: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useOverlayLayer("tor-toolbar", open);
+  const active = Boolean(status?.active);
+  const starting = busy || status?.status === "starting";
+  const missing = status?.status === "missing";
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    // Aktif rozet yalnız durum kartını açar; kapatma kartın içindedir.
+    if (active) {
+      setOpen((value) => !value);
+      return;
+    }
+    setOpen(true);
+    if (!starting) onStart?.();
+  };
+
+  return (
+    <div ref={ref} className="relative" data-tor-toolbar>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label="Tor ağı"
+        aria-expanded={open}
+        aria-pressed={active}
+        data-tor-button
+        data-tor-active={active ? "true" : "false"}
+        title={
+          active
+            ? `🧅 Tor Aktif — SOCKS5 127.0.0.1:${status?.port ?? 9050}`
+            : missing
+              ? "Tor bulunamadı — indirme seçeneğini aç"
+              : "🧅 Tor Ağını Başlat (127.0.0.1:9050/9150)"
+        }
+        className={cn(
+          "flex h-9 items-center gap-1.5 rounded-lg px-2 transition-colors active:scale-95",
+          active
+            ? "bg-violet-500/15 text-violet-700 ring-1 ring-violet-500/30 hover:bg-violet-500/25"
+            : "text-inkmuted hover:bg-ink/8 hover:text-ink",
+          open && !active && "bg-ink/8 text-ink",
+        )}
+      >
+        <span aria-hidden className="text-[calc(14px*var(--cn-text))] leading-none">🧅</span>
+        {active && (
+          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold leading-none">Tor Aktif</span>
+        )}
+        {starting && <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin text-violet-600" />}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Tor ağı durumu"
+          data-tor-popover
+          className="absolute right-0 top-11 z-[70] w-[272px] rounded-xl bg-panel/98 p-3 shadow-lift ring-1 ring-ink/12 backdrop-blur-sm"
+        >
+          <p className="flex items-center gap-1.5 text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
+            <span aria-hidden>🧅</span>
+            {active ? "Tor Ağı Aktif" : starting ? "Tor Başlatılıyor…" : "Tor Ağı"}
+          </p>
+
+          <p className="mt-1 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted">
+            {active
+              ? `Tüm sekmeler SOCKS5 üzerinden gidiyor · 127.0.0.1:${status?.port ?? 9050}`
+              : starting
+                ? "127.0.0.1:9050 ve 9150 otomatik deneniyor; bulunamazsa Tor arka planda başlatılır."
+                : missing
+                  ? "Bu bilgisayarda çalışan Tor bulunamadı (9050/9150 kapalı). Tor Browser'ı indirip bir kez açın."
+                  : "Tor'u başlatın: sistemdeki servis veya Tor Browser otomatik algılanır."}
+          </p>
+
+          {status?.message && (
+            <p className="mt-1 text-[calc(9.5px*var(--cn-text))] leading-relaxed text-inkmuted/70">
+              {status.message}
+            </p>
+          )}
+
+          <div className="mt-2.5 flex flex-col gap-1.5">
+            {active ? (
+              <button
+                type="button"
+                onClick={() => onStop?.()}
+                data-tor-stop
+                className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-rose-500/15 px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-rose-700 transition hover:bg-rose-500/25"
+              >
+                Tor Ağını Kapat
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onStart?.()}
+                disabled={starting}
+                data-tor-start
+                className={cn(
+                  "flex h-7 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-surface transition hover:brightness-110",
+                  starting && "opacity-70",
+                )}
+              >
+                {starting ? (
+                  <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin" />
+                ) : (
+                  <span aria-hidden>🧅</span>
+                )}
+                Tor Ağını Başlat
+              </button>
+            )}
+
+            {/* Tor yoksa indirme düğmesi **hemen** altta. */}
+            {!active && missing && (
+              <button
+                type="button"
+                onClick={() => onDownload?.()}
+                data-tor-download
+                className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-700"
+              >
+                <Download size={12} strokeWidth={1.9} />⬇ Tor İndir
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onOpenPrivacy();
+              }}
+              className="text-left text-[calc(10px*var(--cn-text))] font-medium text-accent hover:underline"
+            >
+              Ayarlar → Gizlilik
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Toolbar({
   tab,
@@ -213,7 +393,10 @@ export function Toolbar({
   bookmarked = false,
   onToggleBookmark,
   tor = null,
-  onTorToggle,
+  torBusy = false,
+  onTorStart,
+  onTorStop,
+  onTorDownload,
   aiOpen,
   onToggleAi,
   coBrowseOpen,
@@ -539,20 +722,6 @@ export function Toolbar({
           </div>
         )}
 
-        {/* Dahili Tor: üstte mor rozet (tıklayınca kapatılır). */}
-        {tor?.active && !mobile && (
-          <button
-            type="button"
-            onClick={onTorToggle}
-            data-tor-badge
-            title={`Tor Ağı Aktif · SOCKS5 127.0.0.1:${tor.port ?? 9050} — kapatmak için tıklayın`}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-violet-600/15 px-2 text-[calc(10px*var(--cn-text))] font-semibold text-violet-800 ring-1 ring-violet-500/35 transition hover:bg-violet-600/25"
-          >
-            <span aria-hidden>🧅</span>
-            Tor Ağı Aktif
-          </button>
-        )}
-
         {/* Sabitlenmiş Chrome uzantıları: adres çubuğunun hemen sağı */}
         <div className={cn("flex shrink-0 items-center", mobile && "hidden")}>
           <PinnedExtensions />
@@ -729,6 +898,18 @@ export function Toolbar({
               onClose={() => setShieldOpen(false)}
             />
           )}
+        </div>
+
+        {/* Tor ağı (mobilde yok): pasifken de görünür 🧅 düğmesi. */}
+        <div className={cn(mobile && "hidden")}>
+          <TorToolbarButton
+            status={tor}
+            busy={torBusy}
+            onStart={onTorStart}
+            onStop={onTorStop}
+            onDownload={onTorDownload}
+            onOpenPrivacy={onOpenPrivacy}
+          />
         </div>
 
         {/* Element zapper (mobilde yok) */}
