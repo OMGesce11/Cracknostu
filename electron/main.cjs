@@ -39,6 +39,8 @@ const {
   BrowserWindow,
   BaseWindow,
   WebContentsView,
+  Menu,
+  clipboard,
   dialog,
   ipcMain,
   net,
@@ -78,6 +80,7 @@ const { createChromeBridge } = require("./lib/chrome-bridge.cjs");
 const { randomUUID } = require("node:crypto");
 const { createTabManager } = require("./lib/tabs.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
+const { installContextMenu } = require("./lib/context-menu.cjs");
 const { createP2PDownloads, trustedP2PUi } = require("./lib/p2p-downloads.cjs");
 const { createUpdater, trustedUiUrl } = require("./lib/updates.cjs");
 const {
@@ -330,6 +333,10 @@ function unloadChromeExtension(id, targetSession = sharedTabSession()) {
     /* yüklü değildi */
   }
   loadedExtensions.delete(id);
+  // Uzantı düşürülünce açık yüzeyleri (popup + yan panel) de kapanır.
+  closeSidePanel(id);
+  const popup = extensionPopups.get(id);
+  if (popup && !popup.isDestroyed()) popup.close();
   crxStore.markLoaded(id, false);
 }
 
@@ -489,6 +496,200 @@ function openExtensionPopup(id, url, anchor = null) {
   return popup;
 }
 
+/* ------------------------------------------------------------------ */
+/* Uzantı yan paneli (`side_panel.default_path`)                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Açık yan paneller: uzantı kimliği → `BrowserWindow`.
+ *
+ * Sider AI gibi uzantılar arayüzlerini `side_panel.default_path` içinde
+ * açar (`action.default_popup` **yoktur**). Chrome'da olduğu gibi panel,
+ * ana pencerenin **sağında**, içerik alanının üstünden başlayarak canlı
+ * bir `chrome-extension://<ID>/<yol>` sayfası olarak durur.
+ *
+ * - Aynı oturum (`persist:cracknostu`) kullanılır: `chrome.*` API'leri
+ *   gerçek uzantı bağlamında çalışır, `localStorage`/oturum paylaşılır.
+ * - Panel ana pencere taşındıkça/boyutlandıkça yeniden konumlanır.
+ * - İkona yeniden tıklamak paneli kapatır (Chrome davranışı).
+ * - Panelden açılan `window.open`/`chrome.tabs.create` **gerçek yeni
+ *   sekme** olur: `web-contents-created` kancası `openInTab`'a bağlıdır.
+ */
+const sidePanels = new Map();
+
+/** Yan panel genişliği (pencere genişliğinin en çok %38'i). */
+const SIDE_PANEL_WIDTH = 420;
+
+function sidePanelBounds(entry) {
+  const win = entry?.win;
+  const fallback = { x: 60, y: 60, width: 1280, height: 800 };
+  if (!win || win.isDestroyed()) return fallback;
+  const bounds = win.getContentBounds();
+  const inset = Number(entry.tabs?.topInset?.()) || 92;
+  const width = Math.max(280, Math.min(SIDE_PANEL_WIDTH, Math.round(bounds.width * 0.38)));
+  const y = bounds.y + Math.min(inset, Math.round(bounds.height * 0.3));
+  const height = Math.max(240, bounds.y + bounds.height - y - 8);
+  return {
+    x: Math.round(bounds.x + bounds.width - width - 6),
+    y: Math.round(y),
+    width,
+    height,
+  };
+}
+
+function placeSidePanel(id) {
+  const panel = sidePanels.get(id);
+  if (!panel || panel.isDestroyed()) return;
+  const entry = sidePanelOwner.get(id) || activeWindowEntry();
+  if (!entry) return;
+  try {
+    panel.setBounds(sidePanelBounds(entry));
+  } catch {
+    /* pencere kapanmış olabilir */
+  }
+}
+
+/** Yan panelin bağlı olduğu pencere girdisi (kimlik → girdi). */
+const sidePanelOwner = new Map();
+
+function activeWindowEntry() {
+  const focused = BaseWindow.getFocusedWindow();
+  if (focused) {
+    for (const entry of windows.values()) {
+      if (!entry.win.isDestroyed() && entry.win === focused) return entry;
+    }
+  }
+  return [...windows.values()].find((item) => !item.win.isDestroyed() && !item.private) || null;
+}
+
+function closeSidePanel(id) {
+  const panel = sidePanels.get(id);
+  sidePanels.delete(id);
+  sidePanelOwner.delete(id);
+  loadedExtensions.delete(`side-panel:${id}`);
+  if (panel && !panel.isDestroyed()) panel.close();
+  return true;
+}
+
+function closeAllSidePanels() {
+  for (const id of [...sidePanels.keys()]) closeSidePanel(id);
+}
+
+/**
+ * Yan paneli açar (zaten açıksa kapatır).
+ *
+ * @param {string} id Uzantı kimliği.
+ * @param {string} url `chrome-extension://<ID>/<side_panel.default_path>`.
+ */
+function openSidePanel(id, url, { toggle = true } = {}) {
+  const existing = sidePanels.get(id);
+  if (existing && !existing.isDestroyed()) {
+    if (!toggle) {
+      try {
+        existing.show();
+        existing.focus();
+      } catch {
+        /* pencere kapanmış olabilir */
+      }
+      return existing;
+    }
+    closeSidePanel(id);
+    return null;
+  }
+
+  const entry = activeWindowEntry();
+  if (!entry) return null;
+  const bounds = sidePanelBounds(entry);
+  const item = crxStore.list().find((record) => record.id === id);
+
+  const panel = new BrowserWindow({
+    ...bounds,
+    show: false,
+    // Yan panel **kapatma düğmesi** olan normal bir pencere çerçevesi taşır;
+    // uzantı sayfası içeriği kendi çizdiği için ek düğme enjekte edilmez.
+    frame: true,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: false,
+    title: item ? `${item.name} — Yan Panel` : "Uzantı — Yan Panel",
+    backgroundColor: "#0f1720",
+    webPreferences: {
+      session: entry.session,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+
+  sidePanels.set(id, panel);
+  sidePanelOwner.set(id, entry);
+  loadedExtensions.set(`side-panel:${id}`, url);
+
+  panel.once("ready-to-show", () => {
+    if (!panel.isDestroyed()) panel.show();
+  });
+  panel.on("closed", () => {
+    sidePanels.delete(id);
+    sidePanelOwner.delete(id);
+    loadedExtensions.delete(`side-panel:${id}`);
+  });
+  panel.on("resize", () => placeSidePanel(id));
+  panel.on("move", () => placeSidePanel(id));
+
+  panel.loadURL(url).catch(() => {});
+  return panel;
+}
+
+/**
+ * Uzantı ikonuna tıklama — Chrome sırası:
+ *
+ *  1. `action.default_popup` varsa kendi açılır penceresi,
+ *  2. `side_panel.default_path` varsa sağdaki canlı yan panel,
+ *  3. ikisine de yoksa `browserAction.onClicked` (uzantı kendi sekmesini
+ *     `chrome.tabs.create` / `window.open` ile açar → **gerçek yeni sekme**).
+ *
+ * @returns {{kind: "popup"|"side-panel"|"clicked"|"none", url: string|null}}
+ */
+function clickExtensionAction(id, anchor = null) {
+  if (!isValidExtensionId(id)) return { kind: "none", url: null };
+
+  const popup = crxStore.popupUrl(id);
+  if (popup) {
+    openExtensionPopup(id, popup, anchor);
+    return { kind: "popup", url: popup };
+  }
+
+  const panel = crxStore.sidePanelUrl(id);
+  if (panel) {
+    const opened = openSidePanel(id, panel);
+    return { kind: "side-panel", url: panel, open: Boolean(opened) };
+  }
+
+  // `browserAction.onClicked`: uzantının servis çalışanına gerçek olay gider.
+  try {
+    const ctx = chromeBridge?.bridge?.ctx;
+    const store = ctx?.store;
+    const tab = store?.getActiveTabOfCurrentWindow?.();
+    const details = tab ? store?.tabDetailsCache?.get(tab.id) : null;
+    if (routerAvailable(ctx) && tab) {
+      ctx.router.sendEvent(id, "browserAction.onClicked", details || {});
+      return { kind: "clicked", url: null };
+    }
+  } catch (error) {
+    console.warn("Uzantı tıklaması iletilemedi:", error?.message || error);
+  }
+  return { kind: "clicked", url: null };
+}
+
+/** Köprünün iç API'si bu sürümde var mı? (savunmacı kontrol) */
+function routerAvailable(ctx) {
+  return Boolean(ctx && ctx.router && typeof ctx.router.sendEvent === "function");
+}
+
 /** Mağaza kimliğinden indir → kur → yükle (ilerleme `cn:crx-progress`). */
 async function installCrxFromStore(id, notify = () => {}) {
   if (!isValidExtensionId(id)) throw new Error("Geçersiz uzantı kimliği");
@@ -627,6 +828,11 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
       onTabCreated: (contents, tabLabel) => {
         networkShield.observe(contents);
         if (!isPrivate && !tabLabel.startsWith("ai-")) chromeBridge?.bridge.addTab(contents, win);
+        // Chrome Web Store: SPA gezinmesinde "⚡ Cracknostu'ya İndir" düğmesi
+        // yeniden kurulur (ilk girişte de görünür).
+        attachStoreBridge(contents);
+        // Tüm web sayfalarında sağ tık menüsü (kasa sayfaları dâhil).
+        attachTabContextMenu(entry, contents, tabLabel);
       },
       onTabSelected: (contents, tabLabel) => {
         if (!isPrivate && !tabLabel.startsWith("ai-")) chromeBridge?.bridge.selectTab(contents);
@@ -678,9 +884,19 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
     entry.tabs?.relayout();
     // Popup'ın çapası pencere içi pikseldi: taşınca/boyut değişince kapat.
     closeExtensionPopups();
+    // Yan paneller ana pencerenin sağına yapışık kalır.
+    for (const id of sidePanels.keys()) placeSidePanel(id);
   });
-  win.on("move", () => closeExtensionPopups());
-  win.on("minimize", () => closeExtensionPopups());
+  win.on("move", () => {
+    closeExtensionPopups();
+    for (const id of sidePanels.keys()) placeSidePanel(id);
+  });
+  win.on("minimize", () => {
+    closeExtensionPopups();
+    for (const panel of sidePanels.values()) {
+      if (panel && !panel.isDestroyed()) panel.minimize();
+    }
+  });
 
   // Kullanıcı tam ekrandan başka bir yolla (F11, pencere düğmesi) çıkarsa da
   // arayüz çubukları geri gelsin: HTML5 tam ekran durumu burada sıfırlanır.
@@ -690,6 +906,10 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
   });
   win.on("closed", () => {
     htmlFullscreenWindows.delete(finalLabel);
+    // Bu pencereye bağlı yan paneller penceresiyle birlikte kapanır.
+    for (const [id, owner] of sidePanelOwner.entries()) {
+      if (owner?.label === finalLabel) closeSidePanel(id);
+    }
     entry.tabs?.flush();
     for (const [id, listener] of listeners.entries()) {
       if (listener.webContents === win.webContents) listeners.delete(id);
@@ -703,6 +923,30 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false } = {}
         .catch(() => {});
     }
     if (windows.size === 0 && !quitting) app.quit();
+  });
+
+  /**
+   * **Yenileme kısayolları doğrudan sekmeye bağlanır.**
+   *
+   * `F5`, `Ctrl+R` ve `Ctrl+Shift+R` arayüz odaktayken Chromium'un kabuk
+   * sayfasını (React uygulamasını) yeniden yükleyebiliyordu; bu da sekmeyi
+   * değil yalnızca arayüzü sıfırlıyordu. Tuş olayı `before-input-event` ile
+   * burada yakalanır, **aktif `WebContentsView`** yenilenir ve olayın kabuğa
+   * ulaşması engellenir. Dahili sayfalarda (kasa, geçmiş, ayarlar) webview
+   * yoktur: `reloadActive()` `false` döner, olay arayüze bırakılır.
+   */
+  win.webContents.on("before-input-event", (event, input) => {
+    if (!input || (input.type && input.type !== "keyDown")) return;
+    const action = shortcuts.shortcutAction(input);
+    if (action !== "reload" && action !== "hard-reload") return;
+    let started = false;
+    try {
+      started = entry.tabs.reloadActive(action === "hard-reload");
+    } catch {
+      started = false;
+    }
+    if (!started) return;
+    event.preventDefault();
   });
 
   win.webContents.once("did-finish-load", () => { if (!win.isDestroyed()) win.show(); });
@@ -941,8 +1185,13 @@ async function fetchText(url) {
   }
 }
 
-async function vaultSave(event, label) {
-  const entry = requireWindow(event);
+/**
+ * Sayfayı çevrimdışı kasaya kaydeder.
+ *
+ * `entry` pencere girdisidir; sağ tık menüsü de aynı yolu kullanır
+ * (`vault_save` komutu ince bir sarmalayıcıdır).
+ */
+async function vaultSaveFor(entry, label) {
   const target = entry.tabs.currentUrl(label);
   if (!/^https?:/i.test(target)) {
     throw new Error("Yalnızca açık web sayfaları kasaya kaydedilebilir");
@@ -1069,6 +1318,222 @@ async function vaultSave(event, label) {
   return stored;
 }
 
+/** `vault_save` komutu: pencereyi olaydan çözer. */
+async function vaultSave(event, label) {
+  return vaultSaveFor(requireWindow(event), label);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sağ tık menüsü + mağaza köprüsü                                     */
+/* ------------------------------------------------------------------ */
+
+/** Kaynak görüntüleyicide HTML kaçışı (sayfa metni yorumlanmaz). */
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** Bağlantı/görsel adresini **gerçek yeni sekmede** açar. */
+function openTabFor(entry, url) {
+  const raw = String(url || "").trim();
+  if (!/^https?:\/\//i.test(raw)) return;
+  createNativeTab(entry, raw, true);
+}
+
+/** `Sayfayı Farklı Kaydet`: HTML + kaynaklar diske yazılır. */
+async function savePageFile(entry, contents, params) {
+  const target = String(params.pageURL || contents.getURL() || "");
+  let name = "sayfa";
+  try {
+    const parsed = new URL(target);
+    name = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || parsed.hostname || "sayfa");
+  } catch {
+    name = "sayfa";
+  }
+  if (!/\.html?$/i.test(name)) name += ".html";
+  const picked = await dialog.showSaveDialog(entry.win, {
+    title: "Sayfayı Farklı Kaydet",
+    defaultPath: path.join(app.getPath("downloads"), name),
+    filters: [
+      { name: "Web sayfası", extensions: ["html", "htm"] },
+      { name: "Tüm dosyalar", extensions: ["*"] },
+    ],
+  });
+  if (picked.canceled || !picked.filePath) return;
+  await contents.savePage(picked.filePath, "HTMLComplete");
+}
+
+/**
+ * `Sayfa Kaynağını Görüntüle`: kaynak ayrı bir pencerede, kaçışlanmış
+ * `<pre>` olarak gösterilir (sayfa betikleri çalışmaz).
+ */
+async function openSourceWindow(entry, contents) {
+  const target = contents.getURL();
+  let html = "";
+  try {
+    html = String((await contents.executeJavaScript("document.documentElement.outerHTML", true)) || "");
+  } catch {
+    html = "";
+  }
+  if (!html) {
+    try {
+      const response = await net.fetch(target, { bypassCustomProtocolHandlers: true });
+      html = await response.text();
+    } catch {
+      html = "";
+    }
+  }
+  const host = (() => {
+    try { return new URL(target).hostname; } catch { return target; }
+  })();
+  const page = `<!doctype html><html lang="tr"><head><meta charset="utf-8">` +
+    `<title>Sayfa Kaynağı — ${escapeHtml(host)}</title>` +
+    `<style>html,body{margin:0;background:#0f1720;color:#d8e4f0;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}` +
+    `header{position:sticky;top:0;padding:10px 16px;background:#132030;border-bottom:1px solid #23364a;font:600 13px system-ui;color:#9fc4e8}` +
+    `pre{margin:0;padding:16px;white-space:pre-wrap;word-break:break-word}</style></head>` +
+    `<body><header>${escapeHtml(target)}</header><pre>${escapeHtml(html.slice(0, 512 * 1024))}</pre></body></html>`;
+
+  const viewer = new BrowserWindow({
+    width: 1000,
+    height: 780,
+    title: `Sayfa Kaynağı — ${host}`,
+    backgroundColor: "#0f1720",
+    // `parent` verilmez: ana pencere bir `BaseWindow`'dur, `BrowserWindow`
+    // ebeveyni beklenmez (Electron tip denetimi).
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      // Kaynak yalnızca yerel `data:` belgesidir; uzak kod çalıştırmaz.
+      webSecurity: true,
+    },
+  });
+  viewer.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`).catch(() => {});
+}
+
+/** `Gizli Dil ile Şifrele`: seçili metin mühürlenir, kod panoya gider. */
+function sealSelection(entry, contents, label, params) {
+  const text = String(params.selectionText || "").trim();
+  if (!text) return;
+  try {
+    const record = seal.put(
+      "notes",
+      JSON.stringify({ text, url: params.pageURL || contents.getURL(), at: util.nowIso() }),
+    );
+    clipboard.writeText(record.code);
+    emit("context-action", { label, action: "sealed", code: record.code }, entry.label);
+  } catch (error) {
+    emit(
+      "context-action",
+      { label, action: "seal-error", message: error?.message || String(error) },
+      entry.label,
+    );
+  }
+}
+
+/**
+ * Sağ tık menüsünün eylemleri.
+ *
+ * Her eylem sekmenin kendi `webContents`'i üzerinde çalışır: geri/ileri
+ * gerçek gezinme geçmişini kullanır, yenileme aktif görünümü yeniler.
+ */
+function contextActions(entry, contents, label) {
+  const send = (payload) => emit("context-action", { label, ...payload }, entry.label);
+  return {
+    back: () => entry.tabs.history(label, "back"),
+    forward: () => entry.tabs.history(label, "forward"),
+    reload: () => entry.tabs.reload(label, false),
+    "save-page": (params) => {
+      void savePageFile(entry, contents, params).catch((error) =>
+        send({ action: "notice", message: `Sayfa kaydedilemedi: ${error?.message || error}` }),
+      );
+    },
+    "vault-save": () => {
+      void vaultSaveFor(entry, label).catch((error) =>
+        send({ action: "notice", message: `Kasaya kaydedilemedi: ${error?.message || error}` }),
+      );
+    },
+    editor: () => send({ action: "editor" }),
+    "view-source": () => {
+      void openSourceWindow(entry, contents).catch((error) =>
+        send({ action: "notice", message: `Kaynak açılamadı: ${error?.message || error}` }),
+      );
+    },
+    inspect: (params) => {
+      try {
+        if (!contents.isDevToolsOpened()) contents.openDevTools({ mode: "detach" });
+        contents.inspectElement(Number(params.x) || 0, Number(params.y) || 0);
+      } catch (error) {
+        send({ action: "notice", message: `DevTools açılamadı: ${error?.message || error}` });
+      }
+    },
+    "copy-text": () => contents.copy(),
+    "search-text": (params) => send({ action: "search", text: String(params.selectionText || "") }),
+    "seal-text": (params) => sealSelection(entry, contents, label, params),
+    "open-link": (params) => openTabFor(entry, params.linkURL),
+    "copy-link": (params) => clipboard.writeText(String(params.linkURL || "")),
+    "open-image": (params) => openTabFor(entry, params.srcURL),
+    "save-image": (params) => contents.downloadURL(String(params.srcURL || "")),
+    "copy-image": (params) => clipboard.writeText(String(params.srcURL || "")),
+  };
+}
+
+/** Sekmenin `webContents`'ine sağ tık menüsünü bağlar. */
+function attachTabContextMenu(entry, contents, label) {
+  const state = () => {
+    try {
+      return {
+        canGoBack: contents.navigationHistory.canGoBack(),
+        canGoForward: contents.navigationHistory.canGoForward(),
+      };
+    } catch {
+      return { canGoBack: true, canGoForward: true };
+    }
+  };
+  installContextMenu(contents, {
+    actions: contextActions(entry, contents, label),
+    state,
+    menu: Menu,
+    window: entry.win,
+    // Uzantıların `chrome.contextMenus` girdileri listenin sonuna eklenir.
+    extra: (params) => {
+      try {
+        return chromeBridge?.bridge?.getContextMenuItems(contents, params) || [];
+      } catch {
+        return [];
+      }
+    },
+  });
+}
+
+/**
+ * Chrome Web Store köprüsü: tek sayfa uygulamasında adres değişince
+ * ("`/detail/<ad>/<id>`") düğme anında yeniden kurulur.
+ *
+ * `store_install.js` belge başında `webFrame` ile enjekte edilir; SPA
+ * gezinmesinde belge yenilenmediği için düğme eski eklentiye ait kalabilir.
+ * Ana süreç `did-navigate-in-page` olayını yakalar ve `mount()` çağırır.
+ */
+function attachStoreBridge(contents) {
+  const remount = (url, delay = 200) => {
+    if (!isStoreUrl(url)) return;
+    setTimeout(() => {
+      if (contents.isDestroyed()) return;
+      if (!isStoreUrl(contents.getURL())) return;
+      contents
+        .executeJavaScript("window.__cnStoreInstallMounted && window.__cnStoreInstallMounted();", true)
+        .catch(() => {});
+    }, delay);
+  };
+  contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+    if (isMainFrame) remount(url, 180);
+  });
+  contents.on("did-finish-load", () => remount(contents.getURL(), 60));
+}
+
 /* ------------------------------------------------------------------ */
 /* Komutlar                                                            */
 /* ------------------------------------------------------------------ */
@@ -1133,9 +1598,10 @@ const COMMANDS = {
     });
   },
   tab_reload: async (event, args) => {
-    // `hard: true` → Ctrl+Shift+R (önbelleği atla)
-    requireTabs(event).reload(String(args?.label || ""), Boolean(args?.hard));
-    return null;
+    // `hard: true` → Ctrl+Shift+R (önbelleği atla). Etiket boş/eskimiş olsa
+    // bile **aktif** `WebContentsView` yenilenir: yenileme sessizce düşmez.
+    const label = String(args?.label || "");
+    return requireTabs(event).reload(label, args?.hard === true);
   },
   tabs_close_all: async (event) => {
     requireTabs(event).closeAll();
@@ -1418,12 +1884,34 @@ const COMMANDS = {
   },
   crx_popup: async (_event, args) => {
     const id = String(args?.id || "");
-    const url = crxStore.popupUrl(id);
-    if (!url) throw new Error("Bu uzantının açılır penceresi yok");
     // `anchor`: araç çubuğundaki ikonun pencere içi CSS piksel dikdörtgeni.
     const anchor = args?.anchor && typeof args.anchor === "object" ? args.anchor : null;
-    openExtensionPopup(id, url, anchor);
+    // Popup → yan panel → `onClicked`: üçü de tek yoldan çözülür.
+    const result = clickExtensionAction(id, anchor);
+    if (result.kind === "none") throw new Error("Uzantı bulunamadı");
+    return result.url;
+  },
+  crx_click: async (_event, args) => {
+    const id = String(args?.id || "");
+    const anchor = args?.anchor && typeof args.anchor === "object" ? args.anchor : null;
+    return clickExtensionAction(id, anchor);
+  },
+  /** Yan paneli açar/kapatır; adresi döner (`crx_side_panel`). */
+  crx_side_panel: async (_event, args) => {
+    const id = String(args?.id || "");
+    const existing = sidePanels.get(id);
+    if (existing && !existing.isDestroyed()) {
+      closeSidePanel(id);
+      return null;
+    }
+    const url = crxStore.sidePanelUrl(id);
+    if (!url) return null;
+    openSidePanel(id, url);
     return url;
+  },
+  crx_side_panel_close: async () => {
+    closeAllSidePanels();
+    return true;
   },
   /** Açık popup'ları kapatır (pencere taşınınca/sekme değişince). */
   crx_popup_close: async () => {
@@ -1793,6 +2281,29 @@ ipcMain.on("cn:tab-bundle", (event, payload) => {
   } catch {
     event.returnValue = { scripts: [], extensions: [] };
   }
+});
+
+/**
+ * **Uzantı yan panel isteği.**
+ *
+ * `chrome.sidePanel` bu motorda bulunmadığı için
+ * `electron/extension-capture-preload.cjs` uzantının ana dünyasına dar bir
+ * `sidePanel.open()` vekili yerleştirir. Buraya yalnızca **kurulu uzantı**
+ * kökeninden gelen çağrılar kabul edilir; panel yolu (`side_panel.default_path`)
+ * ana süreçte manifest'ten çözülür ve panel sağda canlı olarak açılır.
+ */
+ipcMain.handle("cn:extension-side-panel", async (event, options) => {
+  const origin =
+    event.type === "service-worker"
+      ? event.serviceWorker?.scope
+      : event.senderFrame?.url || event.sender?.getURL?.();
+  const extension = chromeBridge?.extensionFor(String(origin || ""));
+  if (!extension) throw new Error("Yan panel yalnızca kurulu uzantılardan açılabilir");
+  const url = crxStore.sidePanelUrl(extension.id);
+  if (!url) return false;
+  // Odak/sekme bilgisi verilse de panel tek ve kalıcıdır: yeniden açmak kapatmaz.
+  openSidePanel(extension.id, url, { toggle: options?.toggle === true });
+  return true;
 });
 
 /**

@@ -29,10 +29,29 @@ const { ipcRenderer, webFrame } = require("electron");
     bundle = { scripts: [], extensions: [] };
   }
 
-  // Chrome Web Store: dar CRX kurulum köprüsü (yalnız kimlik taşır).
+  /**
+   * Chrome Web Store: dar CRX kurulum köprüsü.
+   *
+   * Sayfa (ana dünya) yalnızca **DOM üzerinden** konuşur; sayfaya hiçbir IPC
+   * yüzeyi verilmez:
+   *
+   * ```
+   *  mağaza sayfası  → <html data-cn-crx-request="<32 karakter>"> + Event
+   *      → izole dünya (bu ön yükleme) → ipcRenderer.send("cn:crx-install")
+   *          → ana süreç kimliği yeniden doğrular
+   * ```
+   *
+   * İlerleme ters yönde `<html data-cn-crx-progress="{…}">` özniteliğiyle
+   * yayınlanır; sayfa `CustomEvent` veya özniteliği okuyarak gösterir.
+   * Böylece uzak sayfaya **hiçbir** JS köprüsü (izole dünya API'si) açılmaz.
+   */
   const STORE_HOSTS = ["chromewebstore.google.com", "chrome.google.com"];
+  const REQUEST_ATTR = "data-cn-crx-request";
+  const PROGRESS_ATTR = "data-cn-crx-progress";
+
   if (STORE_HOSTS.indexOf(location.hostname) !== -1) {
-    window.__cnCrxInstall = function (id) {
+    /** Kurulum isteğini ana sürece yazar; kimlik iki tarafta da doğrulanır. */
+    const install = function (id) {
       const value = String(id || "");
       if (!/^[a-p]{32}$/.test(value)) return false;
       try {
@@ -43,9 +62,65 @@ const { ipcRenderer, webFrame } = require("electron");
       }
     };
 
+    /** İzole dünya köprüsü (belge başı betikleri için). */
+    window.__cnCrxInstall = install;
+
+    // Ana dünyadan gelen istek: öznitelik + `cn:crx-request` olayı.
+    const takeRequest = () => {
+      const root = document.documentElement;
+      if (!root || typeof root.getAttribute !== "function") return "";
+      const value = root.getAttribute(REQUEST_ATTR) || "";
+      if (value) {
+        try {
+          root.removeAttribute(REQUEST_ATTR);
+        } catch {
+          /* yok sayılır */
+        }
+      }
+      return value;
+    };
+
+    const handleRequest = () => {
+      const id = takeRequest();
+      if (/^[a-p]{32}$/.test(id)) install(id);
+    };
+
+    try {
+      window.addEventListener("cn:crx-request", handleRequest);
+    } catch {
+      /* yok sayılır */
+    }
+
+    const watch = () => {
+      try {
+        const root = document.documentElement;
+        if (!root) return;
+        new MutationObserver(handleRequest).observe(root, {
+          attributes: true,
+          attributeFilter: [REQUEST_ATTR],
+        });
+        handleRequest();
+      } catch {
+        /* yok sayılır */
+      }
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", watch, { once: true });
+    } else {
+      watch();
+    }
+
     ipcRenderer.on("cn:crx-progress", (_event, payload) => {
       try {
-        window.dispatchEvent(new CustomEvent("cn:crx-progress", { detail: payload }));
+        const root = document.documentElement;
+        if (root && typeof root.setAttribute === "function") {
+          root.setAttribute(PROGRESS_ATTR, JSON.stringify(payload || {}));
+        }
+      } catch {
+        /* yok sayılır */
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("cn:crx-progress", { detail: payload || {} }));
       } catch {
         /* yok sayılır */
       }

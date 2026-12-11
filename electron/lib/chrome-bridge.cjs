@@ -16,7 +16,14 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     requestPermissions: async (_extension, permissions) => {
       // Donanım/sekme sesi kullanıcı tarafından kurulmuş uzantılara verilir.
       // Native messaging, debugger veya genel dosya erişimini genişletmeyiz.
-      const supported = new Set(["activeTab", "tabs", "storage", "scripting", "contextMenus", "notifications", "audioCapture", "videoCapture", "tabCapture", "desktopCapture", "clipboardRead", "clipboardWrite"]);
+      // Yan panel ve ses yakalama isteyen uzantılar (Sider AI, Shazam, …)
+      // kullanıcıdan tekrar tekrar izin istemez: istek burada otomatik onaylanır.
+      const supported = new Set([
+        "activeTab", "tabs", "storage", "scripting", "contextMenus", "notifications",
+        "audioCapture", "videoCapture", "tabCapture", "desktopCapture",
+        "clipboardRead", "clipboardWrite", "sidePanel", "offscreen",
+        "unlimitedStorage",
+      ]);
       return (permissions.permissions || []).every((permission) => supported.has(permission));
     },
   });
@@ -34,10 +41,30 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     return owner?.tabs.activeWebContents() || null;
   }
   function captureAllowed(extension) {
-    const permissions = extension?.manifest?.permissions || [];
-    return permissions.includes("tabCapture") || permissions.includes("desktopCapture");
+    const manifest = extension?.manifest || {};
+    const permissions = [
+      ...(Array.isArray(manifest.permissions) ? manifest.permissions : []),
+      ...(Array.isArray(manifest.optional_permissions) ? manifest.optional_permissions : []),
+    ];
+    // `tabCapture` olmasa bile ses/ekran yakalama izni isteyen uzantı
+    // (ör. Shazam) sekme sesini alabilir: izin otomatik verilir.
+    return ["tabCapture", "desktopCapture", "audioCapture", "videoCapture"].some((name) =>
+      permissions.includes(name),
+    );
   }
-  const mediaPermissions = new Set(["media", "audioCapture", "videoCapture", "display-capture", "clipboard-read", "clipboard-sanitized-write", "fullscreen"]);
+  /**
+   * Otomatik verilen ortam izinleri.
+   *
+   * Shazam benzeri uzantılar mikrofonu (`media`/`audioCapture`), Sider AI
+   * sekme sesini (`tabCapture` → `mediaStreamId`) kullanır. Bu izinler
+   * **kurulu uzantı kökenine** ve normal http(s) sayfalarına otomatik
+   * verilir; kasa (`vault:`) sayfalarına asla verilmez.
+   */
+  const mediaPermissions = new Set([
+    "media", "audioCapture", "videoCapture", "display-capture", "tabCapture",
+    "speaker-selection", "clipboard-read", "clipboard-sanitized-write",
+    "fullscreen",
+  ]);
   const permissionAllowed = (contents, permission, details = {}) => {
     const origin = details.requestingUrl || details.securityOrigin || details.requestingOrigin || contents?.getURL?.() || "";
     if (/^(?:vault:|https?:\/\/vault\.localhost)/i.test(origin)) return false;
@@ -46,6 +73,19 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
   };
   session.setPermissionRequestHandler((contents, permission, callback, details) => callback(permissionAllowed(contents, permission, details)));
   session.setPermissionCheckHandler((contents, permission, origin, details) => permissionAllowed(contents, permission, { ...details, securityOrigin: origin }));
+
+  // Cihaz düzeyinde izin (mikrofon/kamera/hoparlör): `getUserMedia` çağrısı
+  // Chromium'un cihaz seçici katmanında da onaylanmalı, aksi hâlde istek
+  // "NotAllowedError" ile düşer ve uzantı (ör. Shazam) sessiz kalırdı.
+  if (typeof session.setDevicePermissionHandler === "function") {
+    session.setDevicePermissionHandler((details) => {
+      const origin = details?.origin || details?.requestingOrigin || "";
+      if (/^(?:vault:|https?:\/\/vault\.localhost)/i.test(origin)) return false;
+      if (details?.deviceType === "usb" || details?.deviceType === "serial" || details?.deviceType === "hid") return false;
+      if (extensionFor(origin)) return true;
+      return /^https?:\/\//i.test(origin) || trustedUi(origin);
+    });
+  }
   session.setDisplayMediaRequestHandler((request, callback) => {
     const extension = extensionFor(request.securityOrigin);
     // Ekranın tamamını sessizce paylaşmak yerine yalnızca Cracknostu sekmesi.

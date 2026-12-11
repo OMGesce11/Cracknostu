@@ -5,6 +5,12 @@ const { contextBridge, ipcRenderer } = require("electron");
 if (process.type === "service-worker" || location.protocol === "chrome-extension:") {
   const streamId = (options) => ipcRenderer.invoke("cn:extension-capture", options || {});
   contextBridge.exposeInMainWorld("__cnExtensionCapture", { streamId });
+  // `chrome.sidePanel` bu motorda yok: Sider AI gibi uzantılar
+  // `sidePanel.open()` çağırdığında sessizce düşmesin diye dar bir köprü
+  // verilir. Ana süreç uzantının `side_panel.default_path`'ini kendisi
+  // çözer ve sağdaki canlı paneli açar.
+  const openSidePanel = (options) => ipcRenderer.invoke("cn:extension-side-panel", options || {});
+  contextBridge.exposeInMainWorld("__cnExtensionSidePanel", { open: openSidePanel });
   contextBridge.executeInMainWorld({ func: () => {
     const api = globalThis.chrome;
     if (!api) return;
@@ -38,5 +44,15 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
       };
     }
     api.tabCapture = capture;
+    // Yan panel API'si: `side_panel.default_path` varsa gerçek panel açılır.
+    if (typeof api.sidePanel !== "object" || api.sidePanel === null) {
+      api.sidePanel = {
+        open: (options) => globalThis.__cnExtensionSidePanel.open(options || {}),
+        setOptions: () => Promise.resolve(),
+        getOptions: () => Promise.resolve({}),
+        setPanelBehavior: () => Promise.resolve(),
+        getPanelBehavior: () => Promise.resolve({ openPanelOnActionClick: false }),
+      };
+    }
   } });
 }

@@ -10,8 +10,11 @@
  *  crx_install {url}   → indir · CRX3 başlığını at · aç · yükle
  *  crx_install_file    → dosya seçici (.crx/.zip)
  *  crx_install_folder  → açılmış klasör seçici
- *  crx_toggle/pin/access/remove/popup
+ *  crx_toggle/pin/access/remove/popup/click/side_panel
  * ```
+ *
+ * Tıklama sırası Chrome ile aynıdır: `action.default_popup` → sağdaki canlı
+ * `side_panel` → `browserAction.onClicked` (uzantı kendi sekmesini açar).
  *
  * Tauri (Android) kabuğunda `.crx` çalıştırılamaz; komutlar hata verir ve
  * panel "yalnızca masaüstü" durumunu gösterir. Tarayıcı önizlemesinde
@@ -34,6 +37,10 @@ export type CrxExtension = {
   manifestVersion: number | null;
   loaded: boolean;
   hasPopup: boolean;
+  /** `side_panel.default_path` (Sider AI gibi yan panel uzantıları). */
+  hasSidePanel: boolean;
+  /** Yan panelin göreli yolu (`side_panel.default_path`). */
+  sidePanel: string | null;
   /** `icons` girdisinden okunan simge (data URL). */
   icon: string | null;
 };
@@ -83,6 +90,8 @@ function normalize(raw: unknown): CrxExtension[] {
         typeof record.manifestVersion === "number" ? record.manifestVersion : null,
       loaded: record.loaded === true,
       hasPopup: record.hasPopup === true,
+      hasSidePanel: record.hasSidePanel === true,
+      sidePanel: typeof record.sidePanel === "string" && record.sidePanel ? record.sidePanel : null,
       icon: typeof record.icon === "string" && record.icon.startsWith("data:image/") ? record.icon : null,
     });
   }
@@ -147,6 +156,52 @@ export async function openCrxPopup(
   if (!isCrxRuntime()) return null;
   try {
     return await callCommand<string | null>("crx_popup", { id, anchor: anchor ?? null });
+  } catch {
+    return null;
+  }
+}
+
+/** Uzantı ikonuna tıklamanın sonucu (Chrome sırası). */
+export type CrxClickResult = {
+  /** `popup` → açılır pencere, `side-panel` → sağ yan panel, `clicked` → onClicked. */
+  kind: "popup" | "side-panel" | "clicked" | "none";
+  /** Açılan yüzeyin adresi (`clicked` ise null). */
+  url: string | null;
+};
+
+/**
+ * Uzantı ikonuna tıklar.
+ *
+ * Ana süreç sırayı uygular: `default_popup` → `side_panel.default_path` →
+ * `browserAction.onClicked`. `onClicked` uzantının kendi `chrome.tabs.create`
+ * / `window.open` çağrısını tetikler; açılan adres **gerçek yeni sekmede**
+ * görünür.
+ */
+export async function clickCrxExtension(
+  id: string,
+  anchor?: CrxPopupAnchor | null,
+): Promise<CrxClickResult> {
+  if (!isCrxRuntime()) return { kind: "none", url: null };
+  try {
+    const result = await callCommand<Partial<CrxClickResult>>("crx_click", {
+      id,
+      anchor: anchor ?? null,
+    });
+    const kind = result?.kind;
+    if (kind === "popup" || kind === "side-panel" || kind === "clicked") {
+      return { kind, url: typeof result?.url === "string" ? result.url : null };
+    }
+    return { kind: "none", url: null };
+  } catch {
+    return { kind: "none", url: null };
+  }
+}
+
+/** Yan paneli açar/kapatır; açılan adresi döner. */
+export async function toggleCrxSidePanel(id: string): Promise<string | null> {
+  if (!isCrxRuntime()) return null;
+  try {
+    return await callCommand<string | null>("crx_side_panel", { id });
   } catch {
     return null;
   }

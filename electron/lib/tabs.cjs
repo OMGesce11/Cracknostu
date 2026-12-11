@@ -682,10 +682,27 @@ function createTabManager({
    * @param {boolean} [hard] `true` → önbelleği atlayarak (`Ctrl+Shift+R`).
    */
   function reload(label, hard = false) {
-    const webContents = webContentsOf(label);
-    if (!webContents) return;
-    if (hard) webContents.reloadIgnoringCache();
+    // Etiket verilmezse (ya da sekme henüz senkronlanmadıysa) **aktif**
+    // `WebContentsView` yenilenir; böylece araç çubuğu düğmesi ve `F5` her
+    // durumda görünen sayfaya bağlı kalır.
+    const webContents = webContentsOf(label) || webContentsOf(activeLabel);
+    if (!webContents || webContents.isDestroyed()) return false;
+    if (hard === true) webContents.reloadIgnoringCache();
     else webContents.reload();
+    return true;
+  }
+
+  /**
+   * Aktif sekmenin `webContents`'ini yeniler (`reload` kısayolları için).
+   *
+   * Yalnızca **görünür** bir panel varsa yenilenir: dahili sayfalarda (kasa,
+   * geçmiş, ayarlar) paneller gizlidir ve tuş arayüze bırakılmalıdır.
+   */
+  function reloadActive(hard = false) {
+    const entry = views.get(activeLabel);
+    const visible = Boolean(entry && entry.visible);
+    if (!visible) return false;
+    return reload(activeLabel, hard === true);
   }
 
   async function history(label, direction) {
@@ -813,6 +830,7 @@ function createTabManager({
     close,
     closeAll,
     reload,
+    reloadActive,
     history,
     hibernate,
     evaluate,
@@ -824,6 +842,8 @@ function createTabManager({
     applyExtensions,
     broadcastTurbo,
     webContentsOf,
+    /** Arayüzün bildirdiği üst güvenli alan (araç çubuğu yüksekliği). */
+    topInset: () => Number(lastRequest?.topInset) || 0,
     has: (label) => views.has(label) || sleeping.has(label),
     isSleeping: (label) => sleeping.has(label),
     labels: () => [...views.keys()],

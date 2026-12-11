@@ -432,7 +432,7 @@ check(
 const pinned = read("src", "components", "PinnedExtensions.tsx");
 check(
   "PinnedExtensions: popup ikonun altında",
-  /getBoundingClientRect\(\)/.test(pinned) && /openCrxPopup\(item\.id, \{/.test(pinned),
+  /getBoundingClientRect\(\)/.test(pinned) && /clickCrxExtension\(item\.id, \{/.test(pinned),
 );
 check("PinnedExtensions: gerçek uzantı simgesi", /item\.icon \?/.test(pinned));
 
