@@ -156,9 +156,9 @@ test("dom: sayfa hatasız kurulur, köprü ve sahneler hazır", () => {
   assert.ok(calls.fillRect > 0, "sahne hiç çizilmedi");
 });
 
-test("dom: 01–07 ortak sınıfları korur; 07 kasadır, uzantılar silinmez", () => {
+test("dom: 01–10 ortak sınıfları korur; 07 kasadır, uzantılar silinmez", () => {
   const features = [...doc.querySelectorAll(".feature")];
-  assert.deepEqual(features.map((el) => el.querySelector("[data-demo]").dataset.demo), ["studio", "extensions", "offline", "split", "p2p", "cobrowse", "cipher"]);
+  assert.deepEqual(features.map((el) => el.querySelector("[data-demo]").dataset.demo), ["studio", "extensions", "offline", "split", "p2p", "cobrowse", "cipher", "ytdlp", "tor", "ramtabs"]);
   features.forEach((feature, i) => {
     assert.ok(feature.querySelector(".feature-copy h3"));
     assert.ok(feature.querySelector(".feature-list .ico"));

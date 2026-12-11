@@ -37,6 +37,7 @@ export type ShortcutAction =
   | "history"
   | "downloads"
   | "bookmark"
+  | "bookmarks-bar"
   | "zoom-in"
   | "zoom-out"
   | "zoom-reset"
@@ -59,7 +60,8 @@ export const SHORTCUTS: { keys: string; label: string; action: ShortcutAction }[
   { keys: "Ctrl+F", label: "Sayfada bul", action: "find" },
   { keys: "Ctrl+H", label: "Geçmiş (cracknostu://history)", action: "history" },
   { keys: "Ctrl+J", label: "İndirilenler (cracknostu://downloads)", action: "downloads" },
-  { keys: "Ctrl+D", label: "Yer imlerine ekle", action: "bookmark" },
+  { keys: "Ctrl+D", label: "Yer imlerine ekle / kaldır", action: "bookmark" },
+  { keys: "Ctrl+Shift+B", label: "Yer imleri çubuğu", action: "bookmarks-bar" },
   { keys: "Ctrl++", label: "Yakınlaştır", action: "zoom-in" },
   { keys: "Ctrl+-", label: "Uzaklaştır", action: "zoom-out" },
   { keys: "Ctrl+0", label: "Yakınlaştırmayı sıfırla", action: "zoom-reset" },
@@ -113,6 +115,7 @@ export function shortcutAction(
   if (shift) {
     if (key === "t") return "reopen-tab";
     if (key === "r") return "hard-reload";
+    if (key === "b") return "bookmarks-bar";
   }
 
   switch (key) {

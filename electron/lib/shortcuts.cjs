@@ -46,7 +46,8 @@ const SHORTCUTS = [
   { action: "find", keys: "Ctrl+F", label: "Sayfada bul" },
   { action: "history", keys: "Ctrl+H", label: "Geçmiş" },
   { action: "downloads", keys: "Ctrl+J", label: "İndirilenler" },
-  { action: "bookmark", keys: "Ctrl+D", label: "Yer imlerine ekle" },
+  { action: "bookmark", keys: "Ctrl+D", label: "Yer imlerine ekle / kaldır" },
+  { action: "bookmarks-bar", keys: "Ctrl+Shift+B", label: "Yer imleri çubuğunu aç/kapat" },
   { action: "zoom-in", keys: "Ctrl++", label: "Yakınlaştır" },
   { action: "zoom-out", keys: "Ctrl+-", label: "Uzaklaştır" },
   { action: "zoom-reset", keys: "Ctrl+0", label: "Yakınlaştırmayı sıfırla" },
@@ -103,6 +104,7 @@ function shortcutAction(input, options = {}) {
   if (shift) {
     if (key === "t") return "reopen-tab";
     if (key === "r") return "hard-reload";
+    if (key === "b") return "bookmarks-bar";
   }
 
   switch (key) {

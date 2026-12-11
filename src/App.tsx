@@ -11,6 +11,7 @@ import { RecoveryScreen } from "./components/RecoveryScreen";
 import { Sidebar } from "./components/Sidebar";
 import { SplitStage } from "./components/SplitStage";
 import { TabStrip } from "./components/TabStrip";
+import { BookmarksBar } from "./components/BookmarksBar";
 import { Toolbar } from "./components/Toolbar";
 import { WelcomeSplash } from "./components/WelcomeSplash";
 import { VideoExitDialog } from "./components/VideoExitDialog";
@@ -40,7 +41,6 @@ import {
   pageZoom,
   sealClear,
   sealLock,
-  sealPut,
   sealMasterClear,
   sealMasterSet,
   sealMasterUnlock,
@@ -58,13 +58,22 @@ import { readContentRect, useContentRect } from "./hooks/useContentRect";
 import { useCoBrowse } from "./hooks/useCoBrowse";
 import { useCompactLayout } from "./hooks/useCompactLayout";
 import { useShieldStats } from "./hooks/useShieldStats";
+import { useBookmarks } from "./hooks/useBookmarks";
 import { useTurbo } from "./hooks/useTurbo";
 import {
   closeTabWebview,
   detachTabToWindow,
+  dropTabAt,
   isTauriRuntime,
   mergeAllWindows,
   onMergeTabs,
+  onAttachTab,
+  onTorStatus,
+  openTorDownload,
+  tabMetrics,
+  torStart,
+  torStatus,
+  torStop,
   hibernateTab,
   onEvent,
   onContextAction,
@@ -87,6 +96,8 @@ import {
   zapperForget,
   zapperPoll,
   type EditorStatus,
+  type TabMetrics,
+  type TorStatus,
   type ZapRule,
 } from "./lib/bridge";
 import {
@@ -213,6 +224,9 @@ export default function App() {
    */
   const [htmlFullscreen, setHtmlFullscreen] = useState(false);
   const [seal, setSeal] = useState<SealStatus | null>(null);
+  /* ---------- Dahili Tor ---------- */
+  const [tor, setTor] = useState<TorStatus | null>(null);
+  const [torBusy, setTorBusy] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [videoExitPending, setVideoExitPending] = useState<{ label: string; run: () => void; newTabUrl?: string } | null>(null);
@@ -394,6 +408,12 @@ export default function App() {
   const extensionBridge = useMemo(() => bridgeTarget(activeUrl ?? ""), [activeUrl]);
 
   const offline = isVaultUrl(activeUrl);
+
+  /* ---------- Yer imleri: yıldız + kompakt çubuk ---------- */
+  const bookmarksReady = Boolean(seal?.ready && !seal.locked && isTauriRuntime);
+  const bookmarks = useBookmarks(bookmarksReady);
+  const [bookmarksBar, setBookmarksBar] = usePersistentFlag("cracknostu.bookmarksBar", true);
+  const activeBookmark = activeUrl ? bookmarks.byUrl.get(activeUrl) : undefined;
   const vaultId = vaultIdFromUrl(activeUrl);
   const vaultEntry = vaultId ? vaultEntries.find((entry) => entry.id === vaultId) : undefined;
 
@@ -962,6 +982,23 @@ export default function App() {
     });
   }, [newTab, notify]);
 
+  /* ---------- Başka pencereden sürüklenip bırakılan sekme ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    return onAttachTab((payload) => {
+      if (!payload.url) return;
+      newTab(payload.url);
+      notify("Sekme bu pencereye eklendi");
+    });
+  }, [newTab, notify]);
+
+  /* ---------- Tor ağı durumu ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime) return;
+    void torStatus().then((value) => value && setTor(value));
+    return onTorStatus((value) => setTor(value));
+  }, []);
+
   /* ---------- Bu penceredeki sekmeleri Rust'a bildir ---------- */
   useEffect(() => {
     if (!isTauriRuntime) return;
@@ -969,6 +1006,37 @@ export default function App() {
     const timer = window.setTimeout(() => void reportWindowTabs(urls), 350);
     return () => window.clearTimeout(timer);
   }, [browser.tabs]);
+
+  /* ---------- Tor komutları ---------- */
+  const handleTorStart = useCallback(async () => {
+    if (!isTauriRuntime) {
+      notify("Tor yalnızca masaüstü uygulamasında kullanılabilir", "error");
+      return;
+    }
+    setTorBusy(true);
+    const next = await torStart();
+    setTor(next);
+    setTorBusy(false);
+    notify(
+      next?.active
+        ? `Tor Ağı Aktif · SOCKS5 127.0.0.1:${next.port ?? 9050}`
+        : next?.message || "Tor başlatılamadı. Tor Browser'ı kurup yeniden deneyin.",
+      next?.active ? "info" : "error",
+    );
+  }, [notify]);
+
+  const handleTorStop = useCallback(async () => {
+    setTorBusy(true);
+    const next = await torStop();
+    setTor(next);
+    setTorBusy(false);
+    notify("Tor ağı kapatıldı");
+  }, [notify]);
+
+  const handleTorDownload = useCallback(() => {
+    void openTorDownload();
+    notify("Tor indirme sayfası açıldı");
+  }, [notify]);
 
   /* ---------- Tauri olayları ---------- */
   const handleTabEvent = useCallback(
@@ -1910,17 +1978,42 @@ export default function App() {
       notify("Yer imi için bir web sayfası açık olmalı", "error");
       return;
     }
-    if (!isTauriRuntime) {
-      notify("Yer imleri yalnızca masaüstü uygulamasında saklanır", "error");
+    if (!bookmarksReady) {
+      notify("Yer imleri için kasayı açın (masaüstü uygulaması)", "error");
       return;
     }
-    const saved = await sealPut("bookmarks", {
-      url: tab.url,
-      title: tab.title || hostOf(tab.url) || tab.url,
-      created: new Date().toISOString(),
-    });
+    const existing = bookmarks.byUrl.get(tab.url);
+    if (existing) {
+      const removed = await bookmarks.remove(existing.code);
+      notify(removed ? "Yer imi kaldırıldı" : "Yer imi kaldırılamadı", removed ? "info" : "error");
+      return;
+    }
+    const saved = await bookmarks.add(tab.url, tab.title || hostOf(tab.url) || tab.url);
     notify(saved ? "Sayfa yer imlerine eklendi" : "Yer imi eklenemedi", saved ? "info" : "error");
-  }, [browser.activeId, notify]);
+  }, [bookmarks, bookmarksReady, browser.activeId, notify]);
+
+  /** Sürüklenen sekmeyi bırakma noktasına göre taşır (yeni pencere / hedef pencere). */
+  const handleDropTab = useCallback(
+    async (tab: { id: string; url: string | null; title: string }, point: { clientX: number; clientY: number }) => {
+      if (!tab.url) {
+        notify("Ana sayfa sekmesi taşınamaz", "error");
+        return;
+      }
+      const result = await dropTabAt({
+        url: tab.url,
+        title: tab.title || hostOf(tab.url) || "",
+        clientX: point.clientX,
+        clientY: point.clientY,
+      });
+      if (!result.ok) {
+        notify("Sekme taşınamadı", "error");
+        return;
+      }
+      handleCloseTab(tab.id);
+      notify(result.attached ? "Sekme diğer pencereye taşındı" : "Sekme yeni pencerede açıldı");
+    },
+    [handleCloseTab, notify],
+  );
 
   /**
    * **Tüm standart tarayıcı kısayollarının** tek uygulama noktası.
@@ -1985,6 +2078,9 @@ export default function App() {
         case "bookmark":
           void handleQuickBookmark();
           return;
+        case "bookmarks-bar":
+          setBookmarksBar((value) => !value);
+          return;
         case "zoom-in":
           zoomBy(1);
           return;
@@ -2020,6 +2116,7 @@ export default function App() {
       zoomBy,
       toggleFullscreen,
       handleQuickBookmark,
+      setBookmarksBar,
     ],
   );
 
@@ -2255,6 +2352,10 @@ export default function App() {
         onClose={handleCloseTab}
         onNewTab={() => handleNewTab()}
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
+        onDropTab={(tab, point) => void handleDropTab(tab, point)}
+        onTabMetrics={(label) =>
+          tabMetrics().then((list: TabMetrics[]) => list.find((item) => item.label === label) ?? null)
+        }
         onFloatTab={(id) => {
           const t = browser.tabs.find((x) => x.id === id);
           if (t) setFloatingTab({ id: t.id, title: t.title, url: t.url ?? "" });
@@ -2314,6 +2415,10 @@ export default function App() {
       onSavePdf={() => void handleCleanPdf()}
       savingPdf={savingPdf}
       onCopyAddress={() => void handleCopyAddress()}
+      bookmarked={Boolean(activeBookmark)}
+      onToggleBookmark={() => void handleQuickBookmark()}
+      tor={tor}
+      onTorToggle={() => openInternal("settings", "privacy")}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}
@@ -2352,6 +2457,19 @@ export default function App() {
     />
   );
 
+
+  /** Adres çubuğunun hemen altındaki kompakt yer imleri şeridi. */
+  const bookmarksBarNode =
+    bookmarksBar && !compact && !htmlFullscreen ? (
+      <BookmarksBar
+        items={bookmarks.items}
+        onOpen={(url) => handleSubmitAddress(url)}
+        onRemove={(code) => void bookmarks.remove(code)}
+        onUpdate={(code, patch) => bookmarks.update(code, patch)}
+        onManage={() => setLibraryTab("bookmarks")}
+        onHide={() => setBookmarksBar(false)}
+      />
+    ) : null;
 
   /* ---------- Mobil gezinti çubuğu ---------- */
   /**
@@ -2532,6 +2650,7 @@ export default function App() {
         >
           {/* Telefonda adres çubuğu **her zaman** üstte, tek satır. */}
           {(toolbarTop || compact) && !htmlFullscreen && toolbar}
+          {toolbarTop && bookmarksBarNode}
 
           {offline && (
             <OfflineStrip
@@ -2687,6 +2806,7 @@ export default function App() {
             <CoBrowsePanel api={coBrowse} onClose={() => setCoBrowseOpen(false)} />
           )}
 
+          {!toolbarTop && !compact && !htmlFullscreen && bookmarksBarNode}
           {!toolbarTop && !compact && !htmlFullscreen && toolbar}
         </main>
 
@@ -2743,6 +2863,11 @@ export default function App() {
           onDohProbe={handleDohProbe}
           onDoh={updateDoh}
           onNotice={notify}
+          tor={tor}
+          torBusy={torBusy}
+          onTorStart={() => void handleTorStart()}
+          onTorStop={() => void handleTorStop()}
+          onTorDownload={handleTorDownload}
           turboSettings={turbo.settings}
           turboStats={turbo.stats}
           turboProbe={turbo.probe}

@@ -63,7 +63,7 @@ test("tipografi: başlık, gövde, kod ve denetimlerde tek yerel Press Start 2P 
   }
   assert.match(await readFile(site("assets/fonts/PRESS-START-2P-LICENSE.txt"), "utf8"), /SIL OPEN FONT LICENSE/);
   assert.match(css, /button,\s*input,\s*select,\s*textarea \{\s*font: inherit;/);
-  assert.equal((html.match(/class="browser-url"/g) || []).length, 7, "01–07 aynı adres sınıfını kullanmalı");
+  assert.equal((html.match(/class="browser-url"/g) || []).length, 10, "01–10 aynı adres sınıfını kullanmalı");
   assert.doesNotMatch(html, /browser-addr/);
 });
 
@@ -168,20 +168,20 @@ test("kimlik: site istemcisinde oda/PeerJS kodu kalmadı", () => {
   assert.match(cobrowse, /exportRecoveryKey/);
 });
 
-test("vitrin: özellik satırları 01–07 bir kez ve doğru sırada görünür", () => {
+test("vitrin: özellik satırları 01–10 bir kez ve doğru sırada görünür", () => {
   const indexes = [...html.matchAll(/<p class="feature-index">(\d{2})/g)].map((match) => match[1]);
-  assert.deepEqual(indexes, ["01", "02", "03", "04", "05", "06", "07"]);
+  assert.deepEqual(indexes, ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v13 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=13"\s*\/>/);
+test("cache: yerel stil ve betikler v14 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=14"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=13" defer></script>`), `${file} v13 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=14" defer></script>`), `${file} v14 bağlantısı eksik`);
   }
 });
 
-test("ölçek: hero, indirme, 01–07 ve HAZIRSAN ölçüleri yüzde 16 daha kompakt", () => {
+test("ölçek: hero, indirme, 01–10 ve HAZIRSAN ölçüleri yüzde 16 daha kompakt", () => {
   // Tüm eşleşmeleri denetle: eski değerlerin arkasına eklenmiş mobil/geç
   // kurallar, özellikle .dl-primary ve .cta-type için ölçeği geri büyütmesin.
   const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
@@ -310,7 +310,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=13" defer><\/script>\s*<script src="app\.js\?v=13" defer><\/script>\s*<script src="cobrowse\.js\?v=13" defer>/,
+    /<script src="scenes\.js\?v=14" defer><\/script>\s*<script src="app\.js\?v=14" defer><\/script>\s*<script src="cobrowse\.js\?v=14" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -416,6 +416,30 @@ test("vitrin: P2P, ortak oda ve uzantı önizlemeleri içerik ve durumla dolu", 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.room-cursor/);
   assert.match(app, /querySelectorAll\("\.browser, \.dl-btn, \.dl-primary, \.nav-session, \.session-cta, \.cb-btn"\)/);
   assert.match(app, /event\.pointerType === "touch"/);
+});
+
+test("vitrin: 08–10 satırları yt-dlp, Tor ve RAM kartını canlı gösterir", () => {
+  for (const token of [
+    'data-demo="ytdlp"',
+    "1080p MP4",
+    "720p MP4",
+    "En İyi Ses MP3",
+    'data-demo="tor"',
+    "🧅 Tor Ağı Aktif",
+    "⬇ Tor İndir",
+    "127.0.0.1:9050",
+    'data-demo="ramtabs"',
+    "Yüksek bellek kullanımı: 412 MB",
+    "🔊 Bu sekmede ses çalınıyor",
+    "Ctrl+Shift+B",
+  ]) {
+    assert.ok(html.includes(token), `yeni vitrin ayrıntısı eksik: ${token}`);
+  }
+  assert.match(css, /\.demo-ytdl \{[\s\S]*?flex-direction: column/);
+  assert.match(css, /\.ytdl-download \{[\s\S]*?animation: ytdl-press/);
+  assert.match(css, /\.torx-switch \{[\s\S]*?background: #7c3aed/);
+  assert.match(css, /\.ramx-card \{[\s\S]*?animation: ramx-card/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ytdl-download/);
 });
 
 test("sahneler: önceki piksel katmanı ile kesintisiz geçiş yapılır", () => {

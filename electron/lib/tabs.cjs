@@ -21,6 +21,7 @@
 const { WebContentsView } = require("electron");
 
 const { delay } = require("./util.cjs");
+const tabMetrics = require("./tabmetrics.cjs");
 
 /** Uykuya alınmadan önce oynatma durumunu ve kaydırma konumunu okur. */
 const SLEEP_PROBE = `JSON.stringify({
@@ -812,6 +813,60 @@ function createTabManager({
     await evaluate(label, code, 2000);
   }
 
+  /**
+   * Sekme başına **gerçek** bellek/ses ölçümü.
+   *
+   * `webContents.getProcessMemoryInfo()` her sekmenin kendi oluşturucusunun
+   * kilobayt cinsinden özel/yerleşik kümesini verir; `appMetrics()` süreç
+   * düzeyindeki çalışma kümesini ekler. Ölçüm başarısız olursa sekme yine
+   * listelenir, yalnızca `memoryMB: 0` döner — uydurma değer yok.
+   *
+   * @param {(metrics: object[]) => Map<number, object>} [indexer]
+   */
+  async function metrics(indexer) {
+    const index = typeof indexer === "function" ? indexer() : null;
+    const probes = [];
+    for (const [label, entry] of views) {
+      const wc = entry.view.webContents;
+      if (!wc || wc.isDestroyed()) continue;
+      probes.push(
+        (async () => {
+          let memory = null;
+          try {
+            memory = await wc.getProcessMemoryInfo();
+          } catch {
+            memory = null;
+          }
+          return {
+            label,
+            url: entry.url,
+            title: entry.title,
+            pid: typeof wc.getOSProcessId === "function" ? wc.getOSProcessId() : null,
+            memory,
+            audible: Boolean(wc.isCurrentlyAudible?.()),
+            muted: Boolean(wc.isAudioMuted?.()),
+            visible: Boolean(entry.visible),
+          };
+        })(),
+      );
+    }
+    const live = await Promise.all(probes);
+    for (const [label, item] of sleeping) {
+      live.push({
+        label,
+        url: item.url,
+        title: item.title,
+        pid: null,
+        memory: null,
+        audible: false,
+        muted: false,
+        sleeping: true,
+        visible: false,
+      });
+    }
+    return tabMetrics.merge(live, index);
+  }
+
   /** Turbo ayarlarını açık sekmelere iter. */
   async function broadcastTurbo(settings) {
     if (!turboEnabledFor()) return;
@@ -839,6 +894,7 @@ function createTabManager({
     findStep,
     findStop,
     zoom,
+    metrics,
     applyExtensions,
     broadcastTurbo,
     webContentsOf,
