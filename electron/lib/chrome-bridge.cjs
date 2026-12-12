@@ -8,7 +8,7 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
   const { ipcMain, webContents } = electron;
   const bridge = new ElectronChromeExtensions({
     // Lisans bildirimi: electron-chrome-extensions 4.10 çalışma zamanında bu
-    // alanı denetlemez; alan API sözleşmesi ve GPL-3.0 uyumluluğu için durur.
+    // alanı okumaz/denetlemez; yalnız API sözleşmesindeki bildirimdir.
     license: "GPL-3.0",
     session,
     createTab: async (details) => createTab(details, session),
