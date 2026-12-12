@@ -185,6 +185,10 @@ const allowedAssets = new Set();
 let windowCounter = 0;
 let quitting = false;
 let chromeBridge = null;
+/** Son indirilen imleç: arayüz tek tıkla uygular (yalnız açık oturum). */
+let lastCursorDownload = null;
+/** Sayfaya `insertCSS` ile eklenen imleç anahtarları (WebContents.id → key). */
+const pageCursorKeys = new Map();
 const shieldPausePath = path.join(dataDir(), "shield-paused.json");
 /** Statik `declarativeNetRequest` kuralları; uzantı yüklenince doldurulur. */
 const dnrEngine = createDnrEngine({
@@ -913,6 +917,42 @@ function emit(event, payload, targetLabel = null) {
   }
 }
 
+/**
+ * İndirilen dosya bir imleçse data URL'ye çevirip arayüze bildirir.
+ *
+ * `will-download` tek başına dosyayı diske yazmaz; `done` beklenir. `.cur`
+ * MIME türü platforma göre değiştiği için uzantıdan eşlenir. En fazla 900 KB
+ * (base64 ≈ 1,2 MB) kabul edilir; daha büyük dosyalar sessizce yok sayılır.
+ */
+function rememberCursorDownload(item) {
+  const filePath = String(item.getSavePath() || "");
+  const extension = path.extname(filePath).toLowerCase();
+  if (![".cur", ".png", ".svg", ".gif"].includes(extension)) return;
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    return;
+  }
+  if (!stat.isFile() || stat.size === 0 || stat.size > 900_000) return;
+  const mime =
+    extension === ".svg" ? "image/svg+xml"
+      : extension === ".gif" ? "image/gif"
+        : extension === ".cur" ? "image/x-icon"
+          : "image/png";
+  try {
+    const dataUrl = `data:${mime};base64,${fs.readFileSync(filePath).toString("base64")}`;
+    lastCursorDownload = {
+      name: path.basename(filePath),
+      dataUrl,
+      source: String(item.getURL() || ""),
+    };
+    emit("cursor-download", lastCursorDownload);
+  } catch {
+    /* okunamayan dosya arayüzü kilitlemez */
+  }
+}
+
 function ownerOf(webContents) {
   if (!webContents) return null;
   for (const entry of windows.values()) {
@@ -1033,7 +1073,9 @@ function ensureTabCardWindow() {
   });
   try {
     tabCardWindow.setAlwaysOnTop(true, "floating");
-    tabCardWindow.setIgnoreMouseEvents(true, { forward: true });
+    // Fare kartın üstüne gelse bile olaylar arkadaki sekmeye geçer; böylece
+    // sekmenin onMouseLeave'i erken tetiklenip kart titremez.
+    tabCardWindow.setIgnoreMouseEvents(true);
   } catch {
     /* platform desteklemiyorsa kart yine çizilir */
   }
@@ -1215,7 +1257,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
       onTabSelected: (contents, tabLabel) => {
         if (privateMode || tabLabel.startsWith("ai-")) return;
         try {
-          chromeBridge?.bridge.selectTab(contents);
+          chromeBridge?.bridge.selectTab(contents, win);
         } catch (error) {
           console.warn("Uzantı sekmesi seçilemedi:", error?.message || error);
         }
@@ -1223,7 +1265,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
       onTabClosed: (contents, tabLabel) => {
         if (!privateMode) {
           try {
-            chromeBridge?.bridge.removeTab(contents);
+            chromeBridge?.bridge.removeTab(contents, win);
           } catch (error) {
             console.warn("Uzantı sekmesi kapatılamadı:", error?.message || error);
           }
@@ -2116,6 +2158,67 @@ const COMMANDS = {
     return tabs.metrics(() => tabMetrics.processIndex(app.getAppMetrics()), label);
   },
   /**
+   * İmleç galerisini uygulama içi yeni sekmede açar. Harici tarayıcı
+   * kullanılmaz: indirme olayı aynı oturumda yakalanır ve tek tıkla uygulanır.
+   */
+  cursor_store: async (event, args) => {
+    const entry = requireWindow(event);
+    let url;
+    try {
+      url = new URL(String(args?.url || "https://www.cursors-4u.com/"));
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(url.protocol)) return null;
+    createNativeTab(entry, url.toString(), true);
+    return url.toString();
+  },
+  /** Son indirilen imleç (arayüz kaçırdıysa yedek yol). */
+  cursor_download_last: async () => lastCursorDownload,
+  /**
+   * Seçili imleci **açık web sayfalarına** uygular.
+   *
+   * `insertCSS(..., { cssOrigin: "user" })` kullanılır: sayfanın CSP'si aşılmaz,
+   * `user` kaynağı sayfanın `!important` kurallarını geçer. `css === null` tüm
+   * eklenen imleç stillerini kaldırır. Yalnız gerçek web sekmeleri etkilenir;
+   * kasa (`vault:`) ve uzantı sayfaları kapsam dışıdır.
+   */
+  page_cursor: async (event, args) => {
+    requireWindow(event);
+    const css = args?.css;
+    if (css !== null && css !== undefined && (typeof css !== "string" || css.length > 1_500_000)) {
+      throw new Error("Geçersiz imleç CSS'i");
+    }
+    const rule = css
+      ? `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${css} !important; }`
+      : null;
+    let applied = 0;
+    for (const entry of windows.values()) {
+      if (entry.private) continue; // özel pencere imleç stilini paylaşmaz
+      for (const label of entry.tabs.labels()) {
+        const page = entry.tabs.webContentsOf(label);
+        if (!page || page.isDestroyed()) continue;
+        const previous = pageCursorKeys.get(page.id);
+        try {
+          if (!rule) {
+            if (previous) {
+              pageCursorKeys.delete(page.id);
+              await page.removeInsertedCSS(previous).catch(() => {});
+            }
+            continue;
+          }
+          const key = await page.insertCSS(rule, { cssOrigin: "user" });
+          if (previous) await page.removeInsertedCSS(previous).catch(() => {});
+          pageCursorKeys.set(page.id, key);
+          applied += 1;
+        } catch {
+          /* sayfa kapanmış veya CSS reddedilmiş: diğer sekmelere devam */
+        }
+      }
+    }
+    return applied;
+  },
+  /**
    * Native hover kartı: ayrı şeffaf pencere. Sayfanın `WebContentsView`'i
    * görünür kalır (`setVisible(false)` yok).
    */
@@ -2935,6 +3038,15 @@ ipcMain.on("cn:ytdlp-download", (event, payload) => {
 
 app.whenReady().then(async () => {
   const mainSession = sharedTabSession();
+  // İmleç galerisinden indirilen .cur/.png/.svg/.gif dosyaları arayüze düşer.
+  // (Test koşumundaki sahte oturumlarda `on` bulunmayabilir.)
+  if (typeof mainSession.on === "function") {
+    mainSession.on("will-download", (_event, item) => {
+      item.once("done", (_doneEvent, state) => {
+        if (state === "completed") rememberCursorDownload(item);
+      });
+    });
+  }
   // Uzantı sayfaları/popup'ları ve servis çalışanları hata verirse panele
   // konsol bilgisi olarak yansıtılır.
   app.on("web-contents-created", (_event, contents) => watchExtensionHealth(contents));
@@ -2975,13 +3087,13 @@ app.whenReady().then(async () => {
       if (!entry) throw new Error("Sekmenin penceresi bulunamadı");
       return createNativeTab(entry, details.url || "about:blank", details.active !== false);
     },
-    selectTab: (contents) => {
-      const entry = entryForContents(contents);
+    selectTab: (contents, browserWindow) => {
+      const entry = entryForContents(contents) || [...windows.values()].find((item) => item.win === browserWindow);
       const label = entry?.tabs.labelOf(contents);
       if (label) emit("tab-event", { label, kind: "selected", url: contents.getURL(), title: "" }, entry.label);
     },
-    removeTab: (contents) => {
-      const entry = entryForContents(contents);
+    removeTab: (contents, browserWindow) => {
+      const entry = entryForContents(contents) || [...windows.values()].find((item) => item.win === browserWindow);
       const label = entry?.tabs.labelOf(contents);
       if (label) entry.tabs.close(label);
     },

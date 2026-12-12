@@ -97,7 +97,7 @@ check("yeni sekme: bağlantı ve indirme metni", home.includes("Tor Ağına Bağ
 
 check("kart: şeffaf/çerçevesiz/odak çalmayan pencere", /transparent:\s*true/.test(main) && /frame:\s*false/.test(main) && /focusable:\s*false/.test(main));
 check("kart: her zaman üstte + görev çubuğunda yok", main.includes('setAlwaysOnTop(true, "floating")') && /skipTaskbar:\s*true/.test(main));
-check("kart: tıklamalar arkaya geçer", main.includes("setIgnoreMouseEvents(true"));
+check("kart: tıklamalar arkaya geçer", main.includes("setIgnoreMouseEvents(true") && !main.includes("setIgnoreMouseEvents(true, { forward: true })"));
 check("kart: odak çalmadan gösterilir", main.includes("showInactive()"));
 check("kart: yeniden yüklemeden güncellenir", main.includes("__cnTabCard") && !/tabCardWindow[\s\S]{0,200}\.loadURL\([\s\S]{0,80}showTabCard/.test(main));
 check("kart: sekme hover'ı arka görünümü gizlemez", !/setVisible\(false\)/.test(strip) && !/tabCardWindow[\s\S]{0,500}setVisible/.test(main));

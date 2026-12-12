@@ -194,6 +194,11 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
     tabStrip.includes("hostOf(card.tab.url)") && tabStrip.includes("audible") && tabStrip.includes("memoryMB"),
   );
   check(
+    "hover kartı: 150 ms açılış / 120 ms kapanış debounce",
+    /HOVER_OPEN_MS = 150/.test(tabStrip) && /HOVER_CLOSE_MS = 120/.test(tabStrip),
+  );
+  check("hover kartı: sekmenin hemen altında (bottom + 6px)", tabStrip.includes("rect.bottom + 6"));
+  check(
     "oynatıcı: did-finish-load + did-navigate-in-page enjeksiyonu",
     main.includes("attachYouTubeDownloader(contents)") &&
       main.includes('contents.on("did-finish-load", run)') &&

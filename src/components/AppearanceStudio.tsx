@@ -1,11 +1,12 @@
-import { ImagePlus, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Wallpaper } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ImagePlus, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Upload, Wallpaper } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ADVANCED_SPECS,
   APPEARANCE_OPTION_COUNT,
   APPEARANCE_TABS,
   APPEARANCE_TAB_COUNTS,
   BACKGROUND_GRADIENTS,
+  CURSOR_CATEGORIES,
   CURSOR_OPTIONS,
   DEFAULT_APPEARANCE,
   FONT_OPTIONS,
@@ -13,13 +14,22 @@ import {
   PATTERN_OPTIONS,
   RANGES,
   TEXTURE_OPTIONS,
+  cursorCss,
   THEME_PACKS,
   packColors,
   type AdvancedSpec,
   type AppearanceSettings,
   type AppearanceTabId,
+  type CursorOption,
   type FontId,
 } from "../lib/appearance";
+import {
+  applyPageCursor,
+  lastCursorDownload,
+  onCursorDownload,
+  openCursorStore,
+  type CursorDownload,
+} from "../lib/bridge";
 import { cn } from "../lib/utils";
 import { Segmented } from "./Segmented";
 
@@ -46,6 +56,82 @@ type AppearanceStudioProps = {
  */
 export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceStudioProps) {
   const [tab, setTab] = useState<AppearanceTabId>("themes");
+  const [cursorCategory, setCursorCategory] = useState("Tümü");
+  const [cursorNotice, setCursorNotice] = useState<string | null>(null);
+  const [downloadedCursor, setDownloadedCursor] = useState<CursorDownload | null>(null);
+
+  // Ana süreçte biten imleç indirmesi arayüze düşer; kullanıcı tek tıkla uygular.
+  useEffect(() => onCursorDownload((item) => setDownloadedCursor(item)), []);
+
+  /**
+   * İmleci hem arayüze (onChange → normalize + CSS) hem açık web sayfalarına
+   * uygular. `cursorCss` "auto" ise sayfalardaki zorlama kaldırılır.
+   */
+  const applyCursorEverywhere = (patch: Partial<AppearanceSettings>) => {
+    const next = { ...appearance, ...patch };
+    onChange(patch);
+    const css = cursorCss(next);
+    void applyPageCursor(css === "auto" ? null : css).catch(() => {
+      /* web sekmesi yoksa veya masaüstü değilse sessizce geç */
+    });
+  };
+
+  const pickCursor = (option: CursorOption) => {
+    setCursorNotice(null);
+    // Galeri seçimi özel adresi de devre dışı bırakır; aksi hâlde eski URL
+    // `cursorCss` içinde galeri imlecini gölgelerdi.
+    applyCursorEverywhere({ cursorStyle: option.id, cursorFile: "", cursorName: "", cursorUrl: "" });
+  };
+
+  const chooseFile = async (file: File | null) => {
+    if (!file) return;
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!["cur", "png", "svg", "gif"].includes(extension)) {
+      setCursorNotice("Yalnızca .cur, .png, .svg ve .gif dosyaları yüklenebilir.");
+      return;
+    }
+    if (file.size > 600_000) {
+      setCursorNotice("İmleç dosyası çok büyük (en fazla 600 KB).");
+      return;
+    }
+    try {
+      const dataUrl = await readAsDataUrl(file);
+      const mime = extension === "svg" ? "image/svg+xml" : extension === "cur" ? "image/x-icon" : `image/${extension}`;
+      const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      applyCursorEverywhere({ cursorFile: `data:${mime};base64,${base64}`, cursorName: file.name });
+      setCursorNotice(`“${file.name}” imleci arayüze ve web sayfalarına uygulandı.`);
+    } catch {
+      setCursorNotice("Dosya okunamadı; başka bir imleç deneyin.");
+    }
+  };
+
+  const useDownloaded = async () => {
+    const item = downloadedCursor ?? (await lastCursorDownload().catch(() => null));
+    if (!item) {
+      setCursorNotice("Henüz indirilmiş bir imleç yok. “Ücretsiz İmleç Keşfet” ile başlayın.");
+      return;
+    }
+    applyCursorEverywhere({ cursorFile: item.dataUrl, cursorName: item.name });
+    setCursorNotice(`“${item.name}” indirilen imleç olarak uygulandı.`);
+  };
+
+  const exploreCursors = async (url = "https://www.cursors-4u.com/") => {
+    const opened = await openCursorStore(url).catch(() => null);
+    setCursorNotice(
+      opened
+        ? "İmleç galerisi yeni sekmede açıldı. Bir imleç indirin; burada “İndirileni uygula” düğmesi belirecek."
+        : "İmleç galerisi açılamadı; adresi adres çubuğuna yazabilirsiniz.",
+    );
+  };
+
+  const clearCustomCursor = () => {
+    setCursorNotice(null);
+    applyCursorEverywhere({ cursorFile: "", cursorName: "" });
+  };
+
+  const shownCursors = CURSOR_OPTIONS.filter(
+    (item) => cursorCategory === "Tümü" || item.category === cursorCategory,
+  );
 
   return (
     <div className="flex flex-col gap-3" data-appearance-studio>
@@ -527,27 +613,160 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
           />
 
           <SubTitle icon={Sparkles} text={`İmleç (${CURSOR_OPTIONS.length})`} />
-          <Segmented
-            options={CURSOR_OPTIONS.map((item) => ({ value: item.id, label: item.label }))}
-            value={appearance.cursorStyle}
-            onChange={(value) => onChange({ cursorStyle: value as AppearanceSettings["cursorStyle"] })}
-            columns={4}
-            label="İmleç biçimi"
-          />
+
+          {/* Kategori filtreleri: 35+ hazır imleç dokuz grupta toplanır. */}
+          <div className="flex flex-wrap gap-1" role="group" aria-label="İmleç kategorileri">
+            {CURSOR_CATEGORIES.map((category) => {
+              const active = cursorCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCursorCategory(category)}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[calc(9.5px*var(--cn-text))] font-medium transition-colors",
+                    active ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-ink/6 text-inkmuted hover:bg-ink/10",
+                  )}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Görsel galeri: her seçenek gerçek imleç önizlemesi taşır. */}
+          <div className="grid grid-cols-4 gap-1.5" data-cursor-gallery aria-label="İmleç galerisi">
+            {shownCursors.map((item) => {
+              const active = appearance.cursorStyle === item.id && !appearance.cursorFile && !appearance.cursorUrl;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-cursor-id={item.id}
+                  onClick={() => pickCursor(item)}
+                  title={`${item.category} · ${item.label}`}
+                  className={cn(
+                    "flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition-colors",
+                    active ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-ink/5 text-inkmuted hover:bg-ink/10",
+                  )}
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-md bg-white/70" data-cursor-preview>
+                    {item.preview ? (
+                      <img
+                        src={item.preview}
+                        alt=""
+                        draggable={false}
+                        className="max-h-6 max-w-6"
+                        style={{ cursor: item.css }}
+                      />
+                    ) : (
+                      <span className="text-[15px] leading-none" aria-hidden>
+                        {item.id === "pointer" ? "☝" : "↖"}
+                      </span>
+                    )}
+                  </span>
+                  <span className="w-full truncate text-[calc(9px*var(--cn-text))] font-medium">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <Slider
             label="İmleç boyu"
             value={appearance.cursorSize}
             range={RANGES.cursorSize}
             step={1}
             unit="px"
-            onChange={(value) => onChange({ cursorSize: value })}
+            onChange={(value) => applyCursorEverywhere({ cursorSize: value })}
           />
+
+          {/* Kendi dosyasını yükleme: .cur / .png / .svg / .gif → data URL */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent/12 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-semibold text-accent transition-colors hover:bg-accent/20">
+              <Upload size={12} strokeWidth={1.7} />
+              Kendi imlecini yükle
+              <input
+                type="file"
+                accept=".cur,.png,.svg,.gif,image/png,image/svg+xml,image/gif"
+                aria-label="İmleç dosyası yükle"
+                className="sr-only"
+                onChange={(event) => {
+                  void chooseFile(event.target.files?.[0] ?? null);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => void exploreCursors()}
+              className="flex items-center gap-1.5 rounded-lg bg-ink/6 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-ink/10"
+            >
+              🌐 Ücretsiz İmleç Keşfet
+            </button>
+            <button
+              type="button"
+              aria-label="Sweezy imleç galerisi"
+              onClick={() => void exploreCursors("https://www.sweezy-cursors.com/")}
+              className="rounded-lg bg-ink/6 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-ink/10"
+            >
+              ✨ Sweezy
+            </button>
+            {appearance.cursorFile ? (
+              <button
+                type="button"
+                onClick={clearCustomCursor}
+                className="rounded-lg bg-red-500/10 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-red-500 transition-colors hover:bg-red-500/15"
+              >
+                Yüklenen imleci kaldır
+              </button>
+            ) : null}
+          </div>
+
+          {appearance.cursorFile ? (
+            <div className="flex items-center gap-2 rounded-lg bg-ink/5 px-2 py-1.5">
+              <img src={appearance.cursorFile} alt="" className="h-5 w-5 shrink-0 object-contain" />
+              <span className="min-w-0 flex-1 truncate text-[calc(10px*var(--cn-text))] text-inkmuted">
+                {appearance.cursorName || "Yüklenen imleç"}
+              </span>
+              <span className="shrink-0 rounded-full bg-emerald-500/12 px-1.5 py-px text-[calc(9px*var(--cn-text))] font-semibold text-emerald-600">
+                etkin
+              </span>
+            </div>
+          ) : null}
+
+          {downloadedCursor && !appearance.cursorFile ? (
+            <button
+              type="button"
+              onClick={() => void useDownloaded()}
+              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/12 px-2 py-1.5 text-left text-[calc(10.5px*var(--cn-text))] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20"
+            >
+              <ImagePlus size={12} strokeWidth={1.7} />
+              İndirileni uygula: {downloadedCursor.name}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void useDownloaded()}
+              className="text-left text-[calc(9.5px*var(--cn-text))] font-medium text-inkmuted underline-offset-2 hover:text-accent hover:underline"
+            >
+              Son indirilen imleci uygula
+            </button>
+          )}
+
+          {cursorNotice ? (
+            <p role="status" className="rounded-lg bg-accent/8 px-2 py-1.5 text-[calc(9.5px*var(--cn-text))] leading-relaxed text-inkmuted">
+              {cursorNotice}
+            </p>
+          ) : null}
+
           <TextField
             label="Özel imleç"
             value={appearance.cursorUrl}
             placeholder="https://…/imlec.cur veya .png"
             ariaLabel="Özel imleç adresi"
-            onChange={(value) => onChange({ cursorUrl: value })}
+            onChange={(value) => applyCursorEverywhere({ cursorUrl: value })}
           />
 
           <SubTitle icon={Shapes} text="Şekil, boyut ve efekt" />
@@ -883,6 +1102,16 @@ function Panel({
       {children}
     </div>
   );
+}
+
+/** Yerel imleç dosyasını data URL'ye çevirir (60 KB'lık tipik .cur dosyaları için yeterli). */
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+    reader.readAsDataURL(file);
+  });
 }
 
 function SubTitle({ icon: Icon, text }: { icon: typeof Palette; text: string }) {

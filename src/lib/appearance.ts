@@ -120,16 +120,24 @@ export type PageTransition =
   | "swing"
   | "drop"
   | "unfold";
-/** İmleç biçimi. */
-export type CursorStyle =
-  | "default"
-  | "pointer"
-  | "dot"
-  | "ring"
-  | "crosshair"
-  | "pixel"
-  | "triangle"
-  | "glow";
+/**
+ * İmleç biçimi kimliği.
+ *
+ * Sekiz hazır değerle sınırlı değildir: `CURSOR_OPTIONS` galerisindeki tüm
+ * kimlikler (35+ kategori) ve kullanıcı yüklemesi geçerlidir.
+ */
+export type CursorStyle = string;
+
+/** Galerideki tek bir imleç: CSS değeri + görsel önizleme. */
+export type CursorOption = {
+  id: string;
+  label: string;
+  category: string;
+  /** `cursor` özelliğine yazılan güvenli değer. */
+  css: string;
+  /** Galeri kartındaki görsel (data URL veya boş). */
+  preview: string;
+};
 /** Sekme biçimi. */
 export type TabStyle = "rounded" | "square" | "pill";
 /** Sekme şeridi konumu (yerleşimle senkron). */
@@ -188,6 +196,10 @@ export type AppearanceCursor = {
   cursorSize: number;
   /** Özel imleç adresi (`url(...)`), boşsa kullanılmaz. */
   cursorUrl: string;
+  /** Kullanıcının yüklediği imleç dosyası (data URL, .cur/.png/.svg/.gif). */
+  cursorFile: string;
+  /** Yüklenen dosyanın görünen adı. */
+  cursorName: string;
 };
 
 /**
@@ -388,7 +400,7 @@ function imageValue(raw: unknown): string {
   const text = String(raw ?? "").trim();
   if (!text) return "none";
   // Tırnak ve parantezler CSS'i bozmasın.
-  return `url("${text.replace(/["\\]/g, "").replace(/[()]/g, "%28").slice(0, 2000)}")`;
+  return `url("${text.replace(/["\]/g, "").replace(/[()]/g, "%28").slice(0, 2000)}")`;
 }
 
 /** Gelişmiş ayarları CSS değişkenlerine çevirir. */
@@ -643,15 +655,171 @@ export const BACKGROUND_GRADIENTS: { id: string; label: string; stops: [string, 
   { id: "rose", label: "Gül", stops: ["#ffe1e6", "#ffb0c0", "#9c3f57"] },
 ];
 
-export const CURSOR_OPTIONS: { id: CursorStyle; label: string; css: string }[] = [
-  { id: "default", label: "Varsayılan", css: "auto" },
-  { id: "pointer", label: "El", css: "pointer" },
-  { id: "dot", label: "Nokta", css: "crosshair" },
-  { id: "ring", label: "Halka", css: "cell" },
-  { id: "crosshair", label: "Artı", css: "crosshair" },
-  { id: "pixel", label: "Piksel", css: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect x='6' y='6' width='4' height='4' fill='%23ffffff' stroke='%23111' stroke-width='1'/></svg>\") 8 8, auto" },
-  { id: "triangle", label: "Üçgen", css: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18'><path d='M2 2 L16 2 L9 16 Z' fill='%23ffffff' stroke='%23111' stroke-width='1'/></svg>\") 2 2, auto" },
-  { id: "glow", label: "Işıltı", css: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><circle cx='10' cy='10' r='5' fill='none' stroke='%23ffffff' stroke-width='2'/><circle cx='10' cy='10' r='1.6' fill='%23111'/></svg>\") 10 10, auto" },
+/**
+ * İmleç çizimi: SVG'yi data URL'ye çevirir. `encodeURIComponent` sayesinde
+ * `#`, `<` ve `"` CSS `url("…")` içinde güvenli kalır.
+ */
+const cursorArt = (body: string, size = 24, hot = "2 2") => {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 ${size} ${size}'>${body}</svg>`;
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return { preview: url, css: `url("${url}") ${hot}, auto` };
+};
+
+/** Klasik sekiz imleç (eski kayıtlar bozulmadan korunur). */
+const CLASSIC_CURSORS: CursorOption[] = [
+  { id: "default", label: "Varsayılan", category: "Klasik", css: "auto", preview: "" },
+  { id: "pointer", label: "El", category: "Klasik", css: "pointer", preview: "" },
+  {
+    id: "dot",
+    label: "Nokta",
+    category: "Klasik",
+    ...cursorArt("<circle cx='12' cy='12' r='3' fill='#ffffff' stroke='#111111' stroke-width='1.5'/>", 24, "12 12"),
+  },
+  {
+    id: "ring",
+    label: "Halka",
+    category: "Klasik",
+    ...cursorArt("<circle cx='12' cy='12' r='7' fill='none' stroke='#ffffff' stroke-width='2'/><circle cx='12' cy='12' r='1.5' fill='#111111'/>", 24, "12 12"),
+  },
+  {
+    id: "crosshair",
+    label: "Artı",
+    category: "Klasik",
+    ...cursorArt("<path d='M12 2v7M12 15v7M2 12h7M15 12h7' stroke='#ffffff' stroke-width='2'/><circle cx='12' cy='12' r='1.5' fill='#111111'/>", 24, "12 12"),
+  },
+  {
+    id: "pixel",
+    label: "Piksel",
+    category: "Klasik",
+    ...cursorArt("<path d='M2 2h4v4h4v4h4v4H6V6H2z' fill='#ffffff' stroke='#111111' stroke-width='1'/>", 24),
+  },
+  {
+    id: "triangle",
+    label: "Üçgen",
+    category: "Klasik",
+    ...cursorArt("<path d='M3 2 L21 2 L12 21 Z' fill='#ffffff' stroke='#111111' stroke-width='1.2'/>", 24),
+  },
+  {
+    id: "glow",
+    label: "Işıltı",
+    category: "Klasik",
+    ...cursorArt("<circle cx='12' cy='12' r='6' fill='none' stroke='#ffffff' stroke-width='2'/><circle cx='12' cy='12' r='2' fill='#111111'/>", 24, "12 12"),
+  },
+];
+
+const NEON_CURSORS: CursorOption[] = [
+  ["neon-siber", "Siber Yeşil", "#39ff14"],
+  ["neon-mor", "Neon Mor", "#c084fc"],
+  ["neon-pembe", "Neon Pembe", "#ff4fd8"],
+  ["neon-mavi", "Buz Mavisi", "#38bdf8"],
+  ["neon-turuncu", "Turuncu Hat", "#fb923c"],
+].map(([id, label, color]) => ({
+  id,
+  label,
+  category: "Neon Siber",
+  ...cursorArt(
+    `<path d='M12 2v7M12 15v7M2 12h7M15 12h7' stroke='${color}' stroke-width='2.4'/><circle cx='12' cy='12' r='2' fill='none' stroke='${color}' stroke-width='1.4'/><circle cx='12' cy='12' r='.8' fill='${color}'/>`,
+    24,
+    "12 12",
+  ),
+}));
+
+const PIRATE_CURSORS: CursorOption[] = [
+  {
+    id: "pirate-sword",
+    label: "Korsan Kılıcı",
+    category: "Korsan",
+    ...cursorArt("<path d='M4 20 L19 5 L21 7 L6 22 Z' fill='#f8fafc' stroke='#78350f' stroke-width='1.2'/><path d='M3 17 L8 22' stroke='#b45309' stroke-width='2.4'/>"),
+  },
+  {
+    id: "pirate-hook",
+    label: "Kanca",
+    category: "Korsan",
+    ...cursorArt("<path d='M5 21V8a5 5 0 0 1 10 0v3a3 3 0 0 0 5 0' fill='none' stroke='#e2e8f0' stroke-width='2.6' stroke-linecap='round'/><path d='M18 8l3 3-3 3' fill='none' stroke='#e2e8f0' stroke-width='2'/>"),
+  },
+  {
+    id: "pirate-skull",
+    label: "Kurukafa",
+    category: "Korsan",
+    ...cursorArt("<path d='M7 10a5 5 0 0 1 10 0v4l-2 2v3h-2v-2h-2v2H9v-3l-2-2z' fill='#f8fafc' stroke='#0f172a' stroke-width='1.2'/><circle cx='10' cy='11' r='1.2' fill='#0f172a'/><circle cx='14' cy='11' r='1.2' fill='#0f172a'/>"),
+  },
+  {
+    id: "pirate-compass",
+    label: "Pusula",
+    category: "Korsan",
+    ...cursorArt("<circle cx='12' cy='12' r='8' fill='#0f172a' stroke='#f59e0b' stroke-width='1.6'/><path d='M12 5l2 7-2 7-2-7z' fill='#f8fafc'/><circle cx='12' cy='12' r='1.3' fill='#f59e0b'/>", 24, "12 12"),
+  },
+];
+
+const GAME_CURSORS: CursorOption[] = [
+  ["game-classic", "Klasik Nişangâh", "<circle cx='12' cy='12' r='8' fill='none' stroke='#22d3ee' stroke-width='1.5'/><path d='M12 1v5M12 18v5M1 12h5M18 12h5' stroke='#22d3ee' stroke-width='1.5'/>"],
+  ["game-dot", "Kırmızı Nokta", "<circle cx='12' cy='12' r='6' fill='none' stroke='#ef4444' stroke-width='1.6'/><circle cx='12' cy='12' r='2.3' fill='#ef4444'/>"],
+  ["game-chevron", "Hedef Ok", "<path d='M4 4l16 8-7 2-2 7z' fill='#f8fafc' stroke='#0f172a' stroke-width='1.2'/>"],
+  ["game-brackets", "Köşe Kilit", "<path d='M3 8V3h5M21 8V3h-5M3 16v5h5M21 16v5h-5' fill='none' stroke='#a3e635' stroke-width='2'/><circle cx='12' cy='12' r='2' fill='#a3e635'/>"],
+  ["game-diamond", "Elmas Hedef", "<path d='M12 3l6 9-6 9-6-9z' fill='none' stroke='#f472b6' stroke-width='1.8'/><circle cx='12' cy='12' r='1.8' fill='#f472b6'/>"],
+].map(([id, label, body]) => ({ id, label, category: "Oyun Nişangâhı", ...cursorArt(body, 24, "12 12") }));
+
+const RETRO_CURSORS: CursorOption[] = [
+  ["retro-arrow", "Piksel Ok", "#fef08a", "<path d='M2 2h4v4h4v4h4v4H6V6H2z' fill='%COLOR%' stroke='#111827' stroke-width='1'/>"],
+  ["retro-hand", "Piksel El", "#fca5a5", "<path d='M8 21V9h3V6h3v3h3v3h2v6a3 3 0 0 1-3 3z' fill='%COLOR%' stroke='#111827' stroke-width='1'/>"],
+  ["retro-star", "Piksel Yıldız", "#fde047", "<path d='M12 2l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z' fill='%COLOR%' stroke='#111827' stroke-width='1'/>"],
+  ["retro-heart", "Piksel Kalp", "#fb7185", "<path d='M12 21L3 12a5 5 0 0 1 9-3 5 5 0 0 1 9 3z' fill='%COLOR%' stroke='#111827' stroke-width='1'/>"],
+  ["retro-skull", "Piksel Kurukafa", "#e5e7eb", "<path d='M6 9a6 6 0 0 1 12 0v5l-2 2v3h-2v-2h-4v2H8v-3l-2-2z' fill='%COLOR%' stroke='#111827' stroke-width='1'/><rect x='9' y='10' width='2' height='2' fill='#111827'/><rect x='13' y='10' width='2' height='2' fill='#111827'/>"],
+].map(([id, label, color, body]) => ({ id, label, category: "Retro Piksel", ...cursorArt(String(body).replace(/%COLOR%/g, String(color)), 24) }));
+
+const GLASS_CURSORS: CursorOption[] = [
+  ["glass-ring", "Cam Halka", "<circle cx='12' cy='12' r='8' fill='rgba(255,255,255,.18)' stroke='#f8fafc' stroke-width='1.6'/><circle cx='12' cy='12' r='2' fill='#f8fafc'/>"],
+  ["glass-diamond", "Cam Elmas", "<path d='M12 3l7 9-7 9-7-9z' fill='rgba(255,255,255,.18)' stroke='#f8fafc' stroke-width='1.6'/>"],
+  ["glass-dot", "Cam Nokta", "<circle cx='12' cy='12' r='4' fill='rgba(255,255,255,.25)' stroke='#f8fafc' stroke-width='1.4'/><circle cx='12' cy='12' r='1' fill='#f8fafc'/>"],
+  ["glass-cross", "Cam Artı", "<path d='M12 3v18M3 12h18' stroke='rgba(255,255,255,.55)' stroke-width='5'/><path d='M12 3v18M3 12h18' stroke='#f8fafc' stroke-width='1.4'/>"],
+].map(([id, label, body]) => ({ id, label, category: "Minimalist Cam", ...cursorArt(body, 24, "12 12") }));
+
+const GLITTER_CURSORS: CursorOption[] = [
+  ["glitter-star", "Işıltılı Yıldız", "<path d='M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' fill='#fef9c3' stroke='#f59e0b' stroke-width='1'/>"],
+  ["glitter-spark", "Kıvılcım", "<path d='M12 2v20M4 8l16 8M20 8L4 16' stroke='#fef08a' stroke-width='1.8' stroke-linecap='round'/><circle cx='12' cy='12' r='2' fill='#ffffff'/>"],
+  ["glitter-trail", "İz Bırakan", "<circle cx='7' cy='5' r='1.3' fill='#f0abfc'/><circle cx='12' cy='9' r='1.6' fill='#f0abfc'/><circle cx='15' cy='14' r='1.9' fill='#f0abfc'/><circle cx='19' cy='19' r='2.2' fill='#f0abfc'/>"],
+  ["glitter-heart", "Işıltılı Kalp", "<path d='M12 21L3 12a5 5 0 0 1 9-3 5 5 0 0 1 9 3z' fill='#f9a8d4' stroke='#fdf2f8' stroke-width='1'/><circle cx='8' cy='9' r='1' fill='#ffffff'/>"],
+].map(([id, label, body]) => ({ id, label, category: "Işıltılı İz", ...cursorArt(body, 24, "12 12") }));
+
+const CUTE_CURSORS: CursorOption[] = [
+  ["cute-paw", "Kedi Patisi", "<circle cx='8' cy='8' r='2.2' fill='#fbcfe8'/><circle cx='16' cy='8' r='2.2' fill='#fbcfe8'/><circle cx='5' cy='13' r='2' fill='#fbcfe8'/><circle cx='19' cy='13' r='2' fill='#fbcfe8'/><path d='M12 12c-4 0-6 3-6 5a6 6 0 0 0 12 0c0-2-2-5-6-5z' fill='#f472b6'/>"],
+  ["cute-cat", "Kedi Yüzü", "<path d='M4 9l2-6 4 4h4l4-4 2 6v7a6 6 0 0 1-12 0z' fill='#fbcfe8' stroke='#9d174d' stroke-width='1'/><circle cx='9' cy='12' r='1.2' fill='#9d174d'/><circle cx='15' cy='12' r='1.2' fill='#9d174d'/><path d='M10 16h4' stroke='#9d174d' stroke-width='1.2'/>"],
+  ["cute-fish", "Balık", "<path d='M3 12s4-6 10-6 8 6 8 6-4 6-8 6S3 12 3 12z' fill='#7dd3fc' stroke='#0369a1' stroke-width='1'/><circle cx='8' cy='11' r='1.2' fill='#0369a1'/><path d='M18 12l4-3v6z' fill='#38bdf8'/>"],
+  ["cute-heart", "Sevimli Kalp", "<path d='M12 21L3 12a5 5 0 0 1 9-3 5 5 0 0 1 9 3z' fill='#fb7185' stroke='#9f1239' stroke-width='1'/><circle cx='8' cy='9' r='1.4' fill='#ffe4e6'/>"],
+].map(([id, label, body]) => ({ id, label, category: "Kedi / Sevimli", ...cursorArt(body, 24, "12 12") }));
+
+const LASER_CURSORS: CursorOption[] = [
+  ["laser-kirmizi", "Lazer Kırmızı", "#ef4444"],
+  ["laser-mavi", "Lazer Mavi", "#3b82f6"],
+  ["laser-yesil", "Lazer Yeşil", "#22c55e"],
+  ["laser-mor", "Lazer Mor", "#a855f7"],
+].map(([id, label, color]) => ({
+  id,
+  label,
+  category: "Lazer Kılıcı",
+  ...cursorArt(
+    `<path d='M2 20L20 2' stroke='${color}' stroke-width='6' stroke-linecap='round' opacity='.25'/><path d='M2 20L20 2' stroke='#f8fafc' stroke-width='2.2' stroke-linecap='round'/><circle cx='2' cy='20' r='1.5' fill='${color}'/>`,
+    24,
+  ),
+}));
+
+/** 35'ten fazla hazır imleç; kategoriler arayüzde filtrelenir. */
+export const CURSOR_OPTIONS: CursorOption[] = [
+  ...CLASSIC_CURSORS,
+  ...NEON_CURSORS,
+  ...PIRATE_CURSORS,
+  ...GAME_CURSORS,
+  ...RETRO_CURSORS,
+  ...GLASS_CURSORS,
+  ...GLITTER_CURSORS,
+  ...CUTE_CURSORS,
+  ...LASER_CURSORS,
+];
+
+/** Galeri filtreleri (ilk sekme tümünü gösterir). */
+export const CURSOR_CATEGORIES: string[] = [
+  "Tümü",
+  ...Array.from(new Set(CURSOR_OPTIONS.map((item) => item.category))),
 ];
 
 export const PAGE_TRANSITIONS: { id: PageTransition; label: string; frames: string }[] = [
@@ -743,6 +911,8 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   cursorStyle: "default",
   cursorSize: 18,
   cursorUrl: "",
+  cursorFile: "",
+  cursorName: "",
   ...ADVANCED_DEFAULTS,
 };
 
@@ -791,6 +961,18 @@ function pickNumber(value: unknown, fallback: number, range: readonly [number, n
   if (!Number.isFinite(parsed)) return fallback;
   const [min, max] = range;
   return Math.round(Math.min(max, Math.max(min, parsed)) * 100) / 100;
+}
+
+/** Yüklenen imleç: yalnız gömülü (base64) görsel kabul edilir. */
+export const MAX_CURSOR_FILE_CHARS = 1_500_000;
+const CURSOR_DATA_URL = /^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=\s]+$/i;
+
+function isCursorDataUrl(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    value.length <= MAX_CURSOR_FILE_CHARS &&
+    CURSOR_DATA_URL.test(value)
+  );
 }
 
 /** Bozuk/eski kayıtları güvenli varsayılana tamamlar. */
@@ -924,13 +1106,13 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
     glowStrength: pickNumber(raw.glowStrength, base.glowStrength, RANGES.glowStrength),
     glowColor: pickColor(raw.glowColor, base.glowColor),
     customCss: text(raw.customCss, base.customCss, 8000),
-    cursorStyle: oneOf<CursorStyle>(
-      raw.cursorStyle,
-      ["default", "pointer", "dot", "ring", "crosshair", "pixel", "triangle", "glow"],
-      base.cursorStyle,
-    ),
+    cursorStyle: CURSOR_OPTIONS.some((item) => item.id === raw.cursorStyle)
+      ? String(raw.cursorStyle)
+      : base.cursorStyle,
     cursorSize: pickNumber(raw.cursorSize, base.cursorSize, RANGES.cursorSize),
-    cursorUrl: text(raw.cursorUrl, base.cursorUrl, 512),
+    cursorUrl: text(raw.cursorUrl, base.cursorUrl, 2048),
+    cursorFile: isCursorDataUrl(raw.cursorFile) ? String(raw.cursorFile) : "",
+    cursorName: text(raw.cursorName, base.cursorName, 120),
   };
 }
 
@@ -1071,10 +1253,34 @@ export function backgroundLayer(settings: AppearanceSettings): { color: string; 
   return { color: settings.colorWindow, image: [gradient, ...patternLayer].join(", ") };
 }
 
-/** İmleç CSS'i (özel adres varsa o kazanır). */
+/**
+ * Galeri SVG imleçlerinin çizim boyunu `cursorSize` ile ölçekler. Tarayıcılar
+ * `cursor` görsellerini yeniden boyutlandırmadığı için ölçü SVG'nin kendi
+ * `width/height` değerine yazılır; yüklenen raster dosyalar özgün boyutunda kalır.
+ */
+function sizedCursorCss(css: string, size: number): string {
+  const match = css.match(/^url\("(data:image\/svg\+xml[^"]+)"\)(.*)$/);
+  if (!match) return css;
+  const comma = match[1].indexOf(",");
+  if (comma < 0) return css;
+  try {
+    const svg = decodeURIComponent(match[1].slice(comma + 1));
+    const scaled = svg.replace(/width='\d+' height='\d+'/, `width='${size}' height='${size}'`);
+    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(scaled)}")${match[2]}`;
+  } catch {
+    return css;
+  }
+}
+
+/** İmleç CSS'i: yüklenen dosya → özel adres → galeri sırasıyla kazanır. */
 export function cursorCss(settings: AppearanceSettings): string {
-  if (settings.cursorUrl.trim()) return `url("${settings.cursorUrl.trim().replace(/"/g, "")}") 2 2, auto`;
-  return CURSOR_OPTIONS.find((item) => item.id === settings.cursorStyle)?.css ?? "auto";
+  const safeUrl = (value: string) => value.trim().replace(/["\r\n]/g, "").slice(0, MAX_CURSOR_FILE_CHARS);
+  if (settings.cursorFile && isCursorDataUrl(settings.cursorFile)) {
+    return `url("${safeUrl(settings.cursorFile)}") 2 2, auto`;
+  }
+  if (settings.cursorUrl.trim()) return `url("${safeUrl(settings.cursorUrl)}") 2 2, auto`;
+  const option = CURSOR_OPTIONS.find((item) => item.id === settings.cursorStyle);
+  return option ? sizedCursorCss(option.css, settings.cursorSize) : "auto";
 }
 
 /** Metin gölgesi / parlama CSS'i. */
@@ -1115,9 +1321,13 @@ export const TRANSITION_KEYFRAMES = PAGE_TRANSITIONS.filter((item) => item.id !=
 
 /** Kişiselleştirmeyi tamamlayan ek CSS (imleç, geçiş, özel CSS). */
 export function appearanceExtraCss(settings: AppearanceSettings): string {
+  const cursor = cursorCss(settings);
   const lines = [
-    `html, body { cursor: ${cursorCss(settings)}; }`,
-    `html a, html button, html [role="button"] { cursor: ${cursorCss(settings)}; }`,
+    // Varsayılan "auto" iken hiçbir öğeyi zorlamayız; özel/galeri imleci
+    // seçiliyse bağlantılar ve butonlar dâhil tüm arayüz aynı imleci kullanır.
+    cursor === "auto"
+      ? `html, body { cursor: auto; }`
+      : `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${cursor} !important; }`,
     `main[data-page-anim="${settings.pageTransition}"] { animation: cn-${settings.pageTransition}-in var(--cn-transition) ease-out both; }`,
     `body { text-shadow: ${textShadowCss(settings)}; }`,
     // Sekme biçimi

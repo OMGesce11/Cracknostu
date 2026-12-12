@@ -464,6 +464,10 @@ function decryptFails(seal, collection, code) {
     // Sekme hover kartı: ayrı şeffaf üst katman penceresi (Electron'a özgü).
     "tab_card_show",
     "tab_card_hide",
+    // İmleç galerisi: uygulama içi mağaza, indirilen dosya ve sayfa enjeksiyonu.
+    "cursor_store",
+    "cursor_download_last",
+    "page_cursor",
     // Sürükle-bırak: hedef pencereye ekleme veya yeni pencere açma.
     "window_tab_drop",
     // Dahili Tor: SOCKS5 algılama/başlatma ve resmî indirme sayfası.
@@ -478,6 +482,14 @@ function decryptFails(seal, collection, code) {
   ]);
   const extra = implemented.filter((name) => !commands.includes(name) && !electronOnly.has(name));
   check("komut yüzeyi: fazladan komut yok", extra.length === 0, `fazla: ${extra.join(", ")}`);
+  check(
+    "imleç: indirilen dosya arayüze bildirilir",
+    mainSrc.includes("will-download") && mainSrc.includes("rememberCursorDownload") && mainSrc.includes('emit("cursor-download"'),
+  );
+  check(
+    "imleç: web sayfalarına CSP'siz insertCSS",
+    mainSrc.includes("page.insertCSS(rule") && mainSrc.includes('cssOrigin: "user"') && mainSrc.includes("removeInsertedCSS"),
+  );
 
   for (const name of [
     "tab_sync",

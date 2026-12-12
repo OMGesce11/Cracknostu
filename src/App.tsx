@@ -77,6 +77,7 @@ import {
   torStop,
   hibernateTab,
   onEvent,
+  applyPageCursor,
   onContextAction,
   onHtmlFullscreen,
   onTabEvent,
@@ -150,7 +151,7 @@ import {
   layoutWithAi,
   type PaneRect,
 } from "./lib/split";
-import { applyAppearance } from "./lib/appearance";
+import { applyAppearance, cursorCss } from "./lib/appearance";
 import {
   normalizeCustomShortcuts,
   type CustomShortcut,
@@ -401,6 +402,24 @@ export default function App() {
   } = browser;
   const activeLabel = activeTab.label;
   const activeUrl = activeTab.url;
+  /**
+   * Özel/galeri imleci yalnız arayüzde kalmaz: açık web sayfalarına da
+   * `insertCSS` ile yazılır. Sekme sayısı veya adresi değişince tazelenir;
+   * yeni açılan sekme ve gezinmeler imleci kaybetmez.
+   */
+  useEffect(() => {
+    const css = cursorCss(appearance);
+    void applyPageCursor(css === "auto" ? null : css).catch(() => {
+      /* masaüstü dışında sessizce geç */
+    });
+  }, [
+    appearance.cursorStyle,
+    appearance.cursorSize,
+    appearance.cursorFile,
+    appearance.cursorUrl,
+    browser.tabs.length,
+    activeUrl,
+  ]);
   /**
    * Dahili sayfa (`cracknostu://…`, `chrome://…`) kimliği.
    *

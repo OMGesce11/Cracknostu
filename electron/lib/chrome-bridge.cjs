@@ -7,10 +7,13 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
   const { ElectronChromeExtensions } = require("electron-chrome-extensions");
   const { ipcMain, webContents } = electron;
   const bridge = new ElectronChromeExtensions({
+    // Lisans bildirimi: electron-chrome-extensions 4.10 çalışma zamanında bu
+    // alanı denetlemez; alan API sözleşmesi ve GPL-3.0 uyumluluğu için durur.
+    license: "GPL-3.0",
     session,
     createTab: async (details) => createTab(details, session),
-    selectTab,
-    removeTab,
+    selectTab: (tab, browserWindow) => selectTab(tab, browserWindow),
+    removeTab: (tab, browserWindow) => removeTab(tab, browserWindow),
     createWindow: async (details) => createWindow(details, session),
     removeWindow: (win) => { if (!win.isDestroyed()) win.close(); },
     requestPermissions: async (_extension, permissions) => {
@@ -139,6 +142,8 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     workers.add(worker);
     worker.ipc.handle(channel, mediaStreamId);
   });
+  // Uzantı API'lerinin tamamı bu ortak oturumda çalışır. Sekme yaşam döngüsü
+  // çağrıları main.cjs'ten `bridge.addTab/selectTab/removeTab` ile yapılır.
   const preload = path.join(__dirname, "..", "extension-capture-preload.cjs");
   session.registerPreloadScript({ id: "cn-extension-frame-capture", type: "frame", filePath: preload });
   session.registerPreloadScript({ id: "cn-extension-worker-capture", type: "service-worker", filePath: preload });
