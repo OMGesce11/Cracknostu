@@ -41,7 +41,7 @@ function processIndex(metrics) {
       pid,
       type: String(item?.type || ""),
       name: String(item?.name || ""),
-      workingSetMB: toMb(memory.workingSetSize),
+      workingSetMB: toMb(memory.workingSetSize ?? memory.residentSet ?? memory.private),
       peakSetMB: toMb(memory.peakWorkingSetSize),
       privateMB: toMb(memory.privateBytes ?? memory.private),
     });
@@ -56,18 +56,33 @@ function processIndex(metrics) {
  *   `audible`, `muted`, `sleeping`).
  * @param {Map<number, object>} [index] `processIndex()` çıktısı.
  */
+/**
+ * `webContents.getProcessMemoryInfo()` çıktısı sürüme göre `residentSet`,
+ * `workingSetSize`, `private` veya `shared` alanlarını döndürür. Özel + paylaşılan
+ * ayrı geldiğinde toplam kullanılır; tek başına en büyük alan yedektir.
+ */
+function ownMemoryMB(own) {
+  const value = (name) => {
+    const number = Number(own?.[name]);
+    return Number.isFinite(number) && number > 0 ? number : 0;
+  };
+  const resident = value("residentSet") || value("workingSetSize");
+  if (resident) return toMb(resident);
+  const privateKB = value("privateBytes") || value("private");
+  const sharedKB = value("shared");
+  if (privateKB || sharedKB) return toMb(privateKB + sharedKB);
+  return 0;
+}
+
 function normalize(input, index) {
   const label = String(input?.label || "");
   const pid = Number.isInteger(input?.pid) ? input.pid : null;
   const own = input?.memory || {};
   const process = pid && index ? index.get(pid) : null;
 
-  // Sıra: sürecin çalışma kümesi → sekmenin özel belleği → paylaşılan.
-  // Hiçbiri yoksa 0 döner; kart "ölçülemedi" der, uydurma sayı göstermez.
-  const memoryMB =
-    (process && process.workingSetMB) ||
-    toMb(own.workingSetSize ?? own.residentSet ?? own.private ?? own.shared) ||
-    0;
+  // Sıra: sürecin çalışma kümesi → sekmenin kendi ölçümü. Hiçbiri yoksa 0
+  // döner; kart gerçek değer yoksa "ölçülemedi" der, uydurma sayı göstermez.
+  const memoryMB = (process && process.workingSetMB) || ownMemoryMB(own) || 0;
 
   return {
     label,

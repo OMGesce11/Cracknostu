@@ -216,6 +216,13 @@ function isStoreUrl(url) {
     return false;
   }
 }
+
+/** İmleç galerisi alan adları (içerik betiği ve indirme doğrulaması). */
+const CURSOR_SITE_HOSTS = ["sweezy-cursors.com", "cursors-4u.com"];
+function isCursorSiteHost(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  return CURSOR_SITE_HOSTS.some((base) => host === base || host.endsWith(`.${base}`));
+}
 const seal = createSeal({
   dir: path.join(dataDir(), "seal"),
   secureStore: {
@@ -261,6 +268,14 @@ const tabBundleFor = (url) => {
   const youtube = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(String(url || ""));
   const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube });
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
+  // İmleç galerileri: kartların yanına "⚡ Cracknostu İmleci Yap" eklenir.
+  try {
+    if (isCursorSiteHost(new URL(String(url || "")).hostname)) {
+      bundle.push(scripts.readPage("cursor_apply.js"));
+    }
+  } catch {
+    /* geçersiz URL: yalnız genel paket */
+  }
 
   return {
     scripts: bundle,
@@ -601,9 +616,25 @@ function openExtensionPopup(id, url, anchor = null) {
     popupShown = true;
     popup.show();
   };
-  popup.once("ready-to-show", showPopup);
+  // `ready-to-show` erken gelebilir; içerik yüklenmeden beyaz pencere
+  // göstermemek için yalnız `did-finish-load` sonrası görünür yapılır.
   popup.webContents.once("did-finish-load", showPopup);
-  setTimeout(showPopup, 1500);
+  // Yükleme yarışı (uzantı henüz kayıtlı değilken tıklama) beyaz pencere
+  // bırakmasın: yalnız ana çerçeve hatasında bir kez doğrudan URL'yi yeniden
+  // dene. Hata sayfası da görünür kalır; sonsuz döngü yok.
+  let popupRetried = false;
+  popup.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => {
+    if (!isMainFrame || Number(code) === -3 || popup.isDestroyed()) return;
+    if (popupRetried) {
+      showPopup();
+      return;
+    }
+    popupRetried = true;
+    console.warn(`Uzantı popup yüklenemedi (${description || code}); yeniden deneniyor: ${failedUrl || url}`);
+    setTimeout(() => {
+      if (!popup.isDestroyed()) popup.loadURL(url).catch(() => {});
+    }, 150);
+  });
   popup.on("blur", () => {
     if (!popup.isDestroyed()) popup.close();
   });
@@ -792,9 +823,8 @@ function openSidePanel(id, url, { toggle = true } = {}) {
     panelShown = true;
     panel.show();
   };
-  panel.once("ready-to-show", showPanel);
+  // İçerik hazır olmadan beyaz kutu gösterme: yalnız gerçek yükleme sonrası.
   panel.webContents.once("did-finish-load", showPanel);
-  setTimeout(showPanel, 1500);
   panel.on("closed", () => {
     sidePanels.delete(id);
     sidePanelOwner.delete(id);
@@ -803,6 +833,19 @@ function openSidePanel(id, url, { toggle = true } = {}) {
   panel.on("resize", () => placeSidePanel(id));
   panel.on("move", () => placeSidePanel(id));
 
+  let panelRetried = false;
+  panel.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => {
+    if (!isMainFrame || Number(code) === -3 || panel.isDestroyed()) return;
+    if (panelRetried) {
+      showPanel();
+      return;
+    }
+    panelRetried = true;
+    console.warn(`Yan panel yüklenemedi (${description || code}); yeniden deneniyor: ${failedUrl || url}`);
+    setTimeout(() => {
+      if (!panel.isDestroyed()) panel.loadURL(url).catch(() => {});
+    }, 150);
+  });
   panel.loadURL(url).catch(() => {});
   return panel;
 }
@@ -1350,10 +1393,19 @@ function rememberCursorDownload(item) {
           : "image/png";
   try {
     const dataUrl = `data:${mime};base64,${fs.readFileSync(filePath).toString("base64")}`;
+    const source = String(item.getURL() || "");
+    let auto = false;
+    try {
+      auto = isCursorSiteHost(new URL(source).hostname);
+    } catch {
+      auto = false;
+    }
     lastCursorDownload = {
       name: path.basename(filePath),
       dataUrl,
-      source: String(item.getURL() || ""),
+      source,
+      // Galeri sitesinin kendi indirme düğmesi de tek tıkla uygulanır.
+      auto,
     };
     emit("cursor-download", lastCursorDownload);
   } catch {
@@ -1457,6 +1509,10 @@ function ensureTabCardWindow() {
   tabCardWindow = new BrowserWindow({
     width: TAB_CARD_WIDTH,
     height: TAB_CARD_HEIGHT,
+    // Başlangıçta ekran merkezine düşmesin: ilk `showInactive` mutlaka
+    // `paintTabCard` içindeki sekme koordinatlarından sonra yapılır.
+    x: -10000,
+    y: -10000,
     show: false,
     frame: false,
     transparent: true,
@@ -1498,6 +1554,13 @@ function ensureTabCardWindow() {
     tabCardReady = false;
     tabCardPending = null;
   });
+  tabCardWindow.on("show", () => {
+    try {
+      tabCardWindow?.setIgnoreMouseEvents(true);
+    } catch {
+      /* yok sayılır */
+    }
+  });
   tabCardWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(TAB_CARD_HTML)}`).catch(() => {});
   return tabCardWindow;
 }
@@ -1538,6 +1601,13 @@ async function paintTabCard(request) {
   }
   if (!card.isDestroyed()) {
     card.setBounds({ x, y, width: TAB_CARD_WIDTH, height: TAB_CARD_HEIGHT });
+    // Kart hiçbir zaman sekmenin `×` düğmesini veya sayfa tıklamalarını
+    // engellemez: gösterimden hemen önce de fare olayları yutulur.
+    try {
+      card.setIgnoreMouseEvents(true);
+    } catch {
+      /* platform desteklemiyorsa pencere yine görünür */
+    }
     if (!card.isVisible()) card.showInactive();
   }
   return true;
@@ -2447,6 +2517,117 @@ function closeDetachedChrome(kind) {
   return true;
 }
 
+/**
+ * İmleç galerisindeki tek tık akışı: sayfa yalnızca alan adı doğrulanmış
+ * bir `.cur/.png/.gif/.svg` adresi gönderir; ana süreç dosyayı kendisi
+ * indirir, boyut/tür doğrular ve arayüze **otomatik uygulanacak** imleç
+ * olarak yayınlar.
+ */
+async function applyCursorFromSite(event, args) {
+  const frame = event.senderFrame;
+    const senderUrl = String((frame && frame.url) || event.sender.getURL() || "");
+    let sender;
+    try {
+      sender = new URL(senderUrl);
+    } catch {
+      return { ok: false, error: "Geçersiz gönderen adresi" };
+    }
+    if ((frame && frame.parent) || !isCursorSiteHost(sender.hostname)) {
+      return { ok: false, error: "İmleç yalnızca galeri sitesinden uygulanabilir" };
+    }
+
+    let target;
+    try {
+      target = new URL(String(args?.url || ""));
+    } catch {
+      return { ok: false, error: "Geçersiz imleç adresi" };
+    }
+    if (!/^https?:$/.test(target.protocol) || !isCursorSiteHost(target.hostname)) {
+      return { ok: false, error: "İmleç adresi galeri alan adında olmalı" };
+    }
+
+    const id = String(args?.id || "").slice(0, 80);
+    const notify = (payload) => {
+      try {
+        if (!event.sender.isDestroyed()) event.sender.send("cn:cursor-progress", { id, ...payload });
+      } catch {
+        /* pencere kapanmış olabilir */
+      }
+    };
+    notify({ stage: "loading" });
+
+    try {
+      const response = await net.fetch(target.toString(), {
+        headers: { "user-agent": userAgentForStore() },
+        bypassCustomProtocolHandlers: true,
+      });
+      if (!response.ok) throw new Error(`Sunucu ${response.status} döndürdü`);
+      const declared = Number(response.headers.get("content-length") || 0);
+      if (declared > 900_000) throw new Error("İmleç dosyası çok büyük (en fazla 900 KB)");
+      const finalUrl = (() => {
+        try {
+          return new URL(response.url || target.toString());
+        } catch {
+          return target;
+        }
+      })();
+      if (!isCursorSiteHost(finalUrl.hostname)) throw new Error("Yönlendirme galeri dışına çıktı");
+
+      const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+      const pathExt = (finalUrl.pathname.match(/\.(cur|png|gif|svg)$/i) || [])[1]?.toLowerCase() || "";
+      const typeExt =
+        contentType.includes("svg") ? "svg"
+          : contentType.includes("gif") ? "gif"
+            : contentType.includes("icon") || contentType.includes("cur") ? "cur"
+              : contentType.includes("png") ? "png" : "";
+      const extension = pathExt || typeExt;
+      if (!["cur", "png", "gif", "svg"].includes(extension)) {
+        throw new Error("Bağlantı bir imleç görseli değil");
+      }
+      if (/^(?:text\/|application\/(?:json|javascript|xhtml))/i.test(contentType)) {
+        throw new Error("Sunucu görsel içerik döndürmedi");
+      }
+      if (contentType && !/^(?:image\/|application\/octet-stream|application\/x-|$)/i.test(contentType) && !pathExt) {
+        throw new Error("Sunucu görsel içerik döndürmedi");
+      }
+
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!bytes.length) throw new Error("İmleç dosyası boş");
+      if (bytes.length > 900_000) throw new Error("İmleç dosyası çok büyük (en fazla 900 KB)");
+      const mime =
+        extension === "svg" ? "image/svg+xml"
+          : extension === "gif" ? "image/gif"
+            : extension === "cur" ? "image/x-icon" : "image/png";
+      const base = (() => {
+        const raw = String(args?.name || "").replace(/[\\/:*?"<>|]+/g, "-").trim();
+        if (raw) return raw.slice(0, 120);
+        const last = finalUrl.pathname.split("/").filter(Boolean).pop() || "imlec";
+        let decoded = last;
+        try {
+          decoded = decodeURIComponent(last);
+        } catch {
+          /* bozuk yüzde kodlaması: ham ad kullanılır */
+        }
+        return decoded.slice(0, 120);
+      })();
+      const name = `${base}${base.toLowerCase().endsWith(`.${extension}`) ? "" : `.${extension}`}`;
+      lastCursorDownload = {
+        name,
+        dataUrl: `data:${mime};base64,${bytes.toString("base64")}`,
+        source: finalUrl.toString(),
+        auto: true,
+      };
+      emit("cursor-download", lastCursorDownload);
+      notify({ stage: "done", name });
+      return { ok: true, name };
+    } catch (error) {
+      const message = String(error?.message || error || "İmleç indirilemedi");
+      notify({ stage: "error", message });
+      return { ok: false, error: message };
+    }
+  }
+
+
 const COMMANDS = {
   /* ---- onaylı P2P: sabit Downloads, pencereye bağlı tek kullanımlık yetki ---- */
   p2p_download_begin: async (event, args) => p2pDownloads.begin(requireP2PWindow(event), args),
@@ -3127,6 +3308,12 @@ const COMMANDS = {
   memory_mode: async () => memoryStatus(),
   memory_set: async (_event, args) => setMemoryMode(args?.mode),
 };
+
+/**
+ * İmleç galerisi köprüsü. `cn:apply-cursor` yalnız sekme ön yüklemesinden
+ * gelir; alan adı, boyut ve tür doğrulaması `applyCursorFromSite` içindedir.
+ */
+ipcMain.handle("cn:apply-cursor", async (event, args) => applyCursorFromSite(event, args));
 
 /* ------------------------------------------------------------------ */
 /* Komut yardımcıları                                                  */

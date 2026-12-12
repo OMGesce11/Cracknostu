@@ -128,6 +128,101 @@ const { ipcRenderer, webFrame } = require("electron");
   }
 
   /* ------------------------------------------------------------------ *
+   * İmleç galerileri: tek tıkla "Cracknostu İmleci Yap"
+   *
+   * Sayfa yalnızca `data-cn-cursor-request` özniteliği + `cn:cursor-request`
+   * olayı yazar; bu izole dünya alan adını doğrular, ana süreç dosyayı indirir
+   * ve `cursor-download` olayıyla arayüze (otomatik uygulama) bildirir.
+   * ------------------------------------------------------------------ */
+  const CURSOR_HOSTS = ["sweezy-cursors.com", "cursors-4u.com"];
+  const CURSOR_REQUEST_ATTR = "data-cn-cursor-request";
+  const CURSOR_PROGRESS_ATTR = "data-cn-cursor-progress";
+  const cursorHost = String(location.hostname || "").toLowerCase();
+  const isCursorHost = (host) =>
+    CURSOR_HOSTS.some((base) => host === base || host.endsWith(`.${base}`));
+
+  if (isCursorHost(cursorHost)) {
+    let lastRequest = 0;
+
+    const publish = (payload) => {
+      const value = payload && typeof payload === "object" ? payload : {};
+      try {
+        const root = document.documentElement;
+        if (root && typeof root.setAttribute === "function") {
+          root.setAttribute(CURSOR_PROGRESS_ATTR, JSON.stringify(value));
+        }
+      } catch {
+        /* yok sayılır */
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("cn:cursor-progress", { detail: value }));
+      } catch {
+        /* yok sayılır */
+      }
+    };
+
+    const send = async (payload) => {
+      if (!payload || typeof payload !== "object") return;
+      let target;
+      try {
+        target = new URL(String(payload.url || ""));
+      } catch {
+        return;
+      }
+      if (!/^https?:$/.test(target.protocol) || !isCursorHost(target.hostname.toLowerCase())) return;
+      const name = String(payload.name || "").trim().slice(0, 120);
+      const id = `cur-${Date.now().toString(36)}-${(lastRequest += 1)}`;
+      publish({ id, stage: "loading" });
+      try {
+        const result = await ipcRenderer.invoke("cn:apply-cursor", {
+          id,
+          url: target.href,
+          name,
+          source: location.href,
+        });
+        if (!result || result.ok !== true) {
+          publish({ id, stage: "error", message: String(result?.error || "İmleç indirilemedi") });
+        }
+      } catch (error) {
+        publish({ id, stage: "error", message: String(error?.message || error || "İmleç indirilemedi") });
+      }
+    };
+
+    const readAttribute = () => {
+      try {
+        const root = document.documentElement;
+        if (!root || typeof root.getAttribute !== "function") return;
+        const raw = root.getAttribute(CURSOR_REQUEST_ATTR) || "";
+        if (!raw) return;
+        root.removeAttribute(CURSOR_REQUEST_ATTR);
+        const payload = JSON.parse(raw);
+        if (payload && typeof payload === "object") void send(payload);
+      } catch {
+        /* geçersiz istek yok sayılır */
+      }
+    };
+
+    window.addEventListener("cn:cursor-request", readAttribute);
+    ipcRenderer.on("cn:cursor-progress", (_event, payload) => publish(payload));
+
+    try {
+      const observer = new MutationObserver(readAttribute);
+      const watch = () => {
+        if (!document.documentElement) return;
+        observer.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: [CURSOR_REQUEST_ATTR],
+        });
+        readAttribute();
+      };
+      if (document.documentElement) watch();
+      else document.addEventListener("DOMContentLoaded", watch, { once: true });
+    } catch {
+      /* gözlemci kurulamazsa olay yolu yine çalışır */
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
    * YouTube oynatıcı içi indirici (yt-dlp) köprüsü
    *
    * Yalnızca **youtube.com** sayfalarında, yalnızca ana çerçevede kurulur.
