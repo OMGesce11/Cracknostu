@@ -43,10 +43,28 @@ const LEVEL_BAR: Record<string, string> = {
   yüksek: "bg-rose-500",
 };
 
+/** Ölçüm gelmezse kartın sonsuz "ölçülüyor" durumunda kalmaması için boş kayıt. */
+function emptyMetrics(tab: Tab): TabMetrics {
+  return {
+    label: tab.label,
+    url: tab.url ?? "",
+    title: tab.title,
+    pid: null,
+    memoryMB: 0,
+    audible: false,
+    muted: false,
+    sleeping: Boolean(tab.sleeping),
+    visible: true,
+    level: tab.sleeping ? "tasarruf" : "normal",
+  };
+}
+
 function memoryText(metrics: TabMetrics): string {
   if (metrics.sleeping) return "Uyuyor — bellekten boşaltıldı";
   const mb = Math.round(metrics.memoryMB);
-  if (mb <= 0) return "Bellek ölçülüyor…";
+  // Ölçüm geldiyse asla sonsuz "ölçülüyor" metninde kalmayız: gerçek değer
+  // yoksa bunu açıkça söyleriz.
+  if (mb <= 0) return "Bellek ölçülemedi";
   if (mb >= 400) return `Yüksek bellek kullanımı: ${mb} MB`;
   return `Bellek kullanımı: ${mb} MB`;
 }
@@ -189,15 +207,32 @@ export function TabStrip({
   const openCard = (tab: Tab, element: HTMLElement) => {
     const rect = element.getBoundingClientRect();
     const width = 300;
-    const x = Math.min(Math.max(8, vertical ? rect.right + 8 : rect.left), window.innerWidth - width - 8);
-    // Kart her zaman sekmenin **hemen altında** açılır; ekran dışına taşarsa
-    // ana süreç çalışma alanına kırpar.
-    const y = rect.bottom + 6;
+    // Kart ekranın ortasında değil, imlecin üzerindeki sekme düğmesinin
+    // **sol alt** köşesinden açılır. Sağ kenara yaklaşırsa sola yaslanır.
+    const x = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const y = rect.bottom + 4;
     setCard({ tab, metrics: null, x, y });
     if (onTabMetrics) {
-      void onTabMetrics(tab.label).then((metrics) => {
-        setCard((current) => (current && current.tab.id === tab.id ? { ...current, metrics } : current));
-      });
+      let settled = false;
+      const fallbackTimer = window.setTimeout(() => {
+        if (settled) return;
+        setCard((current) =>
+          current && current.tab.id === tab.id && !current.metrics
+            ? { ...current, metrics: emptyMetrics(tab) }
+            : current,
+        );
+      }, 1200);
+      void onTabMetrics(tab.label)
+        .then((metrics) => {
+          settled = true;
+          window.clearTimeout(fallbackTimer);
+          setCard((current) => (current && current.tab.id === tab.id ? { ...current, metrics: metrics ?? emptyMetrics(tab) } : current));
+        })
+        .catch(() => {
+          settled = true;
+          window.clearTimeout(fallbackTimer);
+          setCard((current) => (current && current.tab.id === tab.id ? { ...current, metrics: emptyMetrics(tab) } : current));
+        });
     }
   };
 
@@ -386,8 +421,12 @@ export function TabStrip({
 
               <button
                 type="button"
+                data-tab-close
+                onMouseEnter={clearHover}
+                onPointerEnter={clearHover}
                 onClick={(event) => {
                   event.stopPropagation();
+                  clearHover();
                   onClose(tab.id);
                 }}
                 aria-label={`${tab.title} sekmesini kapat`}

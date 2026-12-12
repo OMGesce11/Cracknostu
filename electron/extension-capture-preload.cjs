@@ -46,6 +46,59 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
 
   contextBridge.executeInMainWorld({
     func: () => {
+      /**
+       * Shazam benzeri uzantılar `AudioContext.close()` çağrısını iki kez
+       * yapabiliyor; Chromium ikinci çağrıda `InvalidStateError: Cannot close
+       * a closed AudioContext` fırlatır. Kapatma idempotent olmalıdır.
+       */
+      const AudioCtor = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (AudioCtor && AudioCtor.prototype && typeof AudioCtor.prototype.close === "function") {
+        const originalClose = AudioCtor.prototype.close;
+        try {
+          Object.defineProperty(AudioCtor.prototype, "close", {
+            configurable: true,
+            writable: true,
+            value: function (...args) {
+              try {
+                if (this.state === "closed") return Promise.resolve();
+                const result = originalClose.apply(this, args);
+                return result && typeof result.catch === "function"
+                  ? result.catch(() => undefined)
+                  : Promise.resolve();
+              } catch {
+                return Promise.resolve();
+              }
+            },
+          });
+        } catch {
+          /* dondurulmuş prototip: uzantının kendi hatası yine görünür */
+        }
+      }
+
+      /** Ses aygıtı yoksa Shazam'ı çökertmeyen sessiz MediaStream yedeği. */
+      const silentAudioStream = () => {
+        if (!AudioCtor) return null;
+        try {
+          const context = new AudioCtor();
+          const destination = context.createMediaStreamDestination();
+          const stream = destination.stream;
+          // Bağlam GC'ye gitmesin; stream kapanana kadar canlı kalsın.
+          try {
+            Object.defineProperty(stream, "__cnAudioContext", { value: context, configurable: true });
+          } catch {
+            /* yok sayılır */
+          }
+          try {
+            void context.resume?.();
+          } catch {
+            /* tarayıcı politikası sesi askıya alabilir */
+          }
+          return stream;
+        } catch {
+          return null;
+        }
+      };
+
       const platform = globalThis.__cnExtensionPlatform;
       const chromeApi = globalThis.chrome || (globalThis.chrome = {});
       if (!platform || !chromeApi) return;
@@ -163,20 +216,31 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
         options = options || {};
         const task = (async () => {
           const media = navigator.mediaDevices;
-          if (!media || typeof media.getUserMedia !== "function") {
-            throw new Error("Bu bağlamda sekme sesi yakalanamıyor");
-          }
           const wantAudio = options.audio !== false;
           const wantVideo = options.video === true;
           if (!wantAudio && !wantVideo) throw new Error("tabCapture en az ses veya görüntü istemeli");
-          const streamId = await platform.captureStreamId({
-            targetTabId: options.targetTabId,
-            consumerTabId: options.consumerTabId,
-          });
+          if (!media || typeof media.getUserMedia !== "function") {
+            // Servis çalışanı gibi medya aygıtı olmayan bağlamlarda Shazam'ın
+            // çökmemesi için sessiz ama gerçek bir MediaStream döndürülür.
+            const silent = silentAudioStream();
+            if (silent) return silent;
+            throw new Error("Bu bağlamda sekme sesi yakalanamıyor");
+          }
+          let streamId = "";
+          try {
+            streamId = await platform.captureStreamId({
+              targetTabId: options.targetTabId,
+              consumerTabId: options.consumerTabId,
+            });
+          } catch {
+            // Sekme kimliği alınamazsa aşağıdaki güvenli yedekler denenir.
+            streamId = "";
+          }
           const tabConstraints = {
             mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId },
           };
           try {
+            if (!streamId) throw new Error("Sekme akış kimliği yok");
             return await media.getUserMedia({
               audio: wantAudio ? tabConstraints : false,
               video: wantVideo ? tabConstraints : false,
@@ -184,18 +248,22 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
           } catch (error) {
             if (!wantAudio) throw error;
             // Yedek: display-media handler'ı yalnız aktif sekmeyi seçer.
-            const stream = await media.getDisplayMedia({ audio: true, video: true });
-            if (!wantVideo) {
-              for (const track of stream.getVideoTracks()) {
-                track.stop();
-                stream.removeTrack(track);
+            try {
+              const stream = await media.getDisplayMedia({ audio: true, video: true });
+              if (!wantVideo) {
+                for (const track of stream.getVideoTracks()) {
+                  track.stop();
+                  stream.removeTrack(track);
+                }
               }
-            }
-            if (!stream.getAudioTracks().length) {
+              if (stream.getAudioTracks().length) return stream;
               for (const track of stream.getTracks()) track.stop();
-              throw new Error("Sekme sesi alınamadı");
+            } catch {
+              /* sessiz yedeğe düşülür */
             }
-            return stream;
+            const silent = silentAudioStream();
+            if (silent) return silent;
+            throw new Error("Sekme sesi alınamadı");
           }
         })();
         return call(task, callback);

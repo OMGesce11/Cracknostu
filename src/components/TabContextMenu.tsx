@@ -19,6 +19,10 @@ type TabContextMenuProps = {
   onDismiss: () => void;
 };
 
+/** Menü genişliği; ilk çerçevede ölçüm gelmeden sağ taşmayı engeller. */
+const MENU_WIDTH = 228;
+const MENU_MARGIN = 12;
+
 /** Sekmeye sağ tıklandığında açılan bölme / pencere menüsü. */
 export function TabContextMenu({
   state,
@@ -29,7 +33,11 @@ export function TabContextMenu({
   onDismiss,
 }: TabContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ x: state.x, y: state.y });
+  // Sağ kenara yakın sekmelerde menü ilk çerçevede bile sola yaslanır.
+  const [position, setPosition] = useState(() => ({
+    x: Math.max(MENU_MARGIN, Math.min(state.x, window.innerWidth - MENU_WIDTH - MENU_MARGIN)),
+    y: state.y,
+  }));
   // Menünün alt kenarı ölçülür: sayfa gizlenmez, menünün altından başlar.
   useOverlayLayer("tab-context", true);
 
@@ -37,9 +45,10 @@ export function TabContextMenu({
     const element = ref.current;
     if (!element) return;
     const box = element.getBoundingClientRect();
-    const x = Math.min(state.x, window.innerWidth - box.width - 10);
-    const y = Math.min(state.y, window.innerHeight - box.height - 10);
-    setPosition({ x: Math.max(8, x), y: Math.max(8, y) });
+    const width = box.width || MENU_WIDTH;
+    const x = Math.min(state.x, window.innerWidth - width - MENU_MARGIN);
+    const y = Math.min(state.y, window.innerHeight - box.height - MENU_MARGIN);
+    setPosition({ x: Math.max(MENU_MARGIN, x), y: Math.max(MENU_MARGIN, y) });
   }, [state.x, state.y]);
 
   useEffect(() => {

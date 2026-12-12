@@ -224,6 +224,8 @@ export type CursorDownload = {
   /** `data:image/…;base64,…` — doğrudan `cursor` CSS'ine yazılabilir. */
   dataUrl: string;
   source: string;
+  /** Galeri sitesindeki "⚡ Cracknostu İmleci Yap" akışı: anında uygula. */
+  auto?: boolean;
 };
 
 /**
@@ -260,7 +262,12 @@ export async function lastCursorDownload(): Promise<CursorDownload | null> {
     const value = await invoke<CursorDownload | null>("cursor_download_last");
     if (!value || typeof value.name !== "string" || typeof value.dataUrl !== "string") return null;
     if (!/^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,/i.test(value.dataUrl)) return null;
-    return { name: value.name.slice(0, 160), dataUrl: value.dataUrl, source: String(value.source || "") };
+    return {
+      name: value.name.slice(0, 160),
+      dataUrl: value.dataUrl,
+      source: String(value.source || ""),
+      auto: value.auto === true,
+    };
   } catch (error) {
     warn("cursor_download_last", error);
     return null;
@@ -272,7 +279,12 @@ export function onCursorDownload(handler: (item: CursorDownload) => void): () =>
   return onEvent<CursorDownload>("cursor-download", (item) => {
     if (!item || typeof item.name !== "string" || typeof item.dataUrl !== "string") return;
     if (!/^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,/i.test(item.dataUrl)) return;
-    handler({ name: item.name.slice(0, 160), dataUrl: item.dataUrl, source: String(item.source || "") });
+    handler({
+      name: item.name.slice(0, 160),
+      dataUrl: item.dataUrl,
+      source: String(item.source || ""),
+      auto: item.auto === true,
+    });
   });
 }
 

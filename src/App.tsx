@@ -78,6 +78,7 @@ import {
   hibernateTab,
   onEvent,
   applyPageCursor,
+  onCursorDownload,
   onContextAction,
   onHtmlFullscreen,
   onTabEvent,
@@ -274,6 +275,20 @@ export default function App() {
   useEffect(() => {
     applyAppearance(appearance);
   }, [appearance]);
+
+  /**
+   * İmleç galerilerindeki "⚡ Cracknostu İmleci Yap" düğmesi: ana süreç
+   * indirmeyi doğrulayıp `auto: true` ile yayınlar; kullanıcı ayrıca
+   * "İndirileni uygula" demeden imleç anında aktif olur.
+   */
+  useEffect(
+    () =>
+      onCursorDownload((item) => {
+        if (!item.auto) return;
+        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name });
+      }),
+    [updateAppearance],
+  );
 
   /**
    * Görünüm stüdyosundaki **sekme konumu** gerçek yerleşimi sürer.

@@ -42,6 +42,8 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   );
   const low = tabMetrics.normalize({ label: "t2", pid: 77, memory: { private: 90 * 1024 } });
   check("ölçüm: özel bellek yedeği kullanılır", low.memoryMB === 90, String(low.memoryMB));
+  const shared = tabMetrics.normalize({ label: "t3", pid: 78, memory: { private: 90 * 1024, shared: 10 * 1024 } });
+  check("ölçüm: özel + paylaşılan bellek toplanır", shared.memoryMB === 100, String(shared.memoryMB));
   check("ölçüm: düşük bellek 'normal'", low.level === "normal", low.level);
   check("ölçüm: ses satırı", tabMetrics.audioLabel(true, false).includes("ses çalınıyor"));
   check("ölçüm: sessiz satırı", tabMetrics.audioLabel(false, true).includes("ses kapalı"));
@@ -152,9 +154,13 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
 {
   const main = read("electron", "main.cjs");
   const preload = read("electron", "tab-preload.cjs");
+  const capturePreload = read("electron", "extension-capture-preload.cjs");
   const tabs = read("electron", "lib", "tabs.cjs");
   const scripts = read("electron", "lib", "scripts.cjs");
   const shield = read("electron", "lib", "shield.cjs");
+  const cursorScript = read("electron", "pages", "cursor_apply.js");
+  const contextMenu = read("src", "components", "TabContextMenu.tsx");
+  const app = read("src", "App.tsx");
   const ytScript = read("src-tauri", "scripts", "youtube_download.js");
   const adsScript = read("src-tauri", "scripts", "youtube_ads.js");
 
@@ -197,7 +203,58 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
     "hover kartı: 150 ms açılış / 120 ms kapanış debounce",
     /HOVER_OPEN_MS = 150/.test(tabStrip) && /HOVER_CLOSE_MS = 120/.test(tabStrip),
   );
-  check("hover kartı: sekmenin hemen altında (bottom + 6px)", tabStrip.includes("rect.bottom + 6"));
+  check(
+    "hover kartı: sekme sol altında (left + bottom + 4px)",
+    tabStrip.includes("rect.left") && tabStrip.includes("rect.bottom + 4"),
+    tabStrip.match(/const x =[^\n]+/)?.[0] || "",
+  );
+  check(
+    "hover kartı: × üzerine gelince hemen gizlenir",
+    tabStrip.includes("data-tab-close") && tabStrip.includes("onMouseEnter={clearHover}"),
+  );
+  check(
+    "hover kartı: ölçüm gelmezse 'Bellek ölçülemedi' (sonsuz bekleme yok)",
+    tabStrip.includes("emptyMetrics") && tabStrip.includes("Bellek ölçülemedi"),
+  );
+  check(
+    "hover kartı: native pencere fareyi yutar (× engellenmez)",
+    main.includes("card.setIgnoreMouseEvents(true)") && main.includes("setIgnoreMouseEvents(true)"),
+  );
+  check(
+    "sağ tık menüsü: sağ kenara yakınken sola yaslanır",
+    contextMenu.includes("MENU_WIDTH = 228") &&
+      contextMenu.includes("window.innerWidth - width - MENU_MARGIN") &&
+      contextMenu.includes("window.innerWidth - MENU_WIDTH - MENU_MARGIN"),
+  );
+  check(
+    "Shazam: AudioContext.close idempotent",
+    capturePreload.includes("AudioCtor.prototype") &&
+      capturePreload.includes('this.state === "closed"') &&
+      capturePreload.includes("Promise.resolve()"),
+  );
+  check(
+    "Shazam: tabCapture sessiz MediaStream yedeği",
+    capturePreload.includes("silentAudioStream") &&
+      capturePreload.includes("createMediaStreamDestination") &&
+      capturePreload.includes("Sekme sesi alınamadı"),
+  );
+  check(
+    "popup/yan panel: chrome-extension doğrudan ortak oturumda",
+    main.includes("session: sharedTabSession()") &&
+      main.includes('popup.loadURL(url)') &&
+      main.includes('panel.loadURL(url)') &&
+      main.includes('popup.webContents.once("did-finish-load", showPopup)'),
+  );
+  check(
+    "imleç: galeri betiği + güvenli köprü",
+    cursorScript.includes("⚡ Cracknostu İmleci Yap") &&
+      cursorScript.includes("data-cn-cursor-request") &&
+      main.includes('scripts.readPage("cursor_apply.js")') &&
+      preload.includes("cn:apply-cursor") &&
+      main.includes('ipcMain.handle("cn:apply-cursor"') &&
+      main.includes("auto = isCursorSiteHost") &&
+      app.includes("item.auto"),
+  );
   check(
     "oynatıcı: did-finish-load + did-navigate-in-page enjeksiyonu",
     main.includes("attachYouTubeDownloader(contents)") &&
