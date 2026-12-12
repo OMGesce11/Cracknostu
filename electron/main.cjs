@@ -93,7 +93,9 @@ const {
   extensionIdFromUrl,
   isValidExtensionId,
   crxUrlFor,
+  readManifest,
 } = require("./lib/crx.cjs");
+const extensionPlatform = require("./lib/chrome-platform.cjs");
 
 /* ------------------------------------------------------------------ */
 /* Yollar                                                              */
@@ -458,8 +460,12 @@ function unloadChromeExtension(id, targetSession = sharedTabSession()) {
   }
   loadedExtensions.delete(id);
   dnrEngine.removeExtension(id);
-  // Uzantı düşürülünce açık yüzeyleri (popup + yan panel) de kapanır.
+  // Uzantı düşürülünce açık yüzeyleri (popup + yan panel + offscreen) kapanır.
   closeSidePanel(id);
+  closeOffscreenDocument(id);
+  for (const key of [...identityTokenCache.keys()]) {
+    if (key.startsWith(`${id}:`)) identityTokenCache.delete(key);
+  }
   const popup = extensionPopups.get(id);
   if (popup && !popup.isDestroyed()) popup.close();
   crxStore.markLoaded(id, false);
@@ -657,6 +663,12 @@ function openExtensionPopup(id, url, anchor = null) {
  */
 const sidePanels = new Map();
 
+/** Gizli MV3 offscreen belgeleri: uzantı kimliği → BrowserWindow. */
+const offscreenDocuments = new Map();
+
+/** `chrome.identity.getAuthToken` önbelleği: uzantı + kapsam → token. */
+const identityTokenCache = new Map();
+
 /** Yan panel genişliği (pencere genişliğinin en çok %38'i). */
 const SIDE_PANEL_WIDTH = 420;
 
@@ -803,9 +815,9 @@ function openSidePanel(id, url, { toggle = true } = {}) {
  *  3. ikisine de yoksa `browserAction.onClicked` (uzantı kendi sekmesini
  *     `chrome.tabs.create` / `window.open` ile açar → **gerçek yeni sekme**).
  *
- * @returns {{kind: "popup"|"side-panel"|"clicked"|"none", url: string|null}}
+ * @returns {Promise<{kind: "popup"|"side-panel"|"clicked"|"options"|"none", url: string|null}>}
  */
-function clickExtensionAction(id, anchor = null) {
+async function clickExtensionAction(id, anchor = null) {
   if (!isValidExtensionId(id)) return { kind: "none", url: null };
 
   const popup = crxStore.popupUrl(id);
@@ -822,11 +834,30 @@ function clickExtensionAction(id, anchor = null) {
 
   // `browserAction.onClicked` / `action.onClicked`: uzantının servis
   // çalışanına gerçek olay gider. `default_popup` yoksa Chrome da bunu yapar.
+  let clickedHandler = false;
+  const ctx = chromeBridge?.bridge?.ctx;
   try {
-    const ctx = chromeBridge?.bridge?.ctx;
     const store = ctx?.store;
     const tab = store?.getActiveTabOfCurrentWindow?.();
     const details = tab ? store?.tabDetailsCache?.get(tab.id) : null;
+    clickedHandler = actionListenerRegistered(ctx, id);
+    // Chrome tıklamada servis çalışanını başlatır. Paket, dinleyici
+    // kayıtlı değilse olayı sessizce düşürdüğü için MV3 worker'ı burada
+    // başlatıp dinleyicinin kaydolmasına kısa süre tanınır.
+    const manifest = extensionManifestOf(id);
+    const hasWorker = Boolean(manifest?.background?.service_worker);
+    if (!clickedHandler && hasWorker && ctx?.session?.serviceWorkers?.startWorkerForScope) {
+      try {
+        await Promise.race([
+          ctx.session.serviceWorkers.startWorkerForScope(`chrome-extension://${id}/`),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        clickedHandler = actionListenerRegistered(ctx, id);
+      } catch {
+        /* worker yoksa options/yan panel yolu denenir */
+      }
+    }
     if (routerAvailable(ctx) && tab) {
       ctx.router.sendEvent(id, "browserAction.onClicked", details || {});
       ctx.router.sendEvent(id, "action.onClicked", details || {});
@@ -837,7 +868,8 @@ function clickExtensionAction(id, anchor = null) {
 
   // `options_page` / `options_ui.page` varsa gerçek bir sekmede aç
   // (Enhancer for YouTube gibi popup'sız uzantıların ayar arayüzü).
-  const options = crxStore.optionsUrl(id);
+  // Uzantı onClicked'i kendisi işliyorsa Chrome gibi ayrıca açmayız.
+  const options = clickedHandler ? null : crxStore.optionsUrl(id);
   if (options) {
     const entry = activeWindowEntry();
     if (entry) {
@@ -862,6 +894,382 @@ function openExtensionOptions(id) {
 /** Köprünün iç API'si bu sürümde var mı? (savunmacı kontrol) */
 function routerAvailable(ctx) {
   return Boolean(ctx && ctx.router && typeof ctx.router.sendEvent === "function");
+}
+
+/** Uzantı `action.onClicked` / `browserAction.onClicked` dinliyor mu? */
+function actionListenerRegistered(ctx, extensionId) {
+  const listeners = ctx?.router?.listeners;
+  if (!listeners || typeof listeners.get !== "function") return false;
+  return ["action.onClicked", "browserAction.onClicked"].some((name) =>
+    (listeners.get(name) || []).some((listener) => listener.extensionId === extensionId),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* MV3 eksik API köprüleri: identity, bookmarks, offscreen             */
+/* ------------------------------------------------------------------ */
+
+/** IPC olayının geldiği **kurulu** uzantıyı çözer; web sayfasına kapalıdır. */
+function extensionForEvent(event) {
+  try {
+    const origin =
+      event?.type === "service-worker"
+        ? event.serviceWorker?.scope
+        : event?.senderFrame?.url || event?.sender?.getURL?.();
+    return chromeBridge?.extensionFor(String(origin || "")) || null;
+  } catch {
+    return null;
+  }
+}
+
+function extensionManifestOf(id) {
+  if (!isValidExtensionId(id)) return null;
+  const record = crxStore.record(id);
+  if (!record?.path) return null;
+  return readManifest(record.path);
+}
+
+/** Manifestte bildirilen (zorunlu veya isteğe bağlı) izin var mı? */
+function extensionAllows(extension, name) {
+  const manifest = extension?.manifest || extensionManifestOf(extension?.id) || {};
+  return [
+    ...(Array.isArray(manifest.permissions) ? manifest.permissions : []),
+    ...(Array.isArray(manifest.optional_permissions) ? manifest.optional_permissions : []),
+  ].includes(name);
+}
+
+function extensionRelativePath(id, raw) {
+  const url = crxStore.sidePanelUrl(id);
+  if (!url) return "";
+  try {
+    return new URL(url).pathname.replace(/^\/+/, "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * OAuth penceresi. Ortak oturumda açılır; geri dönüş yalnız
+ * `https://<ID>.chromiumapp.org/…` olduğunda yakalanır ve pencere kapanır.
+ */
+function openExtensionAuthWindow({ url, extensionId, timeoutMs = 300_000 }) {
+  return new Promise((resolve, reject) => {
+    const parent = activeWindowEntry()?.win;
+    const authWindow = new BrowserWindow({
+      width: 520,
+      height: 720,
+      show: false,
+      modal: false,
+      autoHideMenuBar: true,
+      title: "Google ile giriş",
+      parent: parent && !parent.isDestroyed() ? parent : undefined,
+      backgroundColor: "#ffffff",
+      webPreferences: {
+        session: sharedTabSession(), // OAuth çerezleri tarayıcı oturumuyla ortak
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+      },
+    });
+    let finished = false;
+    let timer = null;
+    const finish = (value) => {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      try {
+        if (!authWindow.isDestroyed()) authWindow.destroy();
+      } catch {
+        /* pencere kapanmış olabilir */
+      }
+      resolve(value);
+    };
+    const fail = (error) => {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      try {
+        if (!authWindow.isDestroyed()) authWindow.destroy();
+      } catch {
+        /* yok sayılır */
+      }
+      reject(error instanceof Error ? error : new Error(String(error)));
+    };
+    const inspect = (raw) => {
+      const callback = extensionPlatform.identityCallback(extensionId, raw);
+      if (!callback) return false;
+      finish(callback);
+      return true;
+    };
+    const onNavigate = (event, raw) => {
+      if (!inspect(raw)) return;
+      try {
+        event.preventDefault();
+      } catch {
+        /* event yok sayılır */
+      }
+    };
+    authWindow.webContents.on("will-redirect", onNavigate);
+    authWindow.webContents.on("will-navigate", onNavigate);
+    authWindow.webContents.on("did-navigate", (_event, raw) => inspect(raw));
+    authWindow.webContents.on("did-navigate-in-page", (_event, raw) => inspect(raw));
+    authWindow.webContents.setWindowOpenHandler(({ url: next }) => {
+      if (!inspect(next)) {
+        try {
+          void authWindow.loadURL(next);
+        } catch {
+          /* pencere kapanmış olabilir */
+        }
+      }
+      return { action: "deny" };
+    });
+    authWindow.webContents.on("did-fail-load", (_event, code, description, validatedURL, isMainFrame) => {
+      if (isMainFrame && Number(code) !== -3) {
+        fail(new Error(`Giriş sayfası yüklenemedi: ${description || code} (${validatedURL || url})`));
+      }
+    });
+    authWindow.once("ready-to-show", () => {
+      try {
+        authWindow.show();
+      } catch {
+        /* görünürlük desteklenmiyorsa yine yüklenir */
+      }
+    });
+    authWindow.on("closed", () => fail(new Error("Giriş penceresi kapatıldı")));
+    timer = setTimeout(() => fail(new Error("Giriş zaman aşımına uğradı")), timeoutMs);
+    authWindow.loadURL(url).catch(fail);
+  });
+}
+
+function identityScopeList(details, manifest) {
+  const source = Array.isArray(details?.scopes)
+    ? details.scopes
+    : Array.isArray(manifest?.oauth2?.scopes)
+      ? manifest.oauth2.scopes
+      : [];
+  return [...new Set(source.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim()))];
+}
+
+function identityCacheKey(extensionId, scopes) {
+  return `${extensionId}:${[...scopes].sort().join(" ")}`;
+}
+
+/**
+ * `chrome.identity` işlemleri.
+ *
+ * `launch` verilen OAuth URL'sini açar ve tam geri dönüş URL'sini döndürür.
+ * `token`, uzantı manifestindeki `oauth2.client_id` ile Google implicit akışını
+ * çalıştırır; token yalnız bu uzantının `chromiumapp.org` yönlendirmesinden
+ * okunur.
+ */
+async function handleExtensionIdentity(event, action, payload) {
+  const extension = extensionForEvent(event);
+  if (!extension) throw new Error("Kimlik yalnızca kurulu uzantıdan istenebilir");
+  if (!extensionAllows(extension, "identity")) throw new Error('Uzantıda "identity" izni yok');
+  const id = extension.id;
+  const details = payload && typeof payload === "object" ? payload : {};
+
+  if (action === "launch") {
+    let target;
+    try {
+      target = new URL(String(details.url || ""));
+    } catch {
+      throw new Error("Geçersiz OAuth adresi");
+    }
+    if (!/^https?:$/.test(target.protocol)) throw new Error("OAuth adresi http(s) olmalı");
+    const result = await openExtensionAuthWindow({ url: target.toString(), extensionId: id });
+    return { url: result.url };
+  }
+
+  if (action === "token") {
+    const manifest = extensionManifestOf(id);
+    const scopes = identityScopeList(details, manifest);
+    const key = identityCacheKey(id, scopes);
+    const cached = identityTokenCache.get(key);
+    if (cached && cached.expiresAt > Date.now() + 30_000) return { token: cached.token };
+    const clientId = manifest?.oauth2?.client_id;
+    if (typeof clientId !== "string" || !clientId.trim()) {
+      throw new Error("Uzantı manifestinde oauth2.client_id yok; Google girişi başlatılamıyor");
+    }
+    const url = extensionPlatform.buildAuthUrl({
+      extensionId: id,
+      clientId,
+      scopes,
+      interactive: details.interactive !== false,
+    });
+    const result = await openExtensionAuthWindow({ url, extensionId: id });
+    if (result.error) {
+      throw new Error(result.errorDescription || result.error || "Google girişi reddedildi");
+    }
+    if (!result.token) throw new Error("OAuth yanıtında access_token bulunamadı");
+    const expiresAt = Date.now() + Math.max(60, result.expiresIn || 3600) * 1000;
+    identityTokenCache.set(key, { token: result.token, expiresAt });
+    return { token: result.token };
+  }
+
+  if (action === "remove") {
+    const token = String(details.token || "");
+    let removed = false;
+    const prefix = `${id}:`;
+    for (const [key, value] of identityTokenCache) {
+      if (key.startsWith(prefix) && (!token || value.token === token)) {
+        identityTokenCache.delete(key);
+        removed = true;
+      }
+    }
+    return removed;
+  }
+
+  if (action === "profile") {
+    const prefix = `${id}:`;
+    const token =
+      [...identityTokenCache.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([, value]) => value)
+        .find((item) => item.expiresAt > Date.now())?.token || "";
+    if (!token) throw new Error("Önce Google ile giriş yapın");
+    const response = await net.fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`Kullanıcı bilgisi alınamadı (${response.status})`);
+    const profile = await response.json();
+    return { id: String(profile.sub || ""), email: String(profile.email || "") };
+  }
+
+  throw new Error(`Bilinmeyen kimlik işlemi: ${action}`);
+}
+
+/** `chrome.bookmarks` — mühürlü `bookmarks` koleksiyonunun canlı köprüsü. */
+async function handleExtensionBookmarks(event, action, payload) {
+  const extension = extensionForEvent(event);
+  if (!extension) throw new Error("Yer imleri yalnızca kurulu uzantıdan okunabilir");
+  if (!extensionAllows(extension, "bookmarks")) throw new Error('Uzantıda "bookmarks" izni yok');
+  const args = payload && typeof payload === "object" ? payload : {};
+  const list = () => {
+    try {
+      return seal.list("bookmarks");
+    } catch {
+      return [];
+    }
+  };
+
+  if (action === "getTree") return extensionPlatform.bookmarkTree(list());
+  if (action === "get") {
+    const id = String(args.id || "");
+    if (id === extensionPlatform.BOOKMARK_ROOT) return extensionPlatform.bookmarkTree(list())[0];
+    if (id === extensionPlatform.BOOKMARK_BAR || id === extensionPlatform.BOOKMARK_OTHER) {
+      return extensionPlatform.bookmarkTree(list())[0].children.find((item) => item.id === id) || null;
+    }
+    const node = extensionPlatform.flattenBookmarks(list()).find((item) => item.id === id);
+    return node || null;
+  }
+  if (action === "getChildren") {
+    const id = String(args.id || extensionPlatform.BOOKMARK_ROOT);
+    if (id === extensionPlatform.BOOKMARK_ROOT) {
+      return extensionPlatform.bookmarkTree(list())[0].children;
+    }
+    return extensionPlatform
+      .flattenBookmarks(list())
+      .filter((item) => item.parentId === id)
+      .map((item) => ({ ...item, children: [] }));
+  }
+  if (action === "getSubTree") {
+    const id = String(args.id || extensionPlatform.BOOKMARK_ROOT);
+    if (id === extensionPlatform.BOOKMARK_ROOT) return extensionPlatform.bookmarkTree(list());
+    if (id === extensionPlatform.BOOKMARK_BAR || id === extensionPlatform.BOOKMARK_OTHER) {
+      return extensionPlatform.bookmarkTree(list())[0].children.filter((item) => item.id === id);
+    }
+    const node = extensionPlatform.flattenBookmarks(list()).find((item) => item.id === id);
+    return node ? [{ ...node, children: [] }] : [];
+  }
+  if (action === "search") return extensionPlatform.searchBookmarks(list(), args.query);
+  if (action === "create") {
+    const input = extensionPlatform.normalizeBookmarkInput(args);
+    const saved = seal.put(
+      "bookmarks",
+      JSON.stringify({
+        url: input.url,
+        title: input.title,
+        parentId: input.parentId,
+        created: new Date().toISOString(),
+      }),
+    );
+    return extensionPlatform.bookmarkData({ code: saved.code, at: saved.at, data: saved.data });
+  }
+  if (action === "remove") {
+    const id = String(args.id || "");
+    if (extensionPlatform.isBookmarkRoot(id)) return false;
+    return seal.remove("bookmarks", id);
+  }
+  throw new Error(`Bilinmeyen yer imi işlemi: ${action}`);
+}
+
+/** Gizli offscreen belgesini kapatır (uzantı kaldırma/çıkış temizliği). */
+function closeOffscreenDocument(extensionId) {
+  const document = offscreenDocuments.get(extensionId);
+  offscreenDocuments.delete(extensionId);
+  if (document && !document.isDestroyed()) {
+    try {
+      document.destroy();
+    } catch {
+      /* pencere kapanmış olabilir */
+    }
+  }
+}
+
+function closeAllOffscreenDocuments() {
+  for (const id of [...offscreenDocuments.keys()]) closeOffscreenDocument(id);
+}
+
+/**
+ * `chrome.offscreen.createDocument` — gizli `BrowserWindow`.
+ *
+ * Aynı ortak oturumda açılır; uzantı sayfası `chrome.*` API'lerini gerçek
+ * bağlamında görür. Pencere hiç gösterilmez, görev çubuğuna düşmez.
+ */
+async function handleExtensionOffscreen(event, action, payload) {
+  const extension = extensionForEvent(event);
+  if (!extension) throw new Error("Offscreen yalnızca kurulu uzantıdan açılabilir");
+  if (!extensionAllows(extension, "offscreen")) throw new Error('Uzantıda "offscreen" izni yok');
+  const id = extension.id;
+  if (action === "has") return offscreenDocuments.has(id);
+  if (action === "close") {
+    closeOffscreenDocument(id);
+    return true;
+  }
+  if (action !== "create") throw new Error(`Bilinmeyen offscreen işlemi: ${action}`);
+  if (offscreenDocuments.has(id)) throw new Error("Bu uzantının zaten bir offscreen belgesi var");
+  const url = extensionPlatform.normalizeOffscreenUrl(id, payload?.url);
+  if (!url) throw new Error("Offscreen URL'si bu uzantıya ait geçerli bir sayfa değil");
+  const document = new BrowserWindow({
+    show: false,
+    width: 2,
+    height: 2,
+    skipTaskbar: true,
+    focusable: false,
+    paintWhenInitiallyHidden: true,
+    webPreferences: {
+      session: sharedTabSession(),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  });
+  offscreenDocuments.set(id, document);
+  document.on("closed", () => {
+    if (offscreenDocuments.get(id) === document) offscreenDocuments.delete(id);
+  });
+  document.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  try {
+    await document.loadURL(url);
+  } catch (error) {
+    closeOffscreenDocument(id);
+    throw new Error(`Offscreen belgesi yüklenemedi: ${error?.message || error}`);
+  }
+  return true;
 }
 
 /** Mağaza kimliğinden indir → kur → yükle (ilerleme `cn:crx-progress`). */
@@ -2564,14 +2972,14 @@ const COMMANDS = {
     // `anchor`: araç çubuğundaki ikonun pencere içi CSS piksel dikdörtgeni.
     const anchor = args?.anchor && typeof args.anchor === "object" ? args.anchor : null;
     // Popup → yan panel → `onClicked`: üçü de tek yoldan çözülür.
-    const result = clickExtensionAction(id, anchor);
+    const result = await clickExtensionAction(id, anchor);
     if (result.kind === "none") throw new Error("Uzantı bulunamadı");
     return result.url;
   },
   crx_click: async (_event, args) => {
     const id = String(args?.id || "");
     const anchor = args?.anchor && typeof args.anchor === "object" ? args.anchor : null;
-    return clickExtensionAction(id, anchor);
+    return await clickExtensionAction(id, anchor);
   },
   /** Yan paneli açar/kapatır; adresi döner (`crx_side_panel`). */
   crx_side_panel: async (_event, args) => {
@@ -2963,18 +3371,13 @@ ipcMain.on("cn:tab-bundle", (event, payload) => {
 /**
  * **Uzantı yan panel isteği.**
  *
- * `chrome.sidePanel` bu motorda bulunmadığı için
- * `electron/extension-capture-preload.cjs` uzantının ana dünyasına dar bir
- * `sidePanel.open()` vekili yerleştirir. Buraya yalnızca **kurulu uzantı**
+ * `chrome.sidePanel` yüzeyi `electron/extension-capture-preload.cjs` içinde
+ * tanımlanır; panel sağda canlı açılır. Buraya yalnızca **kurulu uzantı**
  * kökeninden gelen çağrılar kabul edilir; panel yolu (`side_panel.default_path`)
  * ana süreçte manifest'ten çözülür ve panel sağda canlı olarak açılır.
  */
 ipcMain.handle("cn:extension-side-panel", async (event, options) => {
-  const origin =
-    event.type === "service-worker"
-      ? event.serviceWorker?.scope
-      : event.senderFrame?.url || event.sender?.getURL?.();
-  const extension = chromeBridge?.extensionFor(String(origin || ""));
+  const extension = extensionForEvent(event);
   if (!extension) throw new Error("Yan panel yalnızca kurulu uzantılardan açılabilir");
   const url = crxStore.sidePanelUrl(extension.id);
   if (!url) return false;
@@ -2982,6 +3385,35 @@ ipcMain.handle("cn:extension-side-panel", async (event, options) => {
   openSidePanel(extension.id, url, { toggle: options?.toggle === true });
   return true;
 });
+
+ipcMain.handle("cn:extension-side-panel-close", async (event) => {
+  const extension = extensionForEvent(event);
+  if (!extension) throw new Error("Yan panel yalnızca kurulu uzantılardan kapatılabilir");
+  return closeSidePanel(extension.id);
+});
+
+ipcMain.handle("cn:extension-side-panel-options", async (event) => {
+  const extension = extensionForEvent(event);
+  if (!extension) throw new Error("Yan panel yalnızca kurulu uzantılardan okunabilir");
+  const url = crxStore.sidePanelUrl(extension.id);
+  if (!url) return { path: "", enabled: false };
+  return { path: extensionRelativePath(extension.id, url), enabled: true };
+});
+
+/** `chrome.identity.*` — OAuth penceresi ve token önbelleği. */
+ipcMain.handle("cn:extension-identity", async (event, action, payload) =>
+  handleExtensionIdentity(event, String(action || ""), payload || {}),
+);
+
+/** `chrome.bookmarks.*` — mühürlü yer imleri koleksiyonu. */
+ipcMain.handle("cn:extension-bookmarks", async (event, action, payload) =>
+  handleExtensionBookmarks(event, String(action || ""), payload || {}),
+);
+
+/** `chrome.offscreen.*` — gizli uzantı belgesi. */
+ipcMain.handle("cn:extension-offscreen", async (event, action, payload) =>
+  handleExtensionOffscreen(event, String(action || ""), payload || {}),
+);
 
 /**
  * Mağaza sayfasındaki "⚡ Cracknostu'ya İndir" düğmesinden gelen kurulum
@@ -3142,6 +3574,8 @@ app.on("before-quit", () => {
   } catch {
     /* yok sayılır */
   }
+  closeAllOffscreenDocuments();
+  identityTokenCache.clear();
 });
 
 // Popup, arka plan sayfası ve normal sekme aynı gerçek yeni-sekme yolunu kullanır.
