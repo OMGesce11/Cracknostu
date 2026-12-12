@@ -6,11 +6,26 @@ const path = require("node:path");
 function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi }) {
   const { ElectronChromeExtensions } = require("electron-chrome-extensions");
   const { ipcMain, webContents } = electron;
+  /**
+   * Eksik MV3 API'lerini (`identity`, `bookmarks`, `offscreen`, `sidePanel`,
+   * `tabCapture.capture`) paketin kendi preload'undan **önce** kaydederiz.
+   * Paket preload'u `chrome` nesnesini dondurduğu için sıra kritiktir.
+   */
+  const bridgePreload = path.join(__dirname, "..", "extension-capture-preload.cjs");
+  try {
+    session.registerPreloadScript({ id: "cn-extension-frame-capture", type: "frame", filePath: bridgePreload });
+    session.registerPreloadScript({ id: "cn-extension-worker-capture", type: "service-worker", filePath: bridgePreload });
+  } catch (error) {
+    console.warn("MV3 köprü preload'u kaydedilemedi:", error?.message || error);
+  }
   const bridge = new ElectronChromeExtensions({
+    // Lisans bildirimi: electron-chrome-extensions 4.10 çalışma zamanında bu
+    // alanı okumaz/denetlemez; yalnız API sözleşmesindeki bildirimdir.
+    license: "GPL-3.0",
     session,
     createTab: async (details) => createTab(details, session),
-    selectTab,
-    removeTab,
+    selectTab: (tab, browserWindow) => selectTab(tab, browserWindow),
+    removeTab: (tab, browserWindow) => removeTab(tab, browserWindow),
     createWindow: async (details) => createWindow(details, session),
     removeWindow: (win) => { if (!win.isDestroyed()) win.close(); },
     requestPermissions: async (_extension, permissions) => {
@@ -20,8 +35,9 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
       // kullanıcıdan tekrar tekrar izin istemez: istek burada otomatik onaylanır.
       const supported = new Set([
         "activeTab", "tabs", "storage", "scripting", "contextMenus", "notifications",
+        "identity", "bookmarks", "offscreen",
         "audioCapture", "videoCapture", "tabCapture", "desktopCapture",
-        "clipboardRead", "clipboardWrite", "sidePanel", "offscreen",
+        "clipboardRead", "clipboardWrite", "sidePanel",
         "unlimitedStorage", "cookies", "webNavigation",
         "declarativeNetRequest", "declarativeNetRequestWithHostAccess",
         "declarativeNetRequestFeedback", "alarms", "idle", "downloads", "tts",
@@ -116,7 +132,7 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     const owned = (wc) => wc && !wc.isDestroyed() && wc.session === session;
     const tracked = target && [...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(target));
     if (!owned(target) || !tracked || /^vault:/.test(target.getURL())) throw new Error("Yakalanacak sekme bulunamadı");
-    if (!owned(consumer)) throw new Error("Servis çalışanında consumerTabId gerekir; offscreen API bu motor tarafından desteklenmiyor");
+    if (!owned(consumer)) throw new Error("Servis çalışanında consumerTabId gerekir; offscreen belgesi consumerTabId ile bağlanır");
     if (consumer !== event.sender && ![...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(consumer))) throw new Error("Geçersiz tüketici sekmesi");
     return target.getMediaSourceId(consumer);
   }
@@ -139,9 +155,8 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     workers.add(worker);
     worker.ipc.handle(channel, mediaStreamId);
   });
-  const preload = path.join(__dirname, "..", "extension-capture-preload.cjs");
-  session.registerPreloadScript({ id: "cn-extension-frame-capture", type: "frame", filePath: preload });
-  session.registerPreloadScript({ id: "cn-extension-worker-capture", type: "service-worker", filePath: preload });
+  // Uzantı API'lerinin tamamı bu ortak oturumda çalışır. Sekme yaşam döngüsü
+  // çağrıları main.cjs'ten `bridge.addTab/selectTab/removeTab` ile yapılır.
   return { bridge, extensionFor, activeContents };
 }
 

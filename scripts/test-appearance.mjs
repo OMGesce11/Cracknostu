@@ -9,7 +9,7 @@
  *  - **Arka Plan ve Doku** (25+): 12 hazır degrade, 6 desen, 6 doku, video,
  *    karartma/parlaklık/doygunluk,
  *  - **Arayüz, İmleç ve Animasyon** (30+): sekme konumu (4), 12 sayfa geçişi,
- *    8 imleç, özel CSS.
+ *    35+ kategorili imleç, dosya yükleme, ücretsiz imleç galerisi, özel CSS.
  *
  * Ayrıca katalog (`APPEARANCE_CATALOGUE`) ile arayüzün aynı sayıyı söylediği,
  * `normalizeAppearance`'ın yeni alanları kırptığı ve uygulanan CSS'in
@@ -58,6 +58,7 @@ const {
   APPEARANCE_TABS,
   APPEARANCE_TAB_COUNTS,
   BACKGROUND_GRADIENTS,
+  CURSOR_CATEGORIES,
   CURSOR_OPTIONS,
   DEFAULT_APPEARANCE,
   FONT_OPTIONS,
@@ -68,6 +69,7 @@ const {
   appearanceExtraCss,
   appearanceVars,
   backgroundLayer,
+  cursorCss,
   normalizeAppearance,
 } = appearanceLib;
 
@@ -208,8 +210,18 @@ for (const position of ["Üst", "Alt", "Sol", "Sağ"]) {
 check("12 sayfa geçişi", PAGE_TRANSITIONS.length === 12, String(PAGE_TRANSITIONS.length));
 check("geçiş düğmeleri", count(/data-page-transition="/g) === 12, String(count(/data-page-transition="/g)));
 check("geçiş süresi kaydırıcısı", JSON.stringify(rangeOf("Geçiş süresi")) === "[0.15,1.2]", String(rangeOf("Geçiş süresi")));
-check("8 imleç", CURSOR_OPTIONS.length === 8, String(CURSOR_OPTIONS.length));
-check("imleç grubu", markup.includes('aria-label="İmleç biçimi"'));
+check("35+ imleç", CURSOR_OPTIONS.length >= 35, String(CURSOR_OPTIONS.length));
+check("imleç kategorileri", CURSOR_CATEGORIES.length >= 9, String(CURSOR_CATEGORIES.length));
+check("imleç galerisi", count(/data-cursor-id=/g) === CURSOR_OPTIONS.length, String(count(/data-cursor-id=/g)));
+check("imleç kimlikleri benzersiz", new Set(CURSOR_OPTIONS.map((item) => item.id)).size === CURSOR_OPTIONS.length);
+check(
+  "imleç görselleri geçerli",
+  CURSOR_OPTIONS.every((item) => !item.preview || item.preview.startsWith("data:image/svg+xml")),
+);
+check("imleç kategori grubu", markup.includes('aria-label="İmleç kategorileri"'));
+check("imleç dosyası yükleme", markup.includes('aria-label="İmleç dosyası yükle"'));
+check("ücretsiz imleç galerisi", markup.includes("Ücretsiz İmleç Keşfet"));
+check("Sweezy imleç galerisi", markup.includes("aria-label=\"Sweezy imleç galerisi\""));
 check("imleç boyu 10–40", JSON.stringify(rangeOf("İmleç boyu")) === "[10,40]");
 check("özel imleç alanı", markup.includes('aria-label="Özel imleç adresi"'));
 check("özel CSS alanı", markup.includes('aria-label="Özel CSS"'));
@@ -280,6 +292,17 @@ check("açı 0–360'a kırpılır", normalized.backgroundAngle === 360, String(
 check("bilinmeyen geçiş reddedilir", normalized.pageTransition === DEFAULT_APPEARANCE.pageTransition);
 check("bilinmeyen sekme konumu reddedilir", normalized.tabPosition === "top");
 check("bilinmeyen imleç reddedilir", normalized.cursorStyle === "default");
+const pngCursor = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+const uploaded = normalizeAppearance({ cursorFile: pngCursor, cursorName: "pati.png" });
+check("yüklenen imleç korunur", uploaded.cursorFile === pngCursor);
+check("yüklenen imleç adı korunur", uploaded.cursorName === "pati.png");
+check("cursorCss yüklenen dosyayı kullanır", cursorCss(uploaded).includes(pngCursor));
+check(
+  "geçersiz imleç dosyası reddedilir",
+  normalizeAppearance({ cursorFile: "javascript:alert(1)" }).cursorFile === "",
+);
+const sizedCursor = cursorCss({ ...DEFAULT_APPEARANCE, cursorStyle: "pixel", cursorSize: 40 });
+check("imleç boyu SVG'ye uygulanır", decodeURIComponent(sizedCursor).includes("width='40'"), sizedCursor.slice(0, 60));
 check("özel CSS 8000 karaktere kırpılır", normalized.customCss.length === 8000, String(normalized.customCss.length));
 check("desen ölçeği 8'e çekilir", normalized.backgroundPatternScale === 8, String(normalized.backgroundPatternScale));
 check("sayısal olmayan video adresi varsayılan", normalized.backgroundVideo === "");

@@ -91,15 +91,41 @@ export function TabStrip({
     (window as unknown as { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron";
   // Sürükleme hayaleti sayfanın üstünde kalmalı (sayfa gizlenmez).
   useOverlayLayer("tab-drag-ghost", Boolean(ghost));
+  // Kart titremesini önleyen debounce: üzerine gelince 150 ms bekle, ayrılınca
+  // 120 ms sonra kapat. Aradaki kısa sıçramalar kartı kapatmaz.
+  const HOVER_OPEN_MS = 150;
+  const HOVER_CLOSE_MS = 120;
   const hoverTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
   const suppressClick = useRef(false);
 
-  const clearHover = () => {
+  const cancelHoverTimers = () => {
     if (hoverTimer.current) {
       window.clearTimeout(hoverTimer.current);
       hoverTimer.current = null;
     }
+    if (closeTimer.current) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  const clearHover = () => {
+    cancelHoverTimers();
     setCard(null);
+  };
+
+  /** 120 ms kapanış gecikmesi: imleç sekme/card sınırında titrese bile kart kalır. */
+  const scheduleHoverClose = () => {
+    if (hoverTimer.current) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      setCard(null);
+    }, HOVER_CLOSE_MS);
   };
 
   // Kart açıkken ölçüm tazelenir: RAM değeri canlı kalır.
@@ -162,9 +188,11 @@ export function TabStrip({
 
   const openCard = (tab: Tab, element: HTMLElement) => {
     const rect = element.getBoundingClientRect();
-    const width = 272;
+    const width = 300;
     const x = Math.min(Math.max(8, vertical ? rect.right + 8 : rect.left), window.innerWidth - width - 8);
-    const y = Math.min(rect.bottom + 6, window.innerHeight - 150);
+    // Kart her zaman sekmenin **hemen altında** açılır; ekran dışına taşarsa
+    // ana süreç çalışma alanına kırpar.
+    const y = rect.bottom + 6;
     setCard({ tab, metrics: null, x, y });
     if (onTabMetrics) {
       void onTabMetrics(tab.label).then((metrics) => {
@@ -237,7 +265,7 @@ export function TabStrip({
         "relative z-40 flex min-h-0",
         vertical ? "h-full w-[178px] flex-col gap-1" : "w-full min-w-0 items-center gap-1",
       )}
-      onPointerLeave={clearHover}
+      onPointerLeave={scheduleHoverClose}
     >
       <div
         ref={stripRef}
@@ -265,13 +293,19 @@ export function TabStrip({
               onMouseEnter={(event) => {
                 if (ghost) return;
                 const element = event.currentTarget;
-                if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
-                hoverTimer.current = window.setTimeout(() => openCard(tab, element), 300);
+                cancelHoverTimers();
+                hoverTimer.current = window.setTimeout(() => {
+                  hoverTimer.current = null;
+                  openCard(tab, element);
+                }, HOVER_OPEN_MS);
               }}
-              onMouseLeave={clearHover}
+              onMouseLeave={scheduleHoverClose}
               onPointerDownCapture={clearHover}
-              onFocus={(event) => openCard(tab, event.currentTarget)}
-              onBlur={clearHover}
+              onFocus={(event) => {
+                cancelHoverTimers();
+                openCard(tab, event.currentTarget);
+              }}
+              onBlur={scheduleHoverClose}
               onClick={() => {
                 if (suppressClick.current) return;
                 onSelect(tab.id);

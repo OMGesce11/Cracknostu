@@ -15,8 +15,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+const platform = require("../electron/lib/chrome-platform.cjs");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 const results = [];
@@ -131,8 +134,51 @@ check(
   bridge.includes('runningStatus !== "starting"') && bridge.includes('worker.scope.startsWith("chrome-extension://")'),
 );
 check(
-  "sekme sesi: offscreen API desteği iddia edilmez",
-  bridge.includes("offscreen API bu motor tarafından desteklenmiyor"),
+  "eksik API'ler: identity, bookmarks, offscreen, sidePanel köprüde",
+  preload.includes("identity") &&
+    preload.includes("bookmarks") &&
+    preload.includes("offscreen") &&
+    preload.includes("sidePanel"),
+);
+check(
+  "sekme sesi: gerçek capture() MediaStream köprüsü",
+  preload.includes("capture.capture") &&
+    preload.includes("getUserMedia") &&
+    preload.includes("chromeMediaSource") &&
+    preload.includes("getDisplayMedia"),
+);
+check(
+  "sekme sesi: köprü preload'u paketten önce kaydedilir",
+  bridge.indexOf("cn-extension-frame-capture") < bridge.indexOf("new ElectronChromeExtensions"),
+);
+check(
+  "kimlik: OAuth penceresi ve chromiumapp.org doğrulaması",
+  main.includes("openExtensionAuthWindow") &&
+    main.includes("identityCallback") &&
+    main.includes("cn:extension-identity") &&
+    platform.identityCallback("a".repeat(32), `https://${"a".repeat(32)}.chromiumapp.org/#access_token=x`)?.token === "x" &&
+    platform.identityCallback("b".repeat(32), `https://${"a".repeat(32)}.chromiumapp.org/#access_token=x`) === null,
+);
+check(
+  "yer imleri: mühür koleksiyonu + gerçek ağaç",
+  main.includes("handleExtensionBookmarks") &&
+    main.includes('seal.list("bookmarks")') &&
+    main.includes('seal.put(') &&
+    platform.bookmarkTree([])[0].children.length === 2,
+);
+check(
+  "offscreen: gizli ortak oturum belgesi",
+  main.includes("handleExtensionOffscreen") &&
+    main.includes("offscreenDocuments") &&
+    main.includes("normalizeOffscreenUrl") &&
+    main.includes("backgroundThrottling: false"),
+);
+check(
+  "action: onClicked ve options yönlendirmesi",
+  main.includes("actionListenerRegistered") &&
+    main.includes("startWorkerForScope") &&
+    main.includes('"action.onClicked"') &&
+    main.includes("crxStore.optionsUrl(id)"),
 );
 
 /* ---------------- 4) Dürüst sınırlar + paketleme ---------------- */

@@ -1,58 +1,311 @@
 "use strict";
 
 const { contextBridge, ipcRenderer } = require("electron");
-// Ağa açılan sayfalara ve içerik betiklerine ilave bir IPC yüzeyi verilmez.
+
+/**
+ * Chrome MV3 yardımcı köprüsü.
+ *
+ * `electron-chrome-extensions` çekirdek API'leri (tabs/windows/action/contextMenus
+ * /cookies/notifications) sağlar; burada paketin 4.10 sürümünde bulunmayan
+ * `identity`, `bookmarks`, `offscreen`, `sidePanel` ve `tabCapture.capture`
+ * yüzeyleri dar ve doğrulanmış IPC çağrılarına bağlanır.
+ *
+ * **Preload sırası önemlidir:** `chrome-bridge.cjs` bu dosyayı paketin kendi
+ * preload'undan **önce** kaydeder. Böylece paket `chrome` nesnesini dondurmadan
+ * önce eksik API'ler yerleşir; paket sonradan kendi API'lerini ekleyip
+ * `Object.freeze(chrome)` çağırsa da bizim yüzeylerimiz korunur.
+ *
+ * Yalnız uzantı kökenleri ve MV3 servis çalışanları bu köprüyü görür; normal
+ * web sayfasına hiçbir ek IPC yüzeyi verilmez.
+ */
 if (process.type === "service-worker" || location.protocol === "chrome-extension:") {
-  const streamId = (options) => ipcRenderer.invoke("cn:extension-capture", options || {});
-  contextBridge.exposeInMainWorld("__cnExtensionCapture", { streamId });
-  // `chrome.sidePanel` bu motorda yok: Sider AI gibi uzantılar
-  // `sidePanel.open()` çağırdığında sessizce düşmesin diye dar bir köprü
-  // verilir. Ana süreç uzantının `side_panel.default_path`'ini kendisi
-  // çözer ve sağdaki canlı paneli açar.
-  const openSidePanel = (options) => ipcRenderer.invoke("cn:extension-side-panel", options || {});
-  contextBridge.exposeInMainWorld("__cnExtensionSidePanel", { open: openSidePanel });
-  contextBridge.executeInMainWorld({ func: () => {
-    const api = globalThis.chrome;
-    if (!api) return;
-    const capture = api.tabCapture || {};
-    if (typeof capture.getMediaStreamId !== "function") {
-      capture.getMediaStreamId = (options, callback) => {
-        if (typeof options === "function") { callback = options; options = {}; }
-        const task = globalThis.__cnExtensionCapture.streamId(options || {});
-        if (!callback) return task;
-        task.then((id) => callback(id), (error) => {
-          // Chrome callback sözleşmesi; Promise kullanan çağıran gerçek hatayı alır.
-          try { Object.defineProperty(api.runtime, "lastError", { configurable: true, value: { message: String(error.message || error) } }); } catch (_) {}
-          callback(undefined);
-          try { delete api.runtime.lastError; } catch (_) {}
-        });
+  const extensionId =
+    location.protocol === "chrome-extension:" ? location.hostname : (location.hostname || "");
+
+  const invokePlatform = (channel, action, payload) =>
+    ipcRenderer.invoke(channel, action, payload || {});
+
+  const platform = {
+    extensionId,
+    captureStreamId: (options) => ipcRenderer.invoke("cn:extension-capture", options || {}),
+    openSidePanel: (options) => ipcRenderer.invoke("cn:extension-side-panel", options || {}),
+    closeSidePanel: () => ipcRenderer.invoke("cn:extension-side-panel-close", {}),
+    sidePanelOptions: () => ipcRenderer.invoke("cn:extension-side-panel-options", {}),
+    identity: (action, payload) => invokePlatform("cn:extension-identity", action, payload),
+    bookmarks: (action, payload) => invokePlatform("cn:extension-bookmarks", action, payload),
+    offscreen: (action, payload) => invokePlatform("cn:extension-offscreen", action, payload),
+  };
+
+  contextBridge.exposeInMainWorld("__cnExtensionPlatform", platform);
+  // Eski/ayrı köprü adları korunur (mevcut testler ve eski yükleyiciler için).
+  contextBridge.exposeInMainWorld("__cnExtensionCapture", { streamId: platform.captureStreamId });
+  contextBridge.exposeInMainWorld("__cnExtensionSidePanel", {
+    open: platform.openSidePanel,
+    close: platform.closeSidePanel,
+  });
+
+  contextBridge.executeInMainWorld({
+    func: () => {
+      const platform = globalThis.__cnExtensionPlatform;
+      const chromeApi = globalThis.chrome || (globalThis.chrome = {});
+      if (!platform || !chromeApi) return;
+
+      /**
+       * Eksik API'yi tanımlar; paket daha sonra aynı adı kendi fabrikasıyla
+       * değiştirebilir (ör. `action`) — bu durumda paket kazanır.
+       */
+      const define = (name, value) => {
+        try {
+          Object.defineProperty(chromeApi, name, {
+            value,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+        } catch {
+          try {
+            chromeApi[name] = value;
+          } catch {
+            /* dondurulmuş yüzey: paket zaten kendi sürümünü sunuyor */
+          }
+        }
       };
-    }
-    if (typeof capture.capture !== "function" && globalThis.navigator?.mediaDevices?.getUserMedia) {
+
+      const runtime = chromeApi.runtime || (chromeApi.runtime = {});
+      const setLastError = (message) => {
+        try {
+          Object.defineProperty(runtime, "lastError", {
+            configurable: true,
+            enumerable: false,
+            value: { message: String(message && message.message ? message.message : message) },
+          });
+        } catch {
+          /* lastError salt-okunur olabilir */
+        }
+      };
+      const clearLastError = () => {
+        try {
+          delete runtime.lastError;
+        } catch {
+          /* yok sayılır */
+        }
+      };
+
+      /** Chrome callback/Promise ikili sözleşmesi. */
+      const call = (task, callback, transform) => {
+        let promise;
+        try {
+          promise = Promise.resolve(typeof task === "function" ? task() : task);
+        } catch (error) {
+          promise = Promise.reject(error);
+        }
+        if (typeof transform === "function") promise = promise.then(transform);
+        if (typeof callback !== "function") return promise;
+        promise.then(
+          (value) => callback(value),
+          (error) => {
+            setLastError(error);
+            try {
+              callback(undefined);
+            } finally {
+              clearLastError();
+            }
+          },
+        );
+        return undefined;
+      };
+
+      class ExtensionEvent {
+        constructor(name) {
+          this.name = name;
+          this.listeners = [];
+        }
+        addListener(listener) {
+          if (typeof listener === "function" && !this.listeners.includes(listener)) this.listeners.push(listener);
+        }
+        removeListener(listener) {
+          const index = this.listeners.indexOf(listener);
+          if (index >= 0) this.listeners.splice(index, 1);
+        }
+        hasListener(listener) {
+          return this.listeners.includes(listener);
+        }
+        hasListeners() {
+          return this.listeners.length > 0;
+        }
+      }
+
+      /* ---------------- tabCapture ---------------- */
+      const capture = chromeApi.tabCapture || {};
+      if (typeof capture.getMediaStreamId !== "function") {
+        capture.getMediaStreamId = (options, callback) => {
+          if (typeof options === "function") {
+            callback = options;
+            options = {};
+          }
+          return call(
+            () => platform.captureStreamId(options || {}),
+            callback,
+          );
+        };
+      }
+
+      /**
+       * `chrome.tabCapture.capture` — aktif sekmenin sesini ek pencere
+       * göstermeden MediaStream olarak verir.
+       *
+       * Önce Electron'un `getMediaSourceId` + `chromeMediaSource:"tab"`
+       * yolu denenir. Kısıt bu Chromium sürümünde reddedilirse, ana süreçteki
+       * `setDisplayMediaRequestHandler` yalnız aktif sekmeyi paylaştığı için
+       * `getDisplayMedia` güvenli bir yedek olur.
+       */
       capture.capture = (options, callback) => {
-        options = options || { audio: true };
-        const task = globalThis.__cnExtensionCapture.streamId({}).then((id) => navigator.mediaDevices.getUserMedia({
-          audio: options.audio ? { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } } : false,
-          video: options.video ? { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } } : false,
-        }));
-        if (!callback) return task;
-        task.then(callback, (error) => {
-          try { Object.defineProperty(api.runtime, "lastError", { configurable: true, value: { message: String(error.message || error) } }); } catch (_) {}
-          callback(undefined);
-          try { delete api.runtime.lastError; } catch (_) {}
+        options = options || {};
+        const task = (async () => {
+          const media = navigator.mediaDevices;
+          if (!media || typeof media.getUserMedia !== "function") {
+            throw new Error("Bu bağlamda sekme sesi yakalanamıyor");
+          }
+          const wantAudio = options.audio !== false;
+          const wantVideo = options.video === true;
+          if (!wantAudio && !wantVideo) throw new Error("tabCapture en az ses veya görüntü istemeli");
+          const streamId = await platform.captureStreamId({
+            targetTabId: options.targetTabId,
+            consumerTabId: options.consumerTabId,
+          });
+          const tabConstraints = {
+            mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId },
+          };
+          try {
+            return await media.getUserMedia({
+              audio: wantAudio ? tabConstraints : false,
+              video: wantVideo ? tabConstraints : false,
+            });
+          } catch (error) {
+            if (!wantAudio) throw error;
+            // Yedek: display-media handler'ı yalnız aktif sekmeyi seçer.
+            const stream = await media.getDisplayMedia({ audio: true, video: true });
+            if (!wantVideo) {
+              for (const track of stream.getVideoTracks()) {
+                track.stop();
+                stream.removeTrack(track);
+              }
+            }
+            if (!stream.getAudioTracks().length) {
+              for (const track of stream.getTracks()) track.stop();
+              throw new Error("Sekme sesi alınamadı");
+            }
+            return stream;
+          }
+        })();
+        return call(task, callback);
+      };
+      define("tabCapture", capture);
+
+      /* ---------------- sidePanel ---------------- */
+      const sidePanel = chromeApi.sidePanel || {};
+      sidePanel.open = (options) =>
+        call(
+          () =>
+            platform.openSidePanel(options || {}).then((opened) => {
+              if (!opened) throw new Error("Bu uzantının yan paneli yok");
+              return true;
+            }),
+          undefined,
+        );
+      sidePanel.close = () => call(() => platform.closeSidePanel(), undefined);
+      sidePanel.getOptions = (options) =>
+        call(() => platform.sidePanelOptions(options || {}), undefined);
+      sidePanel.setOptions = () => Promise.resolve();
+      sidePanel.setPanelBehavior = () => Promise.resolve();
+      sidePanel.getPanelBehavior = () => Promise.resolve({ openPanelOnActionClick: false });
+      define("sidePanel", sidePanel);
+
+      /* ---------------- identity ---------------- */
+      const identity = chromeApi.identity || {};
+      identity.getRedirectURL = (path = "") => {
+        const id = (chromeApi.runtime && chromeApi.runtime.id) || platform.extensionId || "";
+        const suffix = String(path || "").replace(/^\/+/, "");
+        return `https://${id}.chromiumapp.org/${suffix}`;
+      };
+      identity.launchWebAuthFlow = (details, callback) =>
+        call(
+          () => platform.identity("launch", details || {}),
+          callback,
+          (result) => (result && result.url) || undefined,
+        );
+      identity.getAuthToken = (details, callback) =>
+        call(
+          () => platform.identity("token", details || {}),
+          callback,
+          (result) => (result && result.token) || undefined,
+        );
+      identity.removeCachedAuthToken = (details, callback) =>
+        call(() => platform.identity("remove", details || {}), callback);
+      identity.getProfileUserInfo = (details, callback) => {
+        if (typeof details === "function") {
+          callback = details;
+          details = {};
+        }
+        return call(() => platform.identity("profile", details || {}), callback);
+      };
+      define("identity", identity);
+
+      /* ---------------- bookmarks ---------------- */
+      const bookmarks = {
+        getTree: (callback) => call(() => platform.bookmarks("getTree", {}), callback),
+        get: (id, callback) => call(() => platform.bookmarks("get", { id }), callback),
+        getChildren: (id, callback) => call(() => platform.bookmarks("getChildren", { id }), callback),
+        getSubTree: (id, callback) => call(() => platform.bookmarks("getSubTree", { id }), callback),
+        create: (bookmark, callback) => call(() => platform.bookmarks("create", bookmark || {}), callback),
+        remove: (id, callback) => call(() => platform.bookmarks("remove", { id }), callback),
+        search: (query, callback) => call(() => platform.bookmarks("search", { query }), callback),
+        onCreated: new ExtensionEvent("bookmarks.onCreated"),
+        onRemoved: new ExtensionEvent("bookmarks.onRemoved"),
+        onChanged: new ExtensionEvent("bookmarks.onChanged"),
+      };
+      define("bookmarks", bookmarks);
+
+      /* ---------------- offscreen ---------------- */
+      const offscreen = {
+        createDocument: (options, callback) =>
+          call(() => platform.offscreen("create", options || {}), callback),
+        closeDocument: (callback) => call(() => platform.offscreen("close", {}), callback),
+        hasDocument: (callback) => call(() => platform.offscreen("has", {}), callback),
+        Reason: {
+          TESTING: "TESTING",
+          AUDIO_PLAYBACK: "AUDIO_PLAYBACK",
+          IFRAME_SCRIPTING: "IFRAME_SCRIPTING",
+          DOM_SCRAPING: "DOM_SCRAPING",
+          BLOBS: "BLOBS",
+          DOM_PARSER: "DOM_PARSER",
+          USER_MEDIA: "USER_MEDIA",
+          DISPLAY_MEDIA: "DISPLAY_MEDIA",
+          WEB_RTC: "WEB_RTC",
+          CLIPBOARD: "CLIPBOARD",
+          LOCAL_STORAGE: "LOCAL_STORAGE",
+          WORKERS: "WORKERS",
+          BATTERY_STATUS: "BATTERY_STATUS",
+          MATCH_MEDIA: "MATCH_MEDIA",
+          GEOLOCATION: "GEOLOCATION",
+        },
+      };
+      define("offscreen", offscreen);
+
+      /* ---------------- action (paket yoksa yedek) ---------------- */
+      if (!chromeApi.action) {
+        define("action", {
+          onClicked: new ExtensionEvent("action.onClicked"),
+          setTitle: () => Promise.resolve(),
+          getTitle: () => Promise.resolve(""),
+          setBadgeText: () => Promise.resolve(),
+          getBadgeText: () => Promise.resolve(""),
+          setIcon: () => Promise.resolve(),
+          setPopup: () => Promise.resolve(),
+          getPopup: () => Promise.resolve(""),
+          openPopup: () => Promise.resolve(),
         });
-      };
-    }
-    api.tabCapture = capture;
-    // Yan panel API'si: `side_panel.default_path` varsa gerçek panel açılır.
-    if (typeof api.sidePanel !== "object" || api.sidePanel === null) {
-      api.sidePanel = {
-        open: (options) => globalThis.__cnExtensionSidePanel.open(options || {}),
-        setOptions: () => Promise.resolve(),
-        getOptions: () => Promise.resolve({}),
-        setPanelBehavior: () => Promise.resolve(),
-        getPanelBehavior: () => Promise.resolve({ openPanelOnActionClick: false }),
-      };
-    }
-  } });
+      }
+    },
+  });
 }

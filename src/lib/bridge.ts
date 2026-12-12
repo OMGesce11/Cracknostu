@@ -218,6 +218,64 @@ export type TabMetrics = {
   level: string;
 };
 
+/** İndirilen imleç dosyası (ana süreç `will-download` → data URL). */
+export type CursorDownload = {
+  name: string;
+  /** `data:image/…;base64,…` — doğrudan `cursor` CSS'ine yazılabilir. */
+  dataUrl: string;
+  source: string;
+};
+
+/**
+ * Seçili imleci **açık web sayfalarına** uygular.
+ *
+ * `null` gönderildiğinde daha önce eklenen imleç stilleri kaldırılır. Electron
+ * `insertCSS` kullanır; sayfanın CSP'si engellemez.
+ */
+export async function applyPageCursor(css: string | null): Promise<number> {
+  if (!isTauriRuntime) return 0;
+  try {
+    return await invoke<number>("page_cursor", { css });
+  } catch (error) {
+    warn("page_cursor", error);
+    return 0;
+  }
+}
+
+/** İmleç galerisini uygulama içi yeni sekmede açar. */
+export async function openCursorStore(url = "https://www.cursors-4u.com/"): Promise<string | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    return await invoke<string | null>("cursor_store", { url });
+  } catch (error) {
+    warn("cursor_store", error);
+    return null;
+  }
+}
+
+/** Son indirilen imleç; yeni indirme yoksa `null`. */
+export async function lastCursorDownload(): Promise<CursorDownload | null> {
+  if (!isTauriRuntime) return null;
+  try {
+    const value = await invoke<CursorDownload | null>("cursor_download_last");
+    if (!value || typeof value.name !== "string" || typeof value.dataUrl !== "string") return null;
+    if (!/^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,/i.test(value.dataUrl)) return null;
+    return { name: value.name.slice(0, 160), dataUrl: value.dataUrl, source: String(value.source || "") };
+  } catch (error) {
+    warn("cursor_download_last", error);
+    return null;
+  }
+}
+
+/** Yeni imleç indirmesini dinler; masaüstü dışında sessiz temizleyici döner. */
+export function onCursorDownload(handler: (item: CursorDownload) => void): () => void {
+  return onEvent<CursorDownload>("cursor-download", (item) => {
+    if (!item || typeof item.name !== "string" || typeof item.dataUrl !== "string") return;
+    if (!/^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,/i.test(item.dataUrl)) return;
+    handler({ name: item.name.slice(0, 160), dataUrl: item.dataUrl, source: String(item.source || "") });
+  });
+}
+
 /** Açık sekmelerin ölçümü (etiket → ölçüm). Masaüstü dışında boş dizi. */
 /** Native sekme hover kartına gönderilen veri (ayrı şeffaf pencere çizer). */
 export type TabCardData = {

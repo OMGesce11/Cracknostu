@@ -170,14 +170,15 @@ check(
 );
 check(
   "yan panel: uzantının `chrome.sidePanel.open()` çağrısı karşılanır",
-  read("electron/extension-capture-preload.cjs").includes("api.sidePanel") &&
+  read("electron/extension-capture-preload.cjs").includes('define("sidePanel"') &&
     read("electron/extension-capture-preload.cjs").includes('"cn:extension-side-panel"') &&
     main.includes('ipcMain.handle("cn:extension-side-panel"') &&
     main.includes("openSidePanel(extension.id, url, { toggle: options?.toggle === true })"),
 );
 check(
   "yan panel: istek yalnız kurulu uzantı kökeninden kabul edilir",
-  /ipcMain\.handle\("cn:extension-side-panel"[\s\S]{0,900}chromeBridge\?\.extensionFor/.test(main),
+  main.includes("function extensionForEvent(event)") &&
+    /ipcMain\.handle\("cn:extension-side-panel"[\s\S]{0,300}extensionForEvent\(event\)/.test(main),
 );
 check(
   "yan panel: komut yüzeyi (crx_click / crx_side_panel)",
