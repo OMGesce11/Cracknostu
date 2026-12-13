@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** th — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const th: Messages = {
+  "tabStatus.ramLimit": "RAM สูงสุดต่อแท็บ",
+  "tabStatus.ramOff": "ปิด",
+  "tabStatus.ramSlept": "เกินขีดจำกัด — พักแท็บแล้ว",
+  "app.homePage": "หน้าแรก",
   ...en,
-  "language.button": "🌐 25 ภาษา",
+  "language.button": "25 ภาษา",
   "language.search": "ค้นหาภาษา…",
   "common.close": "ปิด",
   "common.cancel": "ยกเลิก",
@@ -95,7 +99,7 @@ const th: Messages = {
   "toolbar.cobrowse": "เซสชันร่วม",
   "home.defaultLayout": "คืนตำแหน่งเริ่มต้น",
   "home.torWindow": "หน้าต่าง Tor",
-  "home.torDownload": "⬇ ดาวน์โหลด Tor",
+  "home.torDownload": "ดาวน์โหลด Tor",
   "home.blur": "ความเบลอ",
   "home.dim": "ความมืด",
 };

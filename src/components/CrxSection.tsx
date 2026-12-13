@@ -183,7 +183,7 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
         {list.length === 0 && runtime && (
           <p className="px-1 py-1 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted/75">
             Henüz Chrome uzantısı yok. Mağazada bir uzantı sayfası açıp
-            <span className="font-semibold text-ink"> ⚡ Cracknostu'ya İndir</span> düğmesine
+            <span className="font-semibold text-ink"> Cracknostu'ya İndir</span> düğmesine
             basabilir ya da aşağıdan dosya/klasör yükleyebilirsin.
           </p>
         )}
@@ -310,7 +310,7 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
               : "bg-surface/70 text-ink ring-1 ring-ink/10 hover:ring-accent/30",
           )}
         >
-          <Settings2 size={12} strokeWidth={1.5} /> ⚙ Uzantıları yönet
+          <Settings2 size={12} strokeWidth={1.5} /> Uzantıları yönet
         </button>
         {onClose && (
           <button
@@ -431,7 +431,7 @@ function CrxGroup({
                   onClick={() => onReload(item)}
                   data-crx-reload={item.id}
                   disabled={!item.enabled}
-                  title="🔄 Yeniden Yükle"
+                  title="Yeniden Yükle"
                   aria-label={`${item.name} yeniden yükle`}
                   className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted/70 transition hover:bg-ink/8 hover:text-ink disabled:opacity-30"
                 >

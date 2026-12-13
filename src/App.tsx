@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
+import { CircleCheck, Download, Network, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiSidebar } from "./components/AiSidebar";
 import { CoBrowseCursors, CoBrowseMedia, CoBrowseStage } from "./components/CoBrowseCursors";
@@ -123,7 +123,7 @@ import {
   isTrackableUrl,
   type HistoryRequest,
 } from "./lib/location";
-import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate } from "./lib/memory";
+import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate, normalizeTabRamLimit, exceedsTabRamLimit } from "./lib/memory";
 import { isVerticalTabBar } from "./lib/layout";
 import { setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
@@ -336,6 +336,12 @@ export default function App() {
   /** Ortak oturum paneli açık mı? */
   const [coBrowseOpen, setCoBrowseOpen] = useState(false);
   const [tabStatusOpen, setTabStatusOpen] = useState(false);
+  const [tabRamLimit, setTabRamLimit] = useState(() => {
+    try { return normalizeTabRamLimit(window.localStorage.getItem("cracknostu.tab-ram-limit")); }
+    catch { return 0; }
+  });
+  const [ramSlept, setRamSlept] = useState<Record<string, boolean>>({});
+  const ramSleepInFlight = useRef(new Set<string>());
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
 
@@ -1307,6 +1313,56 @@ export default function App() {
     sleepTab,
     visibleTabs,
   ]);
+
+  // Gerçek süreç ölçümü yalnızca sınır açıkken okunur; panelin açık olması gerekmez.
+  const visibleTabIdsRef = useRef(new Set<string>());
+  visibleTabIdsRef.current = new Set(visibleTabs.map((tab) => tab.id));
+  useEffect(() => {
+    if (!isTauriRuntime || !tabRamLimit) return;
+    let cancelled = false;
+    let scanning = false;
+    const sweep = async () => {
+      if (scanning) return;
+      scanning = true;
+      try {
+        const metrics = await tabMetrics();
+        if (cancelled) return;
+        for (const metric of metrics) {
+          if (cancelled) break;
+          // Chromium bir süreci birden çok sekmeye atayabilir; süreç toplamı
+          // tek bir sekmenin ölçümü değildir ve onunla zorla uyutma yapmayız.
+          if (metric.pid && metrics.filter((item) => item.pid === metric.pid && !item.sleeping).length > 1) continue;
+          const tab = tabsRef.current.find((item) => item.label === metric.label);
+          if (!tab || ramSleepInFlight.current.has(tab.label) || !exceedsTabRamLimit(tabRamLimit, {
+            url: tab.url, loading: tab.loading, sleeping: tab.sleeping,
+            active: tab.id === browser.activeId, visible: visibleTabIdsRef.current.has(tab.id),
+          }, metric)) continue;
+          ramSleepInFlight.current.add(tab.label);
+          try {
+            const slept = await hibernateTab(tab.label);
+            if (!slept) continue;
+            delete renderedUrl.current[tab.label];
+            delete historyRequest.current[tab.label];
+            delete pendingNav.current[tab.label];
+            sleepTab(tab.id);
+            if (!visibleTabIdsRef.current.has(tab.id)) setRamSlept((previous) => ({ ...previous, [tab.label]: true }));
+            bumpWake();
+          } finally { ramSleepInFlight.current.delete(tab.label); }
+        }
+      } finally { scanning = false; }
+    };
+    void sweep();
+    const timer = window.setInterval(() => void sweep(), 15000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [tabRamLimit, browser.activeId, sleepTab, bumpWake]);
+
+  useEffect(() => {
+    setRamSlept((previous) => {
+      const next = Object.fromEntries(Object.entries(previous).filter(([label]) =>
+        browser.tabs.some((tab) => tab.label === label && tab.sleeping)));
+      return Object.keys(next).length === Object.keys(previous).length ? previous : next;
+    });
+  }, [browser.tabs]);
 
   /**
    * **Görünür hiçbir sekme uyuyamaz.**
@@ -3013,7 +3069,7 @@ export default function App() {
           className="fixed inset-0 z-[120] grid place-items-center bg-[#1b1029]/92 p-6 backdrop-blur-sm"
         >
           <div className="w-[min(520px,94vw)] rounded-2xl border border-violet-300/35 bg-[#2b1745] p-6 text-center text-[#f4ecff] shadow-lift">
-            <div aria-hidden className="text-[34px]">🧅</div>
+            <Network size={34} strokeWidth={1.5} aria-hidden className="mx-auto" />
             <h2 className="mt-2 text-[calc(17px*var(--cn-text))] font-bold">Tor bağlantısı bulunamadı</h2>
             <p className="mt-2 text-[calc(12px*var(--cn-text))] leading-relaxed text-[#d8c8ef]">
               IP sızıntısını önlemek için trafik durduruldu. Tor Browser'ı kurup başlatın;
@@ -3026,7 +3082,7 @@ export default function App() {
                 data-tor-killswitch-download
                 className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 text-[calc(12px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-400"
               >
-                ⬇ Tor İndir
+                <Download size={14} strokeWidth={1.5} aria-hidden /> Tor İndir
               </button>
               <button
                 type="button"
@@ -3105,7 +3161,14 @@ export default function App() {
         <TabStatusDialog
           tabs={browser.tabs}
           activeId={browser.activeId}
-          onMetrics={() => tabMetrics()}
+          onMetrics={tabMetrics}
+          ramLimit={tabRamLimit}
+          ramSlept={ramSlept}
+          onRamLimit={(value) => {
+            const normalized = normalizeTabRamLimit(value);
+            setTabRamLimit(normalized);
+            try { window.localStorage.setItem("cracknostu.tab-ram-limit", String(normalized)); } catch { /* unavailable */ }
+          }}
           onClose={() => setTabStatusOpen(false)}
         />
       )}

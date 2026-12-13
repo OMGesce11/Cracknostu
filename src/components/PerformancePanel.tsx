@@ -209,7 +209,7 @@ export function PerformancePanel({
             data-performance-fast-read
             className="inline-flex items-center gap-1.5 rounded-lg bg-accent/12 px-2.5 py-1 text-[calc(11px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/20 disabled:opacity-45"
           >
-            ⚡ Hızlı Okuma Moduna Geç
+            <Zap size={12} strokeWidth={1.5} aria-hidden /> Hızlı Okuma Moduna Geç
           </button>
         </div>
 

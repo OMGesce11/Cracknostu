@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isTauriRuntime } from "../lib/bridge";
+import { isTauriRuntime, reloadTabWebview } from "../lib/bridge";
 import { fetchShieldSnapshot, toggleShield, type ShieldSnapshot } from "../lib/shield";
 
 /**
@@ -44,9 +44,16 @@ export function useShieldStats(label: string | null, enabled: boolean, intervalM
     const current = labelRef.current;
     if (!current) return;
     setBusy(true);
-    const fresh = await toggleShield(current, nextEnabled);
-    if (fresh) setSnapshot(fresh);
-    setBusy(false);
+    try {
+      const fresh = await toggleShield(current, nextEnabled);
+      if (!fresh) return;
+      if (labelRef.current === current) {
+        setSnapshot(fresh);
+        await reloadTabWebview(current);
+      }
+    } finally {
+      setBusy(false);
+    }
   }, []);
 
   return { snapshot, busy, setShield };

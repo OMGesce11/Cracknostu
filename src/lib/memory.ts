@@ -93,3 +93,21 @@ export function backgroundFor(since: number | undefined, now: number): number {
   if (!since || !Number.isFinite(since)) return 0;
   return Math.max(0, now - since);
 }
+
+/** Seçilen gerçek süreç bellek eşiği; 0 kapalı anlamına gelir. */
+export const TAB_RAM_LIMITS = [0, 256, 512, 1024, 2048] as const;
+export function normalizeTabRamLimit(value: unknown): number {
+  const number = Number(value);
+  return (TAB_RAM_LIMITS as readonly number[]).includes(number) ? number : 0;
+}
+
+/** Etkin/görünür/oynayan sekmeler hiçbir zaman zorla uyutulmaz. */
+export function exceedsTabRamLimit(
+  limit: number,
+  tab: { url: string | null; loading: boolean; sleeping: boolean; active: boolean; visible: boolean },
+  metric: { memoryMB: number; audible: boolean; sleeping: boolean; visible: boolean },
+): boolean {
+  return normalizeTabRamLimit(limit) > 0 && isSleepableUrl(tab.url) && !tab.loading && !tab.sleeping &&
+    !tab.active && !tab.visible && !metric.visible && !metric.sleeping && !metric.audible &&
+    Number.isFinite(metric.memoryMB) && metric.memoryMB > limit;
+}

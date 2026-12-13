@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** az — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const az: Messages = {
+  "tabStatus.ramLimit": "Hər vərəq üçün maksimum RAM",
+  "tabStatus.ramOff": "Söndürülüb",
+  "tabStatus.ramSlept": "Hədd aşıldı — yuxuya verildi",
+  "app.homePage": "Ana səhifə",
   ...en,
-  "language.button": "🌐 25 dil",
+  "language.button": "25 dil",
   "language.search": "Dil axtar…",
   "common.close": "Bağla",
   "common.cancel": "Ləğv et",
@@ -95,7 +99,7 @@ const az: Messages = {
   "toolbar.cobrowse": "Birgə sessiya",
   "home.defaultLayout": "Standart vəziyyətə qaytar",
   "home.torWindow": "Tor pəncərəsi",
-  "home.torDownload": "⬇ Tor yüklə",
+  "home.torDownload": "Tor yüklə",
   "home.blur": "Bulanıqlıq",
   "home.dim": "Qaralma",
 };

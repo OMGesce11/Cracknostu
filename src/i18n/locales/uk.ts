@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** uk — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const uk: Messages = {
+  "tabStatus.ramLimit": "Максимум RAM на вкладку",
+  "tabStatus.ramOff": "Вимкнено",
+  "tabStatus.ramSlept": "Ліміт перевищено — вкладку приспано",
+  "app.homePage": "Головна",
   ...en,
-  "language.button": "🌐 25 мов",
+  "language.button": "25 мов",
   "language.search": "Пошук мови…",
   "common.close": "Закрити",
   "common.cancel": "Скасувати",
@@ -95,7 +99,7 @@ const uk: Messages = {
   "toolbar.cobrowse": "Спільний сеанс",
   "home.defaultLayout": "Скинути розташування",
   "home.torWindow": "Вікно Tor",
-  "home.torDownload": "⬇ Завантажити Tor",
+  "home.torDownload": "Завантажити Tor",
   "home.blur": "Розмиття",
   "home.dim": "Затемнення",
 };

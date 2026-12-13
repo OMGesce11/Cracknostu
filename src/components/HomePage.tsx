@@ -1,4 +1,4 @@
-import { ArrowRight, ImagePlus, LoaderCircle, Move, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, ImagePlus, LoaderCircle, Move, Network, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SHORTCUTS } from "../data/shortcuts";
 import {
@@ -625,7 +625,7 @@ export function HomePage({
           className="absolute left-1/2 top-3 z-30 w-[min(560px,92%)] -translate-x-1/2 rounded-2xl border border-violet-300/40 bg-[#2b1745]/92 px-4 py-3 text-left text-[#f4ecff] shadow-lift backdrop-blur-md"
         >
           <div className="flex items-center gap-2">
-            <span aria-hidden className="text-[18px]">🧅</span>
+            <Network size={18} strokeWidth={1.5} aria-hidden />
             <span className="text-[calc(12.5px*var(--cn-text))] font-bold">{t("home.torWindow")}</span>
             <span
               data-tor-home-status={torActive ? "active" : "missing"}
@@ -634,7 +634,7 @@ export function HomePage({
                 torActive ? "bg-emerald-400/20 text-emerald-200" : "bg-amber-400/20 text-amber-100",
               )}
             >
-              {torActive ? `✓ Tor Ağına Bağlandı${torPort ? ` · ${torPort}` : ""}` : "Tor bulunamadı"}
+              {torActive ? `Tor Ağına Bağlandı${torPort ? ` · ${torPort}` : ""}` : "Tor bulunamadı"}
             </span>
           </div>
           <p className="mt-1.5 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-[#d8c8ef]">
@@ -652,7 +652,7 @@ export function HomePage({
                 data-tor-home-download
                 className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-lg bg-violet-500 px-3 text-[calc(10.5px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-400"
               >
-                ⬇ Tor İndir
+                <Download size={12} strokeWidth={1.5} aria-hidden /> Tor İndir
               </button>
             </div>
           )}

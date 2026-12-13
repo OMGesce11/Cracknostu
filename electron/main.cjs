@@ -3125,7 +3125,7 @@ const COMMANDS = {
     const enabled = Boolean(args?.enabled);
     const entry = requireWindow(event);
     networkShield.setPaused(entry.tabs.webContentsOf(label), !enabled);
-    if (entry.session === sharedSessionRef) sharedAdblock?.setEnabled(enabled);
+    if (entry.session === sharedSessionRef) await sharedAdblock?.setEnabled(enabled);
     await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${!enabled});`, 1200);
     return COMMANDS.shield_status(event, args);
   },

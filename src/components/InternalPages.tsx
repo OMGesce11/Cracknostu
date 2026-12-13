@@ -1138,7 +1138,7 @@ export function ExtensionsPage(_props: InternalPageProps) {
         <div className="rounded-2xl bg-panel/70 p-4 ring-1 ring-ink/8">
           <h2 className="text-[calc(12.5px*var(--cn-text))] font-semibold text-ink">Kurulum yolları</h2>
           <ul className="mt-2 flex flex-col gap-1.5 text-[calc(11px*var(--cn-text))] leading-relaxed text-inkmuted/85">
-            <li>• Mağaza sayfasında <strong>⚡ Cracknostu'ya İndir</strong> düğmesi.</li>
+            <li>• Mağaza sayfasında <strong>Cracknostu'ya İndir</strong> düğmesi.</li>
             <li>• Yönetim görünümünden mağaza bağlantısı veya uzantı kimliği.</li>
             <li>• <code>.crx</code> dosyası ya da açılmış klasör seçerek.</li>
           </ul>

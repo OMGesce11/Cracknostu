@@ -33,7 +33,7 @@ export function PasswordSavePrompt({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[12.5px] font-semibold leading-snug text-ink">
-            🔐 Bu şifreyi Cihaza Özgü Gizli Dil kasasına kaydetmek ister misiniz?
+            Bu şifreyi Cihaza Özgü Gizli Dil kasasına kaydetmek ister misiniz?
           </p>
           <p className="mt-1 truncate text-[11px] text-inkmuted">
             {origin} {username ? `· ${username}` : ""}

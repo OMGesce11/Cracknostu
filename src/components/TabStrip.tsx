@@ -215,6 +215,9 @@ export function TabStrip({
               <button
                 type="button"
                 data-tab-close
+                style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   event.stopPropagation();
                   onClose(tab.id);
@@ -222,7 +225,7 @@ export function TabStrip({
                 aria-label={`${tab.title} sekmesini kapat`}
                 title="Sekmeyi kapat"
                 className={cn(
-                  "grid h-4 w-4 shrink-0 place-items-center rounded text-inkmuted transition",
+                  "relative z-10 grid h-4 w-4 shrink-0 place-items-center rounded text-inkmuted transition",
                   "opacity-0 hover:bg-ink/12 hover:text-ink group-hover:opacity-100",
                   active && "opacity-60",
                 )}

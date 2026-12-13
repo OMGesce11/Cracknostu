@@ -152,7 +152,7 @@ check(
 check(
   "durum: panel App'e bağlı, eski hover ölçümü geçilmiyor",
   app.includes("<TabStatusDialog") &&
-    app.includes("onMetrics={() => tabMetrics()}") &&
+    app.includes("onMetrics={tabMetrics}") &&
     !app.includes("onTabMetrics="),
 );
 

@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** fi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const fi: Messages = {
+  "tabStatus.ramLimit": "Välilehden RAM-enimmäismäärä",
+  "tabStatus.ramOff": "Pois",
+  "tabStatus.ramSlept": "Raja ylittyi — siirretty lepotilaan",
+  "app.homePage": "Koti",
   ...en,
-  "language.button": "🌐 25 kieltä",
+  "language.button": "25 kieltä",
   "language.search": "Etsi kieltä…",
   "common.close": "Sulje",
   "common.cancel": "Peruuta",
@@ -95,7 +99,7 @@ const fi: Messages = {
   "toolbar.cobrowse": "Jaettu istunto",
   "home.defaultLayout": "Palauta oletussijainnit",
   "home.torWindow": "Tor-ikkuna",
-  "home.torDownload": "⬇ Lataa Tor",
+  "home.torDownload": "Lataa Tor",
   "home.blur": "Sumennus",
   "home.dim": "Himmennys",
 };

@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** ja — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ja: Messages = {
+  "tabStatus.ramLimit": "タブごとの最大RAM",
+  "tabStatus.ramOff": "オフ",
+  "tabStatus.ramSlept": "上限超過 — スリープ中",
+  "app.homePage": "ホーム",
   ...en,
-  "language.button": "🌐 25 言語",
+  "language.button": "25 言語",
   "language.search": "言語を検索…",
   "common.close": "閉じる",
   "common.cancel": "キャンセル",
@@ -102,7 +106,7 @@ const ja: Messages = {
   "home.torWindow": "Tor ウィンドウ",
   "home.torBody": "このウィンドウは Tor ネットワーク経由で通信し、履歴を保存しません。Cookie はメモリ内で完全に分離されます。",
   "home.torMissing": "ポート 9050/9150 で Tor サービスが見つかりません。Tor Browser をインストールして一度起動してください。",
-  "home.torDownload": "⬇ Tor をダウンロード",
+  "home.torDownload": "Tor をダウンロード",
   "home.blur": "ぼかし",
   "home.dim": "暗さ",
 };

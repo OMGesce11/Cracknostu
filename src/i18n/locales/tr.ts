@@ -8,7 +8,10 @@ import type { Messages } from "../types";
  * `src/i18n/index.tsx` içindeki tek `LOCALES` listesindedir.
  */
 const tr: Messages = {
-  "language.button": "🌐 25 Dil",
+  "tabStatus.ramLimit": "Sekme Başına Maksimum RAM Sınırı",
+  "tabStatus.ramOff": "Kapalı",
+  "tabStatus.ramSlept": "Sınır aşıldı — uyutuldu",
+  "language.button": "25 Dil",
   "language.current": "Arayüz dili",
   "language.auto": "Cihaz diline göre otomatik",
   "language.search": "Dil ara…",
@@ -70,7 +73,7 @@ const tr: Messages = {
   "app.tabStatus": "Sekme Durumu",
   "app.language": "Dil",
   "app.privateNote": "Gizli pencere — geçmişe ve şifrelere yazılmaz",
-  "app.torNote": "🧅 Tor Özel Pencere — trafik Tor üzerinden gider, geçmiş kaydedilmez",
+  "app.torNote": "Tor Özel Pencere — trafik Tor üzerinden gider, geçmiş kaydedilmez",
   "app.saving": "Kaydediliyor…",
   "app.saved": "Kaydedildi",
   "app.copy": "Kopyala",
@@ -108,7 +111,7 @@ const tr: Messages = {
   "toolbar.torInactive": "Tor ağı",
   "toolbar.torStatus": "Tor ağı durumu",
   "toolbar.torStop": "Tor ağını kapat",
-  "toolbar.torDownload": "⬇ Tor İndir",
+  "toolbar.torDownload": "Tor İndir",
   "toolbar.newPrivate": "Tor Özel Pencere",
 
   "home.searchPlaceholder": "Ara veya bir adres yaz",
@@ -125,7 +128,7 @@ const tr: Messages = {
   "home.torWindow": "Tor Özel Pencere",
   "home.torBody": "Bu pencere trafiğinizi Tor ağı üzerinden yönlendirir ve geçmişi kaydetmez. Çerezler normal sekmelerden tamamen izole, bellekte tutulur.",
   "home.torMissing": "Tor servisi 9050/9150 portlarında bulunamadı. Tor Browser'ı kurup bir kez açın.",
-  "home.torDownload": "⬇ Tor İndir",
+  "home.torDownload": "Tor İndir",
   "home.defaultLayout": "Varsayılan Konuma Sıfırla",
   "home.selectFile": "Bilgisayardan video / GIF / fotoğraf seç",
   "home.video": "Video",
@@ -157,7 +160,7 @@ const tr: Messages = {
   "settings.close": "Ayarları kapat",
 
   "menu.privateNote": "Gizli pencere — geçmişe ve şifrelere yazılmaz",
-  "menu.torNote": "🧅 Tor Özel Pencere — trafik Tor üzerinden gider, geçmiş kaydedilmez",
+  "menu.torNote": "Tor Özel Pencere — trafik Tor üzerinden gider, geçmiş kaydedilmez",
   "menu.zoomIn": "Uzaklaştır (Ctrl+-)",
   "menu.zoomOut": "Yakınlaştır (Ctrl++)",
   "menu.zoomReset": "Yakınlaştırmayı sıfırla",

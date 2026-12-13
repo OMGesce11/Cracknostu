@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** ko — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ko: Messages = {
+  "tabStatus.ramLimit": "탭당 최대 RAM 제한",
+  "tabStatus.ramOff": "끄기",
+  "tabStatus.ramSlept": "제한 초과 — 절전 상태",
+  "app.homePage": "홈",
   ...en,
-  "language.button": "🌐 25개 언어",
+  "language.button": "25개 언어",
   "language.search": "언어 검색…",
   "common.close": "닫기",
   "common.cancel": "취소",
@@ -102,7 +106,7 @@ const ko: Messages = {
   "home.torWindow": "Tor 창",
   "home.torBody": "이 창은 Tor 네트워크를 통해 트래픽을 보내며 기록을 저장하지 않습니다. 쿠키는 메모리에서 완전히 격리됩니다.",
   "home.torMissing": "포트 9050/9150에서 Tor 서비스를 찾을 수 없습니다. Tor Browser를 설치하고 한 번 실행하세요.",
-  "home.torDownload": "⬇ Tor 다운로드",
+  "home.torDownload": "Tor 다운로드",
   "home.blur": "흐림",
   "home.dim": "어둡게",
 };

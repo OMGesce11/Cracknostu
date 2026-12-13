@@ -1,4 +1,4 @@
-import { CircleAlert, Globe2, Loader2, RefreshCw, Vault, X } from "lucide-react";
+import { CircleAlert, Globe2, Loader2, RefreshCw, Vault, X, Zap } from "lucide-react";
 
 import { retryLabel, probeSummary, type ProbeResult, type RecoveryOptionId, type RecoveryOffer } from "../lib/turbo";
 import { cn } from "../lib/utils";
@@ -62,7 +62,7 @@ export function RecoveryScreen({
       <div className="w-full max-w-[520px] rounded-2xl bg-surface p-5 shadow-lift ring-1 ring-ink/10 animate-pop">
         <div className="flex items-start gap-2.5">
           <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent/15 text-[14px] text-accent">
-            ⚡
+            <Zap size={14} strokeWidth={1.5} aria-hidden />
           </span>
           <div className="min-w-0">
             <h2 className="text-[calc(13.5px*var(--cn-text))] font-semibold text-ink">

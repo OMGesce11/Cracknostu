@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** sv — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const sv: Messages = {
+  "tabStatus.ramLimit": "Maximalt RAM per flik",
+  "tabStatus.ramOff": "Av",
+  "tabStatus.ramSlept": "Gränsen överskreds — försatt i vila",
+  "app.homePage": "Hem",
   ...en,
-  "language.button": "🌐 25 språk",
+  "language.button": "25 språk",
   "language.search": "Sök språk…",
   "common.close": "Stäng",
   "common.cancel": "Avbryt",
@@ -95,7 +99,7 @@ const sv: Messages = {
   "toolbar.cobrowse": "Delad session",
   "home.defaultLayout": "Återställ standardpositioner",
   "home.torWindow": "Tor-fönster",
-  "home.torDownload": "⬇ Ladda ner Tor",
+  "home.torDownload": "Ladda ner Tor",
   "home.blur": "Oskärpa",
   "home.dim": "Nedtoning",
 };

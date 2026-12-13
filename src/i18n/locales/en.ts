@@ -2,7 +2,10 @@ import type { Messages } from "../types";
 
 /** İngilizce — eksik anahtarların nihai geri dönüş dili. */
 const en: Messages = {
-  "language.button": "🌐 25 languages",
+  "tabStatus.ramLimit": "Maximum RAM per tab",
+  "tabStatus.ramOff": "Off",
+  "tabStatus.ramSlept": "Limit exceeded — sleeping",
+  "language.button": "25 languages",
   "language.current": "Interface language",
   "language.auto": "Automatic (device language)",
   "language.search": "Search languages…",
@@ -64,7 +67,7 @@ const en: Messages = {
   "app.tabStatus": "Tab status",
   "app.language": "Language",
   "app.privateNote": "Private window — not written to history or passwords",
-  "app.torNote": "🧅 Private Tor window — traffic goes through Tor, history is not saved",
+  "app.torNote": "Private Tor window — traffic goes through Tor, history is not saved",
   "app.saving": "Saving…",
   "app.saved": "Saved",
   "app.copy": "Copy",
@@ -102,7 +105,7 @@ const en: Messages = {
   "toolbar.torInactive": "Tor network",
   "toolbar.torStatus": "Tor network status",
   "toolbar.torStop": "Turn off Tor network",
-  "toolbar.torDownload": "⬇ Download Tor",
+  "toolbar.torDownload": "Download Tor",
   "toolbar.newPrivate": "Private Tor window",
 
   "home.searchPlaceholder": "Search or enter an address",
@@ -119,7 +122,7 @@ const en: Messages = {
   "home.torWindow": "Private Tor window",
   "home.torBody": "This window routes your traffic through the Tor network and does not save history. Cookies are fully isolated from normal tabs and kept in memory.",
   "home.torMissing": "No Tor service was found on ports 9050/9150. Install Tor Browser and open it once.",
-  "home.torDownload": "⬇ Download Tor",
+  "home.torDownload": "Download Tor",
   "home.defaultLayout": "Reset to default positions",
   "home.selectFile": "Choose video / GIF / photo from your computer",
   "home.video": "Video",
@@ -151,7 +154,7 @@ const en: Messages = {
   "settings.close": "Close settings",
 
   "menu.privateNote": "Private window — not written to history or passwords",
-  "menu.torNote": "🧅 Private Tor window — traffic goes through Tor, history is not saved",
+  "menu.torNote": "Private Tor window — traffic goes through Tor, history is not saved",
   "menu.zoomIn": "Zoom out (Ctrl+-)",
   "menu.zoomOut": "Zoom in (Ctrl++)",
   "menu.zoomReset": "Reset zoom",

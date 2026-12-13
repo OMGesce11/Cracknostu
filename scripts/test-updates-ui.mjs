@@ -65,7 +65,7 @@ try {
   check("açılışta bildirim kapalıdır", !$("[data-update-notification]"));
   check("Hakkında'da elle denetleme düğmesi bulunur", $("[data-update-check]")?.textContent.includes("Güncellemeleri Denetle"));
   await click("[data-update-check]");
-  check("istenen başlık birebir korunur", $("#update-notification-title")?.textContent === "🚀 Yeni Güncelleme Var!");
+  check("başlık ve SVG simgesi gösterilir", $("#update-notification-title")?.textContent.trim() === "Yeni Güncelleme Var!" && $("#update-notification-title svg"));
   check("istenen açıklama birebir korunur", $("[data-update-notification]")?.textContent.includes("Cracknostu'nun yeni sürümü yayınlandı. Şimdi indirmek ister misiniz?"));
   check("üç onay/erteleme/atlama seçeneği vardır", ["[data-update-download]", "[data-update-later]", "[data-update-skip]"].every($));
   check("native sayfa üstünde tıklanabilen katman kaydedilir", lib.openOverlays().includes("update-notification"));

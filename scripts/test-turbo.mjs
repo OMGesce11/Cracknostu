@@ -249,7 +249,7 @@ check("Panel: canlı sayaçlar", panel.includes("Engellenen istek") && panel.inc
 check("Panel: kazanılan veri biçimi", panel.includes("2.3 MB"));
 check("Panel: 'Bağlantıyı sına'", panel.includes("Bağlantıyı sına"));
 check("Panel: 'Önbelleği temizle'", panel.includes("Önbelleği temizle"));
-check("Panel: hızlı okuma düğmesi", panel.includes("⚡ Hızlı Okuma Moduna Geç"));
+check("Panel: hızlı okuma düğmesi", panel.includes("Hızlı Okuma Moduna Geç") && panel.includes("<svg"));
 check("Panel: kurtarma açıklaması", panel.includes("502/503/504"));
 
 /* Kurtarma ekranı: başlık + üç seçenek, sabit sıra */
