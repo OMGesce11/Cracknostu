@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useOverlayLayer } from "../lib/overlay";
 import type { FindResult } from "../lib/seal";
+import { useI18n } from "../i18n";
 
 type FindBarProps = {
   /** Her arama değişiminde çağrılır. */
@@ -17,6 +18,7 @@ type FindBarProps = {
  * gelir (`__cnFind`). Kapatılınca vurgular temizlenir.
  */
 export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<FindResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +54,7 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
   return (
     <div
       role="search"
-      aria-label="Sayfa içinde bul"
+      aria-label={t("app.find")}
       data-find-bar
       className="absolute right-3 top-1 z-40 flex items-center gap-1 rounded-xl bg-panel px-1.5 py-1 shadow-lift ring-1 ring-ink/10 animate-pop"
     >
@@ -71,8 +73,8 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
             close();
           }
         }}
-        placeholder="Sayfada ara"
-        aria-label="Sayfada ara"
+        placeholder={t("find.placeholder")}
+        aria-label={t("find.placeholder")}
         spellCheck={false}
         className="h-7 w-[168px] select-text bg-transparent text-[calc(11.5px*var(--cn-text))] text-ink outline-none placeholder:text-inkmuted/60"
       />
@@ -82,8 +84,8 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
       <button
         type="button"
         onClick={() => void step(true)}
-        aria-label="Önceki eşleşme (Shift+Enter)"
-        title="Önceki (Shift+Enter)"
+        aria-label={`${t("find.prev")} (Shift+Enter)`}
+        title={`${t("find.prev")} (Shift+Enter)`}
         className="grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
       >
         <ArrowUp size={12} strokeWidth={1.5} />
@@ -91,8 +93,8 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
       <button
         type="button"
         onClick={() => void step(false)}
-        aria-label="Sonraki eşleşme (Enter)"
-        title="Sonraki (Enter)"
+        aria-label={`${t("find.next")} (Enter)`}
+        title={`${t("find.next")} (Enter)`}
         className="grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
       >
         <ArrowDown size={12} strokeWidth={1.5} />
@@ -100,8 +102,8 @@ export function FindBar({ onSearch, onStep, onClose }: FindBarProps) {
       <button
         type="button"
         onClick={close}
-        aria-label="Aramayı kapat"
-        title="Kapat (Esc)"
+        aria-label={t("common.close")}
+        title={`${t("common.close")} (Esc)`}
         className="grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
       >
         <X size={12} strokeWidth={1.5} />

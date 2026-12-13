@@ -2,7 +2,7 @@
 #
 # Çıktılar:
 #   Linux   → .AppImage, .deb
-#   Windows → .exe (NSIS kurulum), .msi (WiX)
+#   Windows → .exe (NSIS kurulum), .msi (WiX), .msix (MakeAppx)
 #
 # Arayüz `dist/` içine Vite ile derlenir; `electron/` ana süreç + köprülerdir.
 # Sayfa enjeksiyon betikleri `src-tauri/scripts/` altında **tek kaynak** olarak
@@ -91,8 +91,10 @@ deb:
 
 win:
   target:
+    # `dir` → `release/win-unpacked`; MSIX betiği bu ağacı MakeAppx ile paketler.
     - nsis
     - msi
+    - dir
   icon: icon.ico
   artifactName: Cracknostu-${version}-${arch}.${ext}
 

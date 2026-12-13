@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { zoomLabel } from "../lib/records";
+import { useI18n } from "../i18n";
 
 export type SidebarMode = "on" | "auto" | "off";
 
@@ -105,6 +106,7 @@ export function MainMenu({
   onCopyAddress,
   printing = false,
 }: MainMenuProps) {
+  const { t } = useI18n();
   const run = (action: () => void) => () => {
     onClose();
     action();
@@ -113,7 +115,7 @@ export function MainMenu({
   return (
     <div
       role="menu"
-      aria-label="Ana menü"
+      aria-label={t("app.menu")}
       data-main-menu
       className={cn(
         "z-40 rounded-2xl bg-panel p-1.5 shadow-lift ring-1 ring-ink/10 animate-pop",
@@ -128,31 +130,31 @@ export function MainMenu({
           <EyeOff size={13} strokeWidth={1.5} className="text-accent" />
           <span className="text-[calc(11px*var(--cn-text))] font-medium text-accent">
             {torWindow
-              ? "🧅 Tor Özel Pencere — trafik Tor üzerinden gider, geçmiş kaydedilmez"
-              : "Gizli pencere — geçmişe ve şifrelere yazılmaz"}
+              ? t("app.torNote")
+              : t("app.privateNote")}
           </span>
         </div>
       )}
 
       {mobile && (
         <>
-          <MenuRow icon={RotateCw} label="Yenile" onClick={run(() => onReload?.())} />
-          <MenuRow icon={Copy} label="Adresi kopyala" onClick={run(() => onCopyAddress?.())} />
+          <MenuRow icon={RotateCw} label={t("app.reload")} onClick={run(() => onReload?.())} />
+          <MenuRow icon={Copy} label={t("app.copyAddress")} onClick={run(() => onCopyAddress?.())} />
           <Divider />
         </>
       )}
 
-      <MenuRow icon={PlusIcon} label="Yeni sekme" hint="Ctrl+T" onClick={run(onNewTab)} />
-      <MenuRow icon={AppWindow} label="Yeni pencere" hint="Ctrl+N" onClick={run(onNewWindow)} />
+      <MenuRow icon={PlusIcon} label={t("app.newTab")} hint="Ctrl+T" onClick={run(onNewTab)} />
+      <MenuRow icon={AppWindow} label={t("app.newWindow")} hint="Ctrl+N" onClick={run(onNewWindow)} />
       <MenuRow
         icon={EyeOff}
-        label="Yeni gizli pencere"
+        label={t("app.privateWindow")}
         hint="Ctrl+Shift+N"
         onClick={run(onNewPrivateWindow)}
       />
       <MenuRow
         icon={EyeOff}
-        label="🧅 Tor ile Yeni Özel Pencere"
+        label={`🧅 ${t("app.torWindow")}`}
         hint="Alt+Shift+N"
         onClick={run(() => onNewTorWindow?.())}
       />
@@ -164,15 +166,15 @@ export function MainMenu({
         <div className="mb-1 flex items-center gap-2">
           <PanelLeft size={13} strokeWidth={1.5} className="text-inkmuted" />
           <span className="text-[calc(10.5px*var(--cn-text))] font-semibold uppercase tracking-[0.1em] text-inkmuted">
-            Kenar çubuğu
+            {t("app.sidebar")}
           </span>
         </div>
-        <div role="group" aria-label="Kenar çubuğu" className="grid grid-cols-3 gap-1 rounded-lg bg-ink/5 p-0.5">
+        <div role="group" aria-label={t("app.sidebar")} className="grid grid-cols-3 gap-1 rounded-lg bg-ink/5 p-0.5">
           {(
             [
-              { id: "on" as const, label: "Açık" },
-              { id: "auto" as const, label: "Otomatik gizle" },
-              { id: "off" as const, label: "Kapalı" },
+              { id: "on" as const, label: t("app.sidebarOn") },
+              { id: "auto" as const, label: t("app.sidebarAuto") },
+              { id: "off" as const, label: t("app.sidebarOff") },
             ]
           ).map((option) => (
             <button
@@ -197,33 +199,33 @@ export function MainMenu({
 
       <Divider />
 
-      <MenuRow icon={Bookmark} label="Yer işaretleri" onClick={run(onBookmarks)} />
-      <MenuRow icon={Clock3} label="Geçmiş" hint="Ctrl+H" onClick={run(onHistory)} />
-      <MenuRow icon={Download} label="İndirilenler" hint="Ctrl+J" onClick={run(onDownloads)} />
-      <MenuRow icon={KeyRound} label="Yerel şifre yöneticisi" onClick={run(onPasswords)} />
-      <MenuRow icon={Trash2} label="Tarama verilerini sil" hint="Ctrl+Shift+Del" onClick={run(onClearData)} />
+      <MenuRow icon={Bookmark} label={t("app.bookmarks")} onClick={run(onBookmarks)} />
+      <MenuRow icon={Clock3} label={t("app.history")} hint="Ctrl+H" onClick={run(onHistory)} />
+      <MenuRow icon={Download} label={t("app.downloads")} hint="Ctrl+J" onClick={run(onDownloads)} />
+      <MenuRow icon={KeyRound} label={t("app.passwords")} onClick={run(onPasswords)} />
+      <MenuRow icon={Trash2} label={t("app.clearData")} hint="Ctrl+Shift+Del" onClick={run(onClearData)} />
 
       <Divider />
 
       <div className="flex items-center gap-1 rounded-lg px-2 py-1">
         <span className="mr-1 flex items-center gap-2 text-[calc(12px*var(--cn-text))] font-medium text-ink">
           <Search size={13} strokeWidth={1.5} className="text-inkmuted" />
-          Yakınlaştır
+          {t("app.zoom")}
         </span>
         <div className="ml-auto flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-          <StepButton label="Uzaklaştır (Ctrl+-)" onClick={() => onZoom(-1)}>
+          <StepButton label={t("menu.zoomIn")} onClick={() => onZoom(-1)}>
             <Minus size={12} strokeWidth={1.5} />
           </StepButton>
           <button
             type="button"
             onClick={() => onZoom(0)}
-            title="Yakınlaştırmayı sıfırla (Ctrl+0)"
-            aria-label="Yakınlaştırmayı sıfırla"
+            title={t("menu.zoomReset")}
+            aria-label={t("menu.zoomReset")}
             className="min-w-[46px] rounded-md px-1 py-1 text-[calc(10.5px*var(--cn-text))] font-semibold tabular-nums text-ink transition-colors hover:bg-surface"
           >
             {zoomLabel(zoom)}
           </button>
-          <StepButton label="Yakınlaştır (Ctrl++)" onClick={() => onZoom(1)}>
+          <StepButton label={t("menu.zoomOut")} onClick={() => onZoom(1)}>
             <Plus size={12} strokeWidth={1.5} />
           </StepButton>
         </div>
@@ -231,8 +233,8 @@ export function MainMenu({
           type="button"
           onClick={onFullscreen}
           aria-pressed={fullscreen}
-          title={fullscreen ? "Tam ekrandan çık (F11)" : "Tam ekran (F11)"}
-          aria-label={fullscreen ? "Tam ekrandan çık" : "Tam ekran"}
+          title={fullscreen ? `${t("app.exitFullscreen")} (F11)` : `${t("app.fullscreen")} (F11)`}
+          aria-label={fullscreen ? t("app.exitFullscreen") : t("app.fullscreen")}
           className={cn(
             "ml-1 grid h-7 w-7 place-items-center rounded-lg transition-colors",
             fullscreen ? "bg-accent/15 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
@@ -248,25 +250,25 @@ export function MainMenu({
 
       <Divider />
 
-      <MenuRow icon={Search} label="Sayfa içinde bul" hint="Ctrl+F" onClick={run(onFind)} />
+      <MenuRow icon={Search} label={t("app.find")} hint="Ctrl+F" onClick={run(onFind)} />
       <MenuRow
         icon={Printer}
-        label={printing ? "PDF hazırlanıyor…" : "Temiz PDF / Yazdır"}
+        label={printing ? t("app.printPreparing") : t("app.print")}
         hint="Ctrl+P"
         disabled={!canSave || saving}
         onClick={run(onPrint)}
       />
       <MenuRow
         icon={FileDown}
-        label={saving ? "Kasaya kaydediliyor…" : "Sayfayı kasaya kaydet"}
+        label={saving ? t("app.saving") : t("menu.vaultSave")}
         disabled={!canSave || saving}
         onClick={run(onSavePage)}
       />
 
       <Divider />
 
-      <MenuRow icon={SlidersHorizontal} label="Ayarlar" onClick={run(onSettings)} />
-      <MenuRow icon={Power} label="Çıkış" danger onClick={run(onQuit)} />
+      <MenuRow icon={SlidersHorizontal} label={t("common.settings")} onClick={run(onSettings)} />
+      <MenuRow icon={Power} label={t("app.quit")} danger onClick={run(onQuit)} />
     </div>
   );
 }

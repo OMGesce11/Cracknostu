@@ -21,7 +21,7 @@ type TabContextMenuProps = {
 
 /** Menü genişliği; ilk çerçevede ölçüm gelmeden sağ taşmayı engeller. */
 const MENU_WIDTH = 228;
-const MENU_MARGIN = 12;
+const MENU_MARGIN = 16;
 
 /** Sekmeye sağ tıklandığında açılan bölme / pencere menüsü. */
 export function TabContextMenu({
@@ -44,11 +44,18 @@ export function TabContextMenu({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const box = element.getBoundingClientRect();
-    const width = box.width || MENU_WIDTH;
-    const x = Math.min(state.x, window.innerWidth - width - MENU_MARGIN);
-    const y = Math.min(state.y, window.innerHeight - box.height - MENU_MARGIN);
-    setPosition({ x: Math.max(MENU_MARGIN, x), y: Math.max(MENU_MARGIN, y) });
+    const place = () => {
+      const box = element.getBoundingClientRect();
+      const width = box.width || MENU_WIDTH;
+      // Sağ ve alt kenardan taşma yok: menü ekran genişliğine sınırlanır.
+      const x = Math.min(state.x, window.innerWidth - width - MENU_MARGIN);
+      const y = Math.min(state.y, window.innerHeight - box.height - MENU_MARGIN);
+      setPosition({ x: Math.max(MENU_MARGIN, x), y: Math.max(MENU_MARGIN, y) });
+    };
+    place();
+    // Pencere yeniden boyutlanınca açık menü de görünür alanda kalır.
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [state.x, state.y]);
 
   useEffect(() => {

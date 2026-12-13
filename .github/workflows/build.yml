@@ -9,7 +9,7 @@ concurrency:
 # Otomatik masaüstü derlemesi ve yayın:
 #   • `main` dalına her push (veya elle "Run workflow") üç işi paralel başlatır:
 #       Linux   (ubuntu-22.04)   → electron-builder → .AppImage + .deb
-#       Windows (windows-latest) → electron-builder → .msi + -setup.exe
+#       Windows (windows-latest) → electron-builder → .msi + -setup.exe; MakeAppx → .msix
 #       Android (ubuntu-latest)  → Tauri (Rust)      → imzalı evrensel .apk
 #   • Üçü de başarılıysa "release" işi paketleri **GitHub Releases → latest**
 #     sayfasına yükler (elle indirme/yükleme gerekmez).
@@ -160,7 +160,7 @@ jobs:
 
   # ---------------------------------------------------------------- Windows
   windows:
-    name: Windows (.msi + .exe)
+    name: Windows (.msi + .exe + .msix)
     needs: [metadata]
     env:
       SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.epoch }}
@@ -183,8 +183,12 @@ jobs:
       - name: Arayüzü derle (tsc + vite)
         run: npm run build
 
-      - name: Masaüstü paketleri (.msi + NSIS .exe)
-        run: npx electron-builder --win nsis msi --publish never
+      - name: Masaüstü paketleri (.msi + NSIS .exe + unpacked)
+        run: npx electron-builder --win nsis msi dir --publish never
+
+      - name: MSIX paketi (.msix)
+        shell: pwsh
+        run: ./scripts/build-msix.ps1
 
       - name: Artifacts → Cracknostu-Windows
         uses: actions/upload-artifact@v4
@@ -195,6 +199,7 @@ jobs:
           path: |
             release/*.exe
             release/*.msi
+            release/*.msix
 
   # ---------------------------------------------------------------- Android
   # Mobil kabuk Tauri (WebKit/Android WebView) olarak kalır: Android'de
@@ -436,12 +441,12 @@ jobs:
           # -mindepth 2 → zaten kökte olan dosyalara (apk) dokunmaz.
           find dist -mindepth 2 -type f \
             \( -name '*.AppImage' -o -name '*.deb' -o -name '*.exe' \
-               -o -name '*.msi' -o -name '*.apk' \) \
+               -o -name '*.msi' -o -name '*.msix' -o -name '*.apk' \) \
             -exec mv -n -v {} dist/ \;
 
           find dist -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
 
-          # Yalnızca **tireli, sürüm önekli** beş dosya yayınlanır. Sitedeki
+          # Yalnızca **tireli, sürüm önekli** altı dosya yayınlanır. Sitedeki
           # (site/index.html + site/app.js) indirme bağlantıları da bu adları
           # kullanır; adlar `electron-builder.yml` içinde sabitlenmiştir.
           if [ ! -f package.json ]; then
@@ -453,6 +458,7 @@ jobs:
           EXPECTED=(
             "Cracknostu-$VERSION-setup.exe"
             "Cracknostu-$VERSION.msi"
+            "Cracknostu-$VERSION-x64.msix"
             "Cracknostu-$VERSION-x86_64.AppImage"
             "Cracknostu-$VERSION-amd64.deb"
             "Cracknostu-$VERSION-universal.apk"
@@ -464,7 +470,7 @@ jobs:
 
           # Beklenmeyen kurulum dosyalarını (eski Tauri adları vb.) at.
           shopt -s nullglob
-          for file in dist/*.AppImage dist/*.deb dist/*.exe dist/*.msi dist/*.apk; do
+          for file in dist/*.AppImage dist/*.deb dist/*.exe dist/*.msi dist/*.msix dist/*.apk; do
             base="$(basename "$file")"
             wanted=0
             for want in "${EXPECTED[@]}"; do
@@ -492,6 +498,7 @@ jobs:
           EXPECTED=(
             "Cracknostu-$VERSION-setup.exe"
             "Cracknostu-$VERSION.msi"
+            "Cracknostu-$VERSION-x64.msix"
             "Cracknostu-$VERSION-x86_64.AppImage"
             "Cracknostu-$VERSION-amd64.deb"
             "Cracknostu-$VERSION-universal.apk"
@@ -507,16 +514,16 @@ jobs:
             fi
           done
           if [ "$missing" -ne 0 ]; then
-            echo "::error::Beklenen 5 dosyadan biri yok, yayın iptal edildi."
+            echo "::error::Beklenen 6 dosyadan biri yok, yayın iptal edildi."
             exit 1
           fi
 
           # Fazladan kurulum dosyası kalmadığından emin ol (yalnızca bu beşi).
           found="$(find dist -maxdepth 1 -type f \
             \( -name '*.AppImage' -o -name '*.deb' -o -name '*.exe' \
-               -o -name '*.msi' -o -name '*.apk' \) | wc -l)"
-          echo "Kurulum dosyası sayısı: $found (beklenen 5)"
-          if [ "$found" -ne 5 ]; then
+               -o -name '*.msi' -o -name '*.msix' -o -name '*.apk' \) | wc -l)"
+          echo "Kurulum dosyası sayısı: $found (beklenen 6)"
+          if [ "$found" -ne 6 ]; then
             echo "::error::dist/ kökünde beklenmeyen dosya var:"
             ls -1 dist
             exit 1
@@ -552,7 +559,7 @@ jobs:
             | Platform | Dosya | Kurulum |
             | --- | --- | --- |
             | Linux | `*.AppImage` · `*.deb` | `chmod +x Cracknostu-*.AppImage` · `sudo apt install ./Cracknostu-*.deb` |
-            | Windows | `*.msi` · `*-setup.exe` | Çift tıkla; yönetici izni gerekmez |
+            | Windows | `*.msi` · `*-setup.exe` · `*.msix` | Çift tıkla; yönetici izni gerekmez (`.msix` Microsoft Store için imzalı olmalı) |
             | Android | `Cracknostu-*-universal.apk` | Telefona kopyala, "bilinmeyen kaynak" onayıyla kur |
 
             `update-manifest.json` ortak derleme kimliğini ve paket SHA-256 özetlerini taşır.
@@ -565,10 +572,11 @@ jobs:
             Windows paketleri kod imzalama sertifikasıyla imzalanmış değildir.
 
             Ayrıntılı derleme adımları: `BUILD.md`.
-          # Beş paket + bütünlük listesi + ortak derleme bildirimi.
+          # Altı paket + bütünlük listesi + ortak derleme bildirimi.
           files: |
             dist/*-setup.exe
             dist/*.msi
+            dist/*.msix
             dist/*-x86_64.AppImage
             dist/*-amd64.deb
             dist/*-universal.apk

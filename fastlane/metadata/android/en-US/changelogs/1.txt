@@ -1,0 +1,7 @@
+First store release.
+• 25-language interface with automatic language detection
+• Real kill-switch and WebRTC protection in the Tor private window
+• P2P files stream directly to the Downloads folder
+• scrypt password key derivation backed by the OS keystore
+• Remote click permission in shared browsing is off by default
+• 📊 Tab Status panel and a screen-clamped tab context menu

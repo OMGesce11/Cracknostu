@@ -22,7 +22,7 @@ const shieldData = require("../data/shield.json");
  * @param {object} options
  * @param {string} options.dir `src-tauri/scripts` klasörünün tam yolu.
  */
-function createScripts({ dir, pagesDir = null }) {
+function createScripts({ dir, pagesDir = null, filterRules = null }) {
   const cache = new Map();
 
   /** Electron'a özel sayfa betikleri (`electron/pages/…`). */
@@ -40,9 +40,26 @@ function createScripts({ dir, pagesDir = null }) {
 
   /* ---------------- kalkan ---------------- */
 
-  /** `shield_guard.js` — engel listesi ve korunan alan adları gömülür. */
+  /**
+   * `shield_guard.js` — engel listesi ve korunan alan adları gömülür.
+   * `filterRules` verilirse canlı filtre listesi de dâhil edilir; verilmezse
+   * yerleşik liste kullanılır (Tauri/test varsayılanı).
+   */
   function shieldGuard() {
-    const list = JSON.stringify(shieldData.rules.map((rule) => [rule.domain, rule.category]));
+    let rules = shieldData.rules;
+    if (typeof filterRules === "function") {
+      try {
+        const current = filterRules();
+        if (Array.isArray(current) && current.length) rules = current;
+      } catch {
+        /* canlı liste okunamazsa yerleşik liste */
+      }
+    }
+    // Üçüncü şahıs kurallarında üçüncü alan `1` olur; sayfa betiği bu
+    // kuralı yalnızca istek sayfadan farklı bir alan adına gidiyorsa uygular.
+    const list = JSON.stringify(
+      rules.map((rule) => (rule.thirdParty ? [rule.domain, rule.category, 1] : [rule.domain, rule.category])),
+    );
     const protectedList = JSON.stringify(shieldData.protected);
     return read("shield_guard.js")
       .replace("__CN_BLOCKLIST__", list)

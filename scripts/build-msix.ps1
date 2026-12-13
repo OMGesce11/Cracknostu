@@ -1,0 +1,74 @@
+# Windows .msix üretimi — electron-builder'ın `dir` çıktısını MakeAppx ile paketler.
+#
+# Kullanım (Windows, Windows 10/11 SDK kurulu):
+#   pwsh -File scripts/build-msix.ps1
+#   pwsh -File scripts/build-msix.ps1 -Version 1.0.0
+#
+# İmzalama (isteğe bağlı, Store dışı kurulum için zorunlu):
+#   $env:WINDOWS_CERTIFICATE_BASE64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx"))
+#   $env:WINDOWS_CERTIFICATE_PASSWORD = "..."
+param(
+  [string]$Version = "",
+  [string]$Stage = "release/msix-stage",
+  [string]$Output = "release"
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+if (-not $Version) {
+  $Version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+}
+$parts = @($Version.Split("."))
+while ($parts.Count -lt 4) { $parts += "0" }
+$fourPart = ($parts[0..3] -join ".")
+
+$unpacked = Join-Path $root "release/win-unpacked"
+if (-not (Test-Path (Join-Path $unpacked "Cracknostu.exe"))) {
+  throw "release/win-unpacked/Cracknostu.exe bulunamadı. Önce: npx electron-builder --win nsis msi dir --publish never"
+}
+
+if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
+New-Item -ItemType Directory -Path $Stage | Out-Null
+Copy-Item (Join-Path $unpacked "*") $Stage -Recurse
+
+# Manifest sürümü dört parçalı olmalı (1.0.0 → 1.0.0.0).
+$manifest = Get-Content "packaging/msix/AppxManifest.xml" -Raw
+$manifest = $manifest.Replace("__VERSION__", $fourPart)
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllText((Join-Path $Stage "AppxManifest.xml"), $manifest, $utf8)
+
+$assets = Join-Path $Stage "Assets"
+New-Item -ItemType Directory -Path $assets -Force | Out-Null
+Copy-Item "src-tauri/icons/Square150x150Logo.png" $assets
+Copy-Item "src-tauri/icons/Square44x44Logo.png" $assets
+Copy-Item "src-tauri/icons/StoreLogo.png" $assets
+Copy-Item "src-tauri/icons/icon.png" (Join-Path $assets "Cracknostu.png")
+
+# Windows SDK içindeki makeappx.exe (en yeni x64 sürüm).
+$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
+  Where-Object { $_.FullName -match "\\x64\\" } |
+  Sort-Object FullName -Descending |
+  Select-Object -First 1
+if (-not $makeappx) { throw "makeappx.exe bulunamadı; Windows 10/11 SDK'yı kurun." }
+
+New-Item -ItemType Directory -Path (Join-Path $root $Output) -Force | Out-Null
+$msix = Join-Path $root (Join-Path $Output "Cracknostu-$Version-x64.msix")
+& $makeappx.FullName pack /d $Stage /p $msix /o
+if ($LASTEXITCODE -ne 0) { throw "MakeAppx başarısız (kod $LASTEXITCODE)" }
+
+# Sertifika verilmişse imzala; verilmemişse imzasız .msix bırakılır.
+if ($env:WINDOWS_CERTIFICATE_BASE64) {
+  $pfx = Join-Path $env:RUNNER_TEMP "cracknostu.pfx"
+  [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+  $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match "\\x64\\" } |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1
+  if (-not $signtool) { throw "signtool.exe bulunamadı." }
+  & $signtool.FullName sign /fd SHA256 /a /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD $msix
+  if ($LASTEXITCODE -ne 0) { throw "signtool başarısız (kod $LASTEXITCODE)" }
+  Remove-Item $pfx -Force
+}
+
+Write-Host "MSIX hazır: $msix"

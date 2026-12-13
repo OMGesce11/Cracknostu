@@ -10,7 +10,7 @@
   <a href="https://github.com/OMGesce11/Cracknostu/actions/workflows/build.yml"><img src="https://github.com/OMGesce11/Cracknostu/actions/workflows/build.yml/badge.svg?branch=main" alt="Paketler CI"></a>
   <img src="https://img.shields.io/badge/desktop-Electron%20%2B%20Chromium-47848f" alt="Electron ve Chromium masaüstü">
   <img src="https://img.shields.io/badge/Android-Tauri%202%20%2B%20Rust-ffc131" alt="Tauri ve Rust Android">
-  <img src="https://img.shields.io/badge/lisans-belirtilmedi-64748b" alt="Açık kaynak lisansı belirtilmedi">
+  <img src="https://img.shields.io/badge/lisans-MIT-3da639" alt="MIT lisansı">
 </p>
 
 <p align="center">
@@ -119,4 +119,4 @@ Adres çubuğu, URL takibi için sayfa enjeksiyonu ile yoklama yapmaz; yerleşik
 
 ## 📄 Lisans
 
-Bu depoya **açık kaynak lisansı atanmış değildir**; mevcut özel proje durumu korunur. Kaynağın görülebilmesi, kodu veya markayı yeniden kullanma/dağıtma izni verildiği anlamına gelmez. Cracknostu adı, logo ve marka görsellerinin hakları proje sahibine aittir. Üçüncü taraf bağımlılıkların ve fontların kendi lisansları geçerlidir.
+Cracknostu **MIT lisansı** ile açık kaynak olarak yayımlanır. Telif hakkı © 2026 **OMGesce11**. Kaynak kodu, MIT lisansının koşullarına uyularak kullanılabilir, değiştirilebilir ve dağıtılabilir; lisans metni her kopyada korunmalıdır. Cracknostu adı, logo ve marka görsellerinin hakları proje sahibine aittir; MIT lisansı marka kullanımı için izin vermez. Üçüncü taraf bağımlılıkların ve fontların kendi lisansları geçerlidir.

@@ -22,6 +22,13 @@ const RULES = new Map(shieldData.rules.map((rule) => [rule.domain, rule.category
 const PROTECTED = new Set(shieldData.protected);
 const MEDIA_EXTENSIONS = new Set(shieldData.mediaExtensions);
 
+/**
+ * Canlı filtre listelerinden gelen ek kurallar (EasyList/EasyPrivacy/Türkçe).
+ * Yerleşik liste her zaman önceliklidir; bu harita yalnızca çalışma zamanında
+ * doldurulur, diskteki önbellek `filter-updates.cjs` tarafından okunur.
+ */
+let dynamicRules = new Map();
+
 /** Alan adını ve üst etiketlerini üretir: `a.b.example.com` → a, b, com. */
 function suffixes(host) {
   const out = [];
@@ -44,14 +51,63 @@ function isProtected(host) {
   return suffixes(host).some((candidate) => PROTECTED.has(candidate));
 }
 
+/** İstenen alan adı, sayfanın kendisi veya alt alanı mı? */
+function isThirdParty(host, pageHost = "") {
+  const clean = normalizeHost(host);
+  const page = normalizeHost(pageHost);
+  if (!page) return true;
+  return !(clean === page || clean.endsWith(`.${page}`) || page.endsWith(`.${clean}`));
+}
+
 /** Alan adının kategorisi (engelli değilse `null`). */
-function categoryForHost(host) {
+function categoryForHost(host, pageHost = "") {
   const clean = normalizeHost(host);
   if (!clean || isProtected(clean)) return null;
   for (const candidate of suffixes(clean)) {
     if (RULES.has(candidate)) return RULES.get(candidate);
   }
+  for (const candidate of suffixes(clean)) {
+    const rule = dynamicRules.get(candidate);
+    if (!rule) continue;
+    if (rule.thirdParty && !isThirdParty(clean, pageHost)) continue;
+    return rule.category;
+  }
   return null;
+}
+
+/**
+ * Canlı filtre listesini ağ katmanına bağlar. Yerleşik kuralların üzerine
+ * yazmaz; korunan alan adları ve medya CDN'leri listeye alınmaz.
+ */
+function setDynamicRules(rules) {
+  const next = new Map();
+  for (const rule of Array.isArray(rules) ? rules : []) {
+    if (!rule || typeof rule !== "object") continue;
+    const domain = normalizeHost(rule.domain);
+    const category = String(rule.category || "");
+    if (!domain || !domain.includes(".") || domain.length > 253) continue;
+    if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(domain)) continue;
+    if (domain.split(".").some((label) => !label || label.length > 63)) continue;
+    if (category !== "reklam" && category !== "izleyici") continue;
+    if (RULES.has(domain) || isProtected(domain)) continue;
+    const existing = next.get(domain);
+    next.set(domain, {
+      category: existing?.category === "izleyici" || category === "izleyici" ? "izleyici" : "reklam",
+      thirdParty: existing ? Boolean(existing.thirdParty) && rule.thirdParty === true : rule.thirdParty === true,
+    });
+  }
+  dynamicRules = next;
+  return dynamicRules.size;
+}
+
+/** Sayfa betiğine gömülecek birleşik liste (yerleşik + canlı). */
+function allRules() {
+  const merged = new Map();
+  for (const [domain, category] of RULES) merged.set(domain, { category, thirdParty: false });
+  for (const [domain, rule] of dynamicRules) {
+    if (!merged.has(domain)) merged.set(domain, { ...rule });
+  }
+  return [...merged].map(([domain, rule]) => ({ domain, ...rule }));
 }
 
 /** Yalnızca zararlı olarak işaretlenen alan adları. */
@@ -68,7 +124,7 @@ function isMediaUrl(url) {
 }
 
 function ruleCount() {
-  return shieldData.rules.length;
+  return shieldData.rules.length + dynamicRules.size;
 }
 
 /* ------------------------------------------------------------------ */
@@ -263,9 +319,13 @@ module.exports = {
   createZapper,
   createEditor,
   categoryForHost,
+  allRules,
+  setDynamicRules,
+  dynamicRuleCount: () => dynamicRules.size,
   isMalwareHost,
   isMediaUrl,
   isProtected,
+  isThirdParty,
   ruleCount,
   sanitizeCursors,
   sanitizeAction,

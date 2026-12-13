@@ -1,0 +1,11 @@
+Cracknostu, hesap açmadan ve bulut takibi olmadan çalışan gizlilik odaklı bir tarayıcıdır.
+
+• Gerçek Chrome uzantıları ve canlı web stüdyosu
+• İnternetsiz çalışan şifreli site kasası
+• Sınırsız bölünmüş ekran ve sekmeleri pencereye ayırma
+• Arkadaşlarla doğrudan P2P dosya aktarımı ve ortak tarayıcı odası
+• Tek düğmeyle Tor ağı; bağlantı yoksa trafik durdurulur (kill-switch)
+• 25 dil, karanlık/aydınlık tema ve piksel sanat arayüzü
+• Gerçek sekme RAM ölçümü ve arka plan sekmelerini uyutma
+
+Cracknostu adı ve logosu OMGesce11'e aittir. Uygulama MIT lisansıyla açık kaynaktır.

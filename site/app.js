@@ -11,6 +11,12 @@
   "use strict";
 
   const $ = (selector, root = document) => root.querySelector(selector);
+  /** Çeviri köprüsü: site i18n yüklenmemişse Türkçe kaynak metne düşer. */
+  const i18nApi = () => window.CracknostuI18n;
+  const tr = (key, fallback, vars) => {
+    const api = i18nApi();
+    return api ? api.t(key, vars) : fallback;
+  };
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -130,6 +136,18 @@
     { a: "[kontrol sahibi] olmalısın neden mi", b: "çünkü [internet] senin hakkın" },
   ];
 
+  const SLOGAN_KEYS = [
+    ["site.slogan.freeA", "site.slogan.freeB"],
+    ["site.slogan.privateA", "site.slogan.privateB"],
+    ["site.slogan.limitlessA", "site.slogan.limitlessB"],
+    ["site.slogan.controlA", "site.slogan.controlB"],
+  ];
+  const localizedSlogans = () =>
+    SLOGANS.map((slogan, index) => {
+      const pair = SLOGAN_KEYS[index] || [];
+      return { a: tr(pair[0], slogan.a), b: tr(pair[1], slogan.b) };
+    });
+
   const typewriter = (() => {
     const line1 = $("#tw-line-1");
     const line2 = $("#tw-line-2");
@@ -159,7 +177,7 @@
       return out;
     };
 
-    const TOKENS = SLOGANS.map((s) => [tokenize(s.a), tokenize(s.b)]);
+    let TOKENS = localizedSlogans().map((s) => [tokenize(s.a), tokenize(s.b)]);
     const textOf = (tokens) => tokens.map((t) => t.ch).join("");
 
     const render = (line, tokens, count) => {
@@ -237,7 +255,7 @@
       paint();
       if (typed <= 0) {
         typed = 0;
-        index = (index + 1) % SLOGANS.length;
+        index = (index + 1) % TOKENS.length;
         phase = "type";
         timer = window.setTimeout(tick, GAP_MS);
       } else {
@@ -255,12 +273,21 @@
         paint();
       };
       show(0);
-      window.setInterval(() => show((index + 1) % SLOGANS.length), 5000);
+      window.setInterval(() => show((index + 1) % TOKENS.length), 5000);
     } else {
       timer = window.setTimeout(tick, 420);
     }
 
     return {
+      refresh() {
+        window.clearTimeout(timer);
+        TOKENS = localizedSlogans().map((s) => [tokenize(s.a), tokenize(s.b)]);
+        index = 0;
+        phase = "type";
+        typed = 0;
+        paint();
+        if (!reduceMotion) timer = window.setTimeout(tick, 420);
+      },
       get slogan() {
         return index;
       },
@@ -302,6 +329,14 @@
     unknown: { name: "bilinmeyen cihaz", primary: "Tüm sürümleri GitHub'da aç" },
   };
 
+  const platformText = () => ({
+    windows: { name: "Windows", primary: tr("site.downloadFor", PLATFORM_TEXT.windows.primary) },
+    linux: { name: "Linux", primary: tr("site.platform.linux", PLATFORM_TEXT.linux.primary) },
+    android: { name: "Android", primary: tr("site.platform.android", PLATFORM_TEXT.android.primary) },
+    mac: { name: "macOS", primary: tr("site.platform.mac", PLATFORM_TEXT.mac.primary) },
+    unknown: { name: tr("site.platform.unknownDevice", PLATFORM_TEXT.unknown.name), primary: tr("site.platform.unknown", PLATFORM_TEXT.unknown.primary) },
+  });
+
   const detectOS = () => {
     const ua = navigator.userAgent || "";
     const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
@@ -340,28 +375,29 @@
         btn.classList.toggle("is-primary", isPrimary);
         btn.classList.toggle("is-recommended", isPrimary);
       });
+      const texts = platformText();
       if (detectedOS === "windows" || detectedOS === "linux") {
         const wanted = detectedOS === "windows" ? "exe" : "appimage";
         const chosen = buttons.find((b) => b.dataset.platform === detectedOS && b.dataset.file === wanted);
         if (primary && chosen) {
           primary.href = chosen.href;
-          if (primaryText) primaryText.textContent = PLATFORM_TEXT[detectedOS].primary;
+          if (primaryText) primaryText.textContent = texts[detectedOS].primary;
         }
-        if (detect) detect.textContent = `Cihazın: ${PLATFORM_TEXT[detectedOS].name} · doğrudan indirme hazır`;
+        if (detect) detect.textContent = tr("site.platform.detected", `Cihazın: ${texts[detectedOS].name} · doğrudan indirme hazır`, { device: texts[detectedOS].name });
       } else if (detectedOS === "android") {
         if (primary && recommended) {
           primary.href = recommended.href;
-          if (primaryText) primaryText.textContent = PLATFORM_TEXT.android.primary;
+          if (primaryText) primaryText.textContent = texts.android.primary;
         }
-        if (detect) detect.textContent = "Cihazın: Android · .apk doğrudan indirilebilir";
+        if (detect) detect.textContent = tr("site.platform.androidReady", "Cihazın: Android · .apk doğrudan indirilebilir");
       } else if (detectedOS === "mac") {
         if (primary) primary.href = "https://github.com/OMGesce11/Cracknostu/releases";
-        if (primaryText) primaryText.textContent = PLATFORM_TEXT.mac.primary;
-        if (detect) detect.textContent = "Cihazın: macOS · masaüstü paketi Windows ve Linux için yayında";
+        if (primaryText) primaryText.textContent = texts.mac.primary;
+        if (detect) detect.textContent = tr("site.platform.macNote", "Cihazın: macOS · masaüstü paketi Windows ve Linux için yayında");
       } else {
         if (primary) primary.href = "https://github.com/OMGesce11/Cracknostu/releases";
-        if (primaryText) primaryText.textContent = PLATFORM_TEXT.unknown.primary;
-        if (detect) detect.textContent = "Cihazın algılanamadı · tüm paketler aşağıda";
+        if (primaryText) primaryText.textContent = texts.unknown.primary;
+        if (detect) detect.textContent = tr("site.platform.unknownDetect", "Cihazın algılanamadı · tüm paketler aşağıda");
       }
     });
   };
@@ -410,7 +446,7 @@
       );
 
     const run = async () => {
-      setStatus("loading", "GitHub · yükleniyor");
+      setStatus("loading", tr("site.counter.loading", "GitHub · yükleniyor"));
       try {
         const response = await fetch("https://api.github.com/repos/OMGesce11/Cracknostu/releases?per_page=100", {
           headers: { Accept: "application/vnd.github+json" },
@@ -420,7 +456,7 @@
         if (!Array.isArray(releases)) throw new Error("beklenmeyen yanıt");
         const total = sumReleases(releases);
         animate(total);
-        setStatus("live", "GitHub · canlı");
+        setStatus("live", tr("site.githubLive", "GitHub · canlı"));
         try {
           window.localStorage.setItem("cracknostu.downloads", String(total));
         } catch {
@@ -435,7 +471,7 @@
         }
         if (cached > 0) {
           animate(cached);
-          setStatus("cached", "GitHub · son bilinen");
+          setStatus("cached", tr("site.counter.lastKnown", "GitHub · son bilinen"));
         } else {
           if (number) number.textContent = "—";
           setStatus("offline", "GitHub verisi şu an alınamadı");
@@ -983,9 +1019,16 @@
     "Sınırlarla uğraşma; sınır istemiyorsan burası senin evin gibi hisset.",
   ];
 
+  const ctaLines = () => [
+    tr("site.cta.line1", CTA_LINES[0]),
+    tr("site.cta.line2", CTA_LINES[1]),
+    tr("site.cta.line3", CTA_LINES[2]),
+  ];
+
   const ctaType = (() => {
     const target = $("#cta-type-text");
-    if (!target) return { available: false, lines: CTA_LINES, text: "" };
+    let lines = ctaLines();
+    if (!target) return { available: false, lines, text: "" };
 
     const TYPE_MS = 46;
     const HOLD_MS = 2100;
@@ -997,7 +1040,7 @@
     let deleting = false;
 
     const step = () => {
-      const text = CTA_LINES[line];
+      const text = lines[line];
       if (!deleting) {
         caret += 1;
         target.textContent = text.slice(0, caret);
@@ -1013,21 +1056,34 @@
       target.textContent = text.slice(0, Math.max(0, caret));
       if (caret <= 0) {
         deleting = false;
-        line = (line + 1) % CTA_LINES.length;
+        line = (line + 1) % lines.length;
         window.setTimeout(step, GAP_MS);
         return;
       }
       window.setTimeout(step, DELETE_MS);
     };
 
-    target.textContent = CTA_LINES[0].slice(0, 1);
+    target.textContent = lines[0].slice(0, 1);
     caret = 1;
     if (!reduceMotion) window.setTimeout(step, TYPE_MS);
-    else target.textContent = CTA_LINES.join(" ");
+    else target.textContent = lines.join(" ");
 
     return {
       available: true,
-      lines: CTA_LINES,
+      get lines() {
+        return lines;
+      },
+      refresh() {
+        lines = ctaLines();
+        line = 0;
+        caret = 0;
+        deleting = false;
+        target.textContent = reduceMotion ? lines.join(" ") : lines[0].slice(0, 1);
+        if (!reduceMotion) {
+          caret = 1;
+          window.setTimeout(step, TYPE_MS);
+        }
+      },
       get text() {
         return target.textContent || "";
       },
@@ -1054,6 +1110,13 @@
   /* Otomatik testler ve hata ayıklama için küçük, salt okunur köprü. */
   window.cracknostuSite = {
     os: detectedOS,
+    refreshLanguage() {
+      if (typewriter.refresh) typewriter.refresh();
+      if (ctaType.refresh) ctaType.refresh();
+      initDownloads();
+      const source = $("#counter-src");
+      if (source) source.textContent = tr("site.githubLive", "GitHub · canlı");
+    },
     sunset: scenes,
     scenes,
     stars,

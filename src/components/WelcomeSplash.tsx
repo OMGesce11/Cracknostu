@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../i18n";
 
 const STORAGE_KEY = "cracknostu.welcome.name.v1";
 export const WELCOME_DURATION_MS = 1800;
@@ -33,6 +34,7 @@ type WelcomeSplashProps = {
  *   <Kullanıcı Adı> (tıklanarak değiştirilebilir)
  */
 export function WelcomeSplash({ onDone }: WelcomeSplashProps) {
+  const { t } = useI18n();
   const [name, setName] = useState<string>(() => readWelcomeName());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
@@ -66,7 +68,7 @@ export function WelcomeSplash({ onDone }: WelcomeSplashProps) {
     >
       <div className="flex flex-col items-center gap-2 text-center animate-pop">
         <span className="text-[12px] font-semibold tracking-[0.38em] text-accent uppercase">
-          HOŞGELDİN
+          {t("welcome.greeting")}
         </span>
 
         {editing ? (
@@ -83,7 +85,7 @@ export function WelcomeSplash({ onDone }: WelcomeSplashProps) {
               onChange={(event) => setDraft(event.target.value)}
               onBlur={commitName}
               maxLength={32}
-              aria-label="Kullanıcı adı"
+              aria-label={t("welcome.name")}
               data-welcome-name-input
               className="h-9 rounded-xl bg-panel px-3 text-center text-[20px] font-semibold text-ink outline-none ring-1 ring-accent/50"
             />
@@ -92,14 +94,14 @@ export function WelcomeSplash({ onDone }: WelcomeSplashProps) {
           <button
             type="button"
             data-welcome-name
-            title="Adını değiştirmek için tıkla"
+            title={t("welcome.rename")}
             onClick={() => {
               setDraft(name === "Gezgin" ? "" : name);
               setEditing(true);
             }}
             className="rounded-xl px-4 py-1 text-[28px] font-bold tracking-tight text-ink transition hover:bg-ink/6"
           >
-            {name}
+            {name === "Gezgin" ? t("welcome.defaultName") : name}
           </button>
         )}
       </div>

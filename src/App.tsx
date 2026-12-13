@@ -9,6 +9,7 @@ import { OfflineStrip } from "./components/OfflineStrip";
 import { PreferencesDialog, type PreferenceSection } from "./components/PreferencesDialog";
 import { RecoveryScreen } from "./components/RecoveryScreen";
 import { Sidebar } from "./components/Sidebar";
+import { TabStatusDialog } from "./components/TabStatusDialog";
 import { SplitStage } from "./components/SplitStage";
 import { TabStrip } from "./components/TabStrip";
 import { BookmarksBar } from "./components/BookmarksBar";
@@ -99,7 +100,6 @@ import {
   zapperForget,
   zapperPoll,
   type EditorStatus,
-  type TabMetrics,
   type TorStatus,
   type ZapRule,
 } from "./lib/bridge";
@@ -334,6 +334,7 @@ export default function App() {
   const [bridgeDismissed, setBridgeDismissed] = useState<string[]>([]);
   /** Ortak oturum paneli açık mı? */
   const [coBrowseOpen, setCoBrowseOpen] = useState(false);
+  const [tabStatusOpen, setTabStatusOpen] = useState(false);
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
 
@@ -1025,25 +1026,32 @@ export default function App() {
     };
   }, [torWindow]);
 
-  // Tor penceresi açıkken Tor sonradan başlatılırsa oturumu Tor'a geçir.
-  // Bağlanana kadar indirme bağlantısı görünür kalır; rozet ✓'ye döner.
+  // Tor penceresi açıkken Tor bağlantısını canlı izle. Tor yoksa veya
+  // koparsa pencere **doğrudan internete düşmez**: ana süreç proxy'yi
+  // erişilemeyen SOCKS5'e kilitler, burada da engel ekranı gösterilir.
+  const torWasActive = useRef(false);
   useEffect(() => {
-    if (!isTauriRuntime || !torWindow || torWindowActive) return;
+    if (!isTauriRuntime || !torWindow) return;
     let cancelled = false;
+    torWasActive.current = torWindowActive;
     const attempt = async () => {
       const result = await connectTorWindow();
-      if (cancelled || !result?.active) return;
-      setTorWindowActive(true);
-      setTorWindowPort(result.port ?? null);
-      notify("Tor ağına bağlandı");
+      if (cancelled || !result) return;
+      setTorWindowActive(result.active);
+      setTorWindowPort(result.active ? result.port ?? null : null);
+      if (result.active && !torWasActive.current) notify("Tor ağına bağlandı");
+      if (!result.active && torWasActive.current) notify("Tor bağlantısı koptu — trafik durduruldu", "error");
+      torWasActive.current = result.active;
     };
     void attempt();
-    const timer = window.setInterval(() => void attempt(), 6000);
+    const timer = window.setInterval(() => void attempt(), 8000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [isTauriRuntime, notify, torWindow, torWindowActive]);
+    // Durum değişimi interval'i sıfırlamaz; yalnız pencere kimliği izlenir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTauriRuntime, notify, torWindow]);
 
   /* ---------- Pencere birleştirme: gelen sekmeler ---------- */
   useEffect(() => {
@@ -2440,9 +2448,6 @@ export default function App() {
         onNewTab={() => handleNewTab()}
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
         onDropTab={(tab, point) => void handleDropTab(tab, point)}
-        onTabMetrics={(label) =>
-          tabMetrics(label).then((list: TabMetrics[]) => list.find((item) => item.label === label) ?? null)
-        }
         onFloatTab={(id) => {
           const t = browser.tabs.find((x) => x.id === id);
           if (t) setFloatingTab({ id: t.id, title: t.title, url: t.url ?? "" });
@@ -2717,6 +2722,7 @@ export default function App() {
             onNewTab={() => handleNewTab()}
             onOpenVault={() => setVaultOpen(true)}
             onOpenPreferences={(target) => openInternal("settings", target)}
+            onOpenTabStatus={() => setTabStatusOpen(true)}
             homeActive={!activeUrl && !vaultOpen}
             vaultActive={vaultOpen}
             vaultCount={vaultEntries.length}
@@ -2933,6 +2939,47 @@ export default function App() {
         {!tabBarFirst && !htmlFullscreen && !compact && tabStrip}
       </div>
 
+      {/* Tor kill-switch ekranı: proxy kapalıyken içerik tıklanamaz. */}
+      {torWindow && !torWindowActive && (
+        <div
+          data-tor-killswitch
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Tor bağlantısı bulunamadı"
+          className="fixed inset-0 z-[120] grid place-items-center bg-[#1b1029]/92 p-6 backdrop-blur-sm"
+        >
+          <div className="w-[min(520px,94vw)] rounded-2xl border border-violet-300/35 bg-[#2b1745] p-6 text-center text-[#f4ecff] shadow-lift">
+            <div aria-hidden className="text-[34px]">🧅</div>
+            <h2 className="mt-2 text-[calc(17px*var(--cn-text))] font-bold">Tor bağlantısı bulunamadı</h2>
+            <p className="mt-2 text-[calc(12px*var(--cn-text))] leading-relaxed text-[#d8c8ef]">
+              IP sızıntısını önlemek için trafik durduruldu. Tor Browser'ı kurup başlatın;
+              bağlantı kurulduğunda engel kendiliğinden kalkar.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleTorDownload()}
+                data-tor-killswitch-download
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 text-[calc(12px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-400"
+              >
+                ⬇ Tor İndir
+              </button>
+              <button
+                type="button"
+                onClick={() => window.close()}
+                data-tor-killswitch-close
+                className="inline-flex h-9 items-center justify-center rounded-xl px-4 text-[calc(11px*var(--cn-text))] font-medium text-[#d8c8ef] ring-1 ring-violet-300/30 transition hover:bg-violet-300/10"
+              >
+                Pencereyi kapat
+              </button>
+            </div>
+            <p className="mt-3 text-[calc(9.5px*var(--cn-text))] text-[#c9b3e6]">
+              SOCKS5 127.0.0.1:9050 / 9150 · proxy yoksa bağlantı yok
+            </p>
+          </div>
+        </div>
+      )}
+
       {section && (
         <PreferencesDialog
           section={section}
@@ -2989,6 +3036,15 @@ export default function App() {
         ready={Boolean(seal?.ready && !seal.locked && isTauriRuntime)}
         onNotice={notify}
       />
+
+      {tabStatusOpen && (
+        <TabStatusDialog
+          tabs={browser.tabs}
+          activeId={browser.activeId}
+          onMetrics={() => tabMetrics()}
+          onClose={() => setTabStatusOpen(false)}
+        />
+      )}
 
       {clearOpen && (
         <ClearDataDialog

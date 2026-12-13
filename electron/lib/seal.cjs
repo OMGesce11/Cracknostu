@@ -46,6 +46,11 @@ const MIN_CODE_LEN = 64;
 const NONCE_LEN = 12;
 const KEY_LEN = 32;
 const MASTER_ROUNDS = 120_000;
+/** scrypt parametreleri: N=2^15, r=8, p=1 (yaklaşık 32 MiB bellek). */
+const SCRYPT_N = 32768;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
 const MAX_RECORDS = 800;
 const COLLECTIONS = ["history", "bookmarks", "passwords", "downloads", "notes"];
 
@@ -321,8 +326,22 @@ function createSeal({ dir, secureStore = null }) {
 
   /* ---------------- anahtar türetme ---------------- */
 
-  /** PBKDF benzeri yinelemeli SHA-256 türetmesi (120 000 tur). */
-  function deriveKey(password, salt, rounds) {
+  /**
+   * Parola anahtarını **scrypt** ile türetir (N=2^15, r=8, p=1, 32 bayt).
+   * Eski mühürlerdeki yinelemeli SHA-256 sarmalı okunabilirliği korumak için
+   * `deriveLegacyKey` olarak kalır; yeni ana parolalar scrypt kullanır.
+   */
+  function deriveKey(password, salt) {
+    return crypto.scryptSync(String(password), salt, KEY_LEN, {
+      N: SCRYPT_N,
+      r: SCRYPT_R,
+      p: SCRYPT_P,
+      maxmem: SCRYPT_MAXMEM,
+    });
+  }
+
+  /** Yalnız eski (kdf alanı olmayan) ana parola sarmalları için. */
+  function deriveLegacyKey(password, salt, rounds) {
     let digest = crypto.createHash("sha256").update(salt).update(String(password), "utf8").digest();
     const passwordBytes = Buffer.from(String(password), "utf8");
 
@@ -332,6 +351,14 @@ function createSeal({ dir, secureStore = null }) {
       digest = crypto.createHash("sha256").update(digest).update(passwordBytes).update(counter).digest();
     }
     return digest;
+  }
+
+  /** Mühürdeki KDF tanımına göre türetir (yeni: scrypt, eski: SHA-256 döngüsü). */
+  function deriveFor(master, password) {
+    const salt = fromHex(master.salt);
+    if (master.kdf === "scrypt") return deriveKey(password, salt);
+    const rounds = Math.max(1000, Number(master.rounds) || MASTER_ROUNDS);
+    return deriveLegacyKey(password, salt, rounds);
   }
 
   /* ---------------- koleksiyonlar ---------------- */
@@ -497,10 +524,10 @@ function createSeal({ dir, secureStore = null }) {
     if (!key) throw new Error("Kasa kilitli: ana parolayı girin");
 
     const salt = randomBytes(16);
-    const derived = deriveKey(password, salt, MASTER_ROUNDS);
+    const derived = deriveKey(password, salt);
     const wrap = encryptCode(derived, identity.key, "master-wrap");
 
-    identity.master = { salt: toHex(salt), rounds: MASTER_ROUNDS, wrap };
+    identity.master = { kdf: "scrypt", salt: toHex(salt), rounds: 0, wrap };
     persist();
     unlocked = true;
     key = fromHex(identity.key);
@@ -515,9 +542,7 @@ function createSeal({ dir, secureStore = null }) {
       return status();
     }
 
-    const salt = fromHex(identity.master.salt);
-    const rounds = Math.max(1000, Number(identity.master.rounds) || MASTER_ROUNDS);
-    const derived = deriveKey(password, salt, rounds);
+    const derived = deriveFor(identity.master, password);
 
     let recovered;
     try {
@@ -535,9 +560,7 @@ function createSeal({ dir, secureStore = null }) {
   function masterClear(password) {
     ensureIdentity();
     if (identity.master) {
-      const salt = fromHex(identity.master.salt);
-      const rounds = Math.max(1000, Number(identity.master.rounds) || MASTER_ROUNDS);
-      const derived = deriveKey(password, salt, rounds);
+      const derived = deriveFor(identity.master, password);
       let recovered;
       try {
         recovered = decryptCode(derived, identity.master.wrap, "master-wrap");
@@ -599,4 +622,7 @@ module.exports = {
   COLLECTIONS,
   MIN_CODE_LEN,
   MASTER_ROUNDS,
+  SCRYPT_N,
+  SCRYPT_R,
+  SCRYPT_P,
 };

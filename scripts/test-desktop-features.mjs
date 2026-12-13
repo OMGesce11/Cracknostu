@@ -204,37 +204,30 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   const tabStrip = read("src", "components", "TabStrip.tsx");
   const toolbar = read("src", "components", "Toolbar.tsx");
   const torPanel = read("src", "components", "TorPanel.tsx");
+  const statusDialog = read("src", "components", "TabStatusDialog.tsx");
+  const sidebar = read("src", "components", "Sidebar.tsx");
   check(
-    "hover kartı: ayrı üst katman penceresi (DOM katmanı değil)",
-    tabStrip.includes("showTabCard(") &&
-      tabStrip.includes("hideTabCard(") &&
-      tabStrip.includes("onMouseEnter") &&
-      !tabStrip.includes('useOverlayLayer("tab-hover-card"'),
+    "sekme: hover kartı kaldırıldı",
+    !tabStrip.includes("showTabCard(") &&
+      !tabStrip.includes("data-tab-card") &&
+      !tabStrip.includes("Bellek ölçülüyor") &&
+      !tabStrip.includes("onMouseEnter"),
   );
   check(
-    "hover kartı: başlık, alan adı, ses ve gerçek MB",
-    tabStrip.includes("hostOf(card.tab.url)") && tabStrip.includes("audible") && tabStrip.includes("memoryMB"),
+    "sekme: 📊 Sekme Durumu sol altta",
+    sidebar.includes("data-tab-status-toggle") &&
+      sidebar.includes('t("app.tabStatus")') &&
+      statusDialog.includes("data-tab-status-row"),
   );
   check(
-    "hover kartı: 150 ms açılış / 120 ms kapanış debounce",
-    /HOVER_OPEN_MS = 150/.test(tabStrip) && /HOVER_CLOSE_MS = 120/.test(tabStrip),
+    "sekme: durum paneli gerçek RAM + ses",
+    statusDialog.includes("memoryMB") &&
+      statusDialog.includes("audible") &&
+      statusDialog.includes("Bellek ölçülemedi"),
   );
   check(
-    "hover kartı: sekme sol altında (left + bottom + 4px)",
-    tabStrip.includes("rect.left") && tabStrip.includes("rect.bottom + 4"),
-    tabStrip.match(/const x =[^\n]+/)?.[0] || "",
-  );
-  check(
-    "hover kartı: × üzerine gelince hemen gizlenir",
-    tabStrip.includes("data-tab-close") && tabStrip.includes("onMouseEnter={clearHover}"),
-  );
-  check(
-    "hover kartı: ölçüm gelmezse 'Bellek ölçülemedi' (sonsuz bekleme yok)",
-    tabStrip.includes("emptyMetrics") && tabStrip.includes("Bellek ölçülemedi"),
-  );
-  check(
-    "hover kartı: native pencere fareyi yutar (× engellenmez)",
-    main.includes("card.setIgnoreMouseEvents(true)") && main.includes("setIgnoreMouseEvents(true)"),
+    "sekme: durum paneli 2 sn'de bir tazelenir",
+    statusDialog.includes("setInterval(() => void refresh(), 2000)"),
   );
   check(
     "sağ tık menüsü: sağ kenara yakınken sola yaslanır",

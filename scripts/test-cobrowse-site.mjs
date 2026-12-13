@@ -134,8 +134,8 @@ test("site: hesap paneli yalnızca kimlik — oda/ses arayüzü yok", async () =
   const html = await readFile(join(here, "..", "site", "index.html"), "utf8");
   assert.match(html, /id="cb-panel" role="dialog" aria-modal="true"/);
   assert.match(html, /data-cb-open/);
-  assert.match(html, /src="cobrowse\.js\?v=14" defer/);
-  assert.match(html, /<h2 id="cb-title">Hesap<\/h2>/);
+  assert.match(html, /src="cobrowse\.js\?v=16" defer/);
+  assert.match(html, /<h2 id="cb-title"[^>]*>Hesap<\/h2>/);
   assert.match(html, /Ortak Tarayıcı Odası \(Çoklu İmleç\)/);
   for (const gone of [
     'id="cb-setup"',
