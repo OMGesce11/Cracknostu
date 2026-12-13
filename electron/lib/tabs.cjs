@@ -72,6 +72,7 @@ function createTabManager({
   const views = new Map();
   /** Uyuyan sekmeler: label → { url, title, offset } */
   const sleeping = new Map();
+  const mutedTabs = new Set();
   /** Sekme başına son adres (adres çubuğu filtresi için). */
   const lastAddress = new Map();
   let lastRequest = null;
@@ -472,6 +473,7 @@ function createTabManager({
       htmlFullscreen: false,
     };
     views.set(label, entry);
+    if (mutedTabs.has(label)) view.webContents.setAudioMuted(true);
 
     attachNavigation(label, entry);
     attachHtmlFullscreen(label, entry);
@@ -677,7 +679,16 @@ function createTabManager({
 
   /* ---------------- komutlar ---------------- */
 
+  function setMuted(label, muted) {
+    if (muted) mutedTabs.add(label); else mutedTabs.delete(label);
+    const entry = views.get(label);
+    if (!entry || entry.view.webContents.isDestroyed()) return;
+    if (entry.mediaSuspended) entry.wasMuted = muted;
+    else entry.view.webContents.setAudioMuted(muted);
+  }
+
   function close(label) {
+    mutedTabs.delete(label);
     destroy(label);
     sleeping.delete(label);
     lastAddress.delete(label);
@@ -686,6 +697,7 @@ function createTabManager({
   function closeAll() {
     for (const label of [...views.keys()]) close(label);
     sleeping.clear();
+    mutedTabs.clear();
     lastAddress.clear();
   }
 
@@ -900,6 +912,7 @@ function createTabManager({
     relayout,
     close,
     closeAll,
+    setMuted,
     reload,
     reloadActive,
     history,

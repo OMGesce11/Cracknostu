@@ -30,7 +30,7 @@
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk",
     "windows:build": "tauri build",
-    "test": "npm run test:updates && npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session && npm run test:site && npm run test:i18n && npm run test:turbo && npm run test:location && npm run test:memory && npm run test:sites && npm run test:perf && npm run test:media && npm run test:assets && npm run test:downloads && npm run test:fullscreen && npm run test:crx && npm run test:tor-surfaces && npm run test:bridge-ext && npm run test:chrome-platform && npm run test:shell && npm run test:desktop && npm run test:youtube-ads && npm run test:live-filters && npm run test:electron && npm run test:internal && npm run test:mobile && npm run test:split-unlimited && npm run test:archive && npm run test:shield && npm run test:pause && npm run test:hardening",
+    "test": "npm run test:updates && npm run test:logic && npm run test:pdf && npm run test:ext && npm run test:panel && npm run test:appearance && npm run test:home && npm run test:editor && npm run test:records && npm run test:privacy && npm run test:bridge && npm run test:layout && npm run test:session && npm run test:site && npm run test:i18n && npm run test:turbo && npm run test:location && npm run test:memory && npm run test:sites && npm run test:perf && npm run test:media && npm run test:assets && npm run test:downloads && npm run test:fullscreen && npm run test:crx && npm run test:tor-surfaces && npm run test:bridge-ext && npm run test:chrome-platform && npm run test:shell && npm run test:desktop && npm run test:native-tab-menu && npm run test:youtube-ads && npm run test:live-filters && npm run test:electron && npm run test:internal && npm run test:mobile && npm run test:split-unlimited && npm run test:archive && npm run test:shield && npm run test:pause && npm run test:hardening",
     "icons": "tauri icon src-tauri/icons/app-icon.png && node scripts/android-icon-bg.mjs",
     "test:ext": "node scripts/test-extensions.mjs",
     "test:panel": "node scripts/test-store-panel.mjs",
@@ -69,7 +69,8 @@
     "test:desktop": "node scripts/test-desktop-features.mjs",
     "test:youtube-ads": "node scripts/test-youtube-ads.mjs",
     "test:live-filters": "node scripts/test-filter-updates.mjs",
-    "test:chrome-platform": "node scripts/test-chrome-platform.mjs"
+    "test:chrome-platform": "node scripts/test-chrome-platform.mjs",
+    "test:native-tab-menu": "node scripts/test-native-tab-menu.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -84,6 +85,7 @@
     "adm-zip": "^0.5.16",
     "cross-fetch": "^4.1.0",
     "electron-chrome-extensions": "4.10.0",
+    "electron-context-menu": "^4.1.2",
     "es-module-lexer": "2.0.0",
     "lucide-react": "^1.88.0",
     "pdf-lib": "^1.17.1",

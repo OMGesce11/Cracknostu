@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { CircleCheck, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiSidebar } from "./components/AiSidebar";
@@ -2436,6 +2437,68 @@ export default function App() {
 
   const splitActive = browser.panes.length > 1;
 
+  const showNativeTabMenu = async (tab: (typeof browser.tabs)[number], point: { x: number; y: number }) => {
+    const list = tabsRef.current;
+    const index = list.findIndex((item) => item.id === tab.id);
+    if (index < 0) return;
+    const state = {
+      pinned: !!tab.pinned, muted: !!tab.muted, canMute: !!tab.url && !pageForUrl(tab.url),
+      hasOther: list.length > 1, canCloseOthers: list.some((item) => item.id !== tab.id && !item.pinned),
+      hasRight: list.slice(index + 1).some((item) => !item.pinned),
+      canDetach: !!tab.url, canSave: !!tab.url && /^https?:/i.test(tab.url), canReopen: closedTabs.current.length > 0,
+    };
+    try {
+      const action = await invoke<string | null>("tab_context_menu", { ...point, state });
+      const current = tabsRef.current.find((item) => item.id === tab.id);
+      if (!current || !action) return;
+      switch (action) {
+        case "new-right": setVaultOpen(false); newTab(undefined, undefined, { afterId: current.id }); break;
+        case "reload":
+          if (current.sleeping) { delete renderedUrl.current[current.label]; wakeTab(current.id); bumpWake(); }
+          else if (current.url && !pageForUrl(current.url)) void reloadTabWebview(current.label);
+          break;
+        case "pin": browser.pinTab(current.id); break;
+        case "mute":
+          await invoke("tab_set_muted", { label: current.label, muted: !current.muted });
+          browser.muteTab(current.id); break;
+        case "close-others":
+          tabsRef.current.filter((item) => item.id !== current.id && !item.pinned).forEach((item) => handleCloseTab(item.id)); break;
+        case "close-right": {
+          const items = tabsRef.current;
+          items.slice(items.findIndex((item) => item.id === current.id) + 1).filter((item) => !item.pinned).forEach((item) => handleCloseTab(item.id));
+          break;
+        }
+        case "reopen": handleReopenTab(); break;
+        case "vault": {
+          if (!current.url || !/^https?:/i.test(current.url)) break;
+          if (current.sleeping) {
+            const ready = new Promise<boolean>((resolve) => {
+              const timer = window.setTimeout(() => { stop(); resolve(false); }, 30000);
+              const stop = onTabEvent((event) => {
+                if (event.label !== current.label || event.kind !== "loaded") return;
+                window.clearTimeout(timer);
+                stop();
+                resolve(true);
+              });
+            });
+            setVaultOpen(false);
+            delete renderedUrl.current[current.label];
+            browser.activate(current.id);
+            wakeTab(current.id);
+            bumpWake();
+            if (!await ready) { notify("Sekme yüklenemedi; kasaya kaydedilemedi", "error"); break; }
+          }
+          const result = await savePageToVault(current.label);
+          if (result.entry) { notify(`Kasaya kaydedildi: ${result.entry.title}`); void refreshVault(); }
+          else notify(result.error ?? "Sayfa kasaya kaydedilemedi", "error");
+          break;
+        }
+        case "split-v": case "split-h": case "grid": case "detach": case "close":
+          void handleTabMenuAction(action, current.id); break;
+      }
+    } catch (error) { console.error("Sekme menüsü açılamadı", error); }
+  };
+
   const tabStrip = (
     <div className={cn("shrink-0", verticalTabs ? "py-0" : "px-1 pt-0.5")}>
       <TabStrip
@@ -2447,6 +2510,7 @@ export default function App() {
         onClose={handleCloseTab}
         onNewTab={() => handleNewTab()}
         onMenuAction={(action, id) => void handleTabMenuAction(action, id)}
+        onNativeMenu={(window as unknown as { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron" ? (tab, point) => void showNativeTabMenu(tab, point) : undefined}
         onDropTab={(tab, point) => void handleDropTab(tab, point)}
         onFloatTab={(id) => {
           const t = browser.tabs.find((x) => x.id === id);
