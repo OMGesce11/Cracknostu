@@ -67,6 +67,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     keywords: ["google", "duckduckgo", "bing", "arama", "search engine"],
   },
   {
+    id: "language",
+    section: "start",
+    title: "Arayüz dili",
+    description: "25 dünya dilinden birini seç; arayüz anında değişir ve bu cihazda saklanır.",
+    keywords: ["dil", "language", "i18n", "çeviri", "translation", "locale"],
+  },
+  {
     id: "home-shortcuts",
     section: "start",
     title: "Ana sayfada kısayollar",

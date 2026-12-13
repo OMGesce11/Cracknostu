@@ -32,6 +32,7 @@ import type { ShieldSnapshot } from "../lib/shield";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { internalHints } from "../lib/internal";
 import { cn, hostOf, isHttps } from "../lib/utils";
+import { useI18n } from "../i18n";
 import { isMobileShell } from "../lib/platform";
 import { isVaultUrl } from "../lib/vault";
 import { IconButton } from "./IconButton";
@@ -182,6 +183,7 @@ function TorToolbarButton({
   onDownload?: () => void;
   onOpenPrivacy: () => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useOverlayLayer("tor-toolbar", open);
@@ -220,17 +222,17 @@ function TorToolbarButton({
       <button
         type="button"
         onClick={toggle}
-        aria-label="Tor ağı"
+        aria-label={t("toolbar.torInactive")}
         aria-expanded={open}
         aria-pressed={active}
         data-tor-button
         data-tor-active={active ? "true" : "false"}
         title={
           active
-            ? `🧅 Tor Aktif — SOCKS5 127.0.0.1:${status?.port ?? 9050}`
+            ? `🧅 ${t("toolbar.torActive")} — SOCKS5 127.0.0.1:${status?.port ?? 9050}`
             : missing
-              ? "Tor bulunamadı — indirme seçeneğini aç"
-              : "🧅 Tor Ağını Başlat (127.0.0.1:9050/9150)"
+              ? t("home.torMissing")
+              : `🧅 ${t("toolbar.torInactive")} (127.0.0.1:9050/9150)`
         }
         className={cn(
           "flex h-9 items-center gap-1.5 rounded-lg px-2 transition-colors active:scale-95",
@@ -242,7 +244,7 @@ function TorToolbarButton({
       >
         <span aria-hidden className="text-[calc(14px*var(--cn-text))] leading-none">🧅</span>
         {active && (
-          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold leading-none">Tor Aktif</span>
+          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold leading-none">${t("toolbar.torActive")}</span>
         )}
         {starting && <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin text-violet-600" />}
       </button>
@@ -250,13 +252,13 @@ function TorToolbarButton({
       {open && (
         <div
           role="dialog"
-          aria-label="Tor ağı durumu"
+          aria-label={t("toolbar.torStatus")}
           data-tor-popover
           className="absolute right-0 top-11 z-[70] w-[272px] rounded-xl bg-panel/98 p-3 shadow-lift ring-1 ring-ink/12 backdrop-blur-sm"
         >
           <p className="flex items-center gap-1.5 text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
             <span aria-hidden>🧅</span>
-            {active ? "Tor Ağı Aktif" : starting ? "Tor Başlatılıyor…" : "Tor Ağı"}
+            {active ? t("toolbar.torActive") : starting ? t("common.loading") : t("toolbar.torInactive")}
           </p>
 
           <p className="mt-1 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted">
@@ -283,7 +285,7 @@ function TorToolbarButton({
                 data-tor-stop
                 className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-rose-500/15 px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-rose-700 transition hover:bg-rose-500/25"
               >
-                Tor Ağını Kapat
+                {t("toolbar.torStop")}
               </button>
             ) : (
               <button
@@ -301,7 +303,7 @@ function TorToolbarButton({
                 ) : (
                   <span aria-hidden>🧅</span>
                 )}
-                Tor Ağını Başlat
+                {t("toolbar.torInactive")}
               </button>
             )}
 
@@ -313,7 +315,7 @@ function TorToolbarButton({
                 data-tor-download
                 className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-700"
               >
-                <Download size={12} strokeWidth={1.9} />⬇ Tor İndir
+                <Download size={12} strokeWidth={1.9} />{t("toolbar.torDownload")}
               </button>
             )}
 
@@ -421,6 +423,7 @@ export function Toolbar({
   onQuickInstallExtension,
   compact,
 }: ToolbarProps) {
+  const { t } = useI18n();
   // Kompakt düzen: telefonda ya da 768 px altı pencerede. Varsayılan olarak
   // kabuk algılaması (`isMobileShell`) kullanılır.
   const mobile = compact ?? isMobileShell;
@@ -553,18 +556,18 @@ export function Toolbar({
             <span
               data-tor-window-badge
               className="mr-1 flex h-7 shrink-0 items-center gap-1 rounded-full bg-violet-600 px-2 text-[calc(10px*var(--cn-text))] font-semibold text-white shadow-sm"
-              title="Tor Özel Pencere — trafik Tor ağı üzerinden gider, geçmiş kaydedilmez"
+              title={t("app.privateNote")}
             >
               <span aria-hidden>🧅</span>
-              Tor Özel Pencere
+              {t("toolbar.newPrivate")}
             </span>
           )}
-          <IconButton icon={ArrowLeft} label="Geri" onClick={onBack} disabled={!canGoBack} />
-          <IconButton icon={ArrowRight} label="İleri" onClick={onForward} disabled={!canGoForward} />
+          <IconButton icon={ArrowLeft} label={t("app.back")} onClick={onBack} disabled={!canGoBack} />
+          <IconButton icon={ArrowRight} label={t("app.forward")} onClick={onForward} disabled={!canGoForward} />
           {!mobile && (
             <IconButton
               icon={RotateCw}
-              label="Yenile (Ctrl+R)"
+              label={`${t("app.reload")} (Ctrl+R)`}
               onClick={() => onReload()}
               disabled={!tab.url}
               className={cn(tab.loading && "text-accent")}
@@ -591,13 +594,13 @@ export function Toolbar({
               size={13}
               strokeWidth={1.5}
               className="shrink-0 text-accent"
-              aria-label="Çevrimdışı kasa sayfası"
+              aria-label={t("toolbar.offlineVault")}
             />
           ) : tab.url ? (
             secure ? (
-              <Lock size={12} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-label="Güvenli bağlantı" />
+              <Lock size={12} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-label={t("toolbar.secure")} />
             ) : (
-              <Globe size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-label="Bağlantı" />
+              <Globe size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-label={t("toolbar.connection")} />
             )
           ) : (
             <Globe size={13} strokeWidth={1.5} className="shrink-0 text-inkmuted" aria-hidden />
@@ -622,16 +625,16 @@ export function Toolbar({
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"
-            aria-label="Adres çubuğu"
-            placeholder="Ara veya bir adres yaz"
+            aria-label={t("toolbar.addressBar")}
+            placeholder={t("toolbar.addressPlaceholder")}
             className="h-full min-w-0 flex-1 select-text bg-transparent text-[calc(12.5px*var(--cn-text))] font-normal text-ink outline-none placeholder:text-inkmuted/70"
           />
 
           {tab.draft && (
             <button
               type="button"
-              aria-label="Adresi temizle"
-              title="Temizle"
+              aria-label={t("toolbar.clearAddress")}
+              title={t("toolbar.clearAddress")}
               onClick={() => {
                 onDraftChange("");
                 const input = inputRef.current;
@@ -659,8 +662,8 @@ export function Toolbar({
               disabled={!tab.url}
               data-bookmark-toggle
               aria-pressed={bookmarked}
-              aria-label={bookmarked ? "Yer imini kaldır" : "Yer imlerine ekle"}
-              title={bookmarked ? "Yer imini kaldır (Ctrl+D)" : "Yer imlerine ekle (Ctrl+D)"}
+              aria-label={bookmarked ? t("toolbar.bookmarkRemove") : t("toolbar.bookmarkAdd")}
+              title={bookmarked ? `${t("toolbar.bookmarkRemove")} (Ctrl+D)` : `${t("toolbar.bookmarkAdd")} (Ctrl+D)`}
               className={cn(
                 "grid h-6 w-6 shrink-0 place-items-center rounded-full transition",
                 bookmarked ? "text-accent" : "text-inkmuted hover:bg-ink/10 hover:text-ink",
@@ -676,8 +679,8 @@ export function Toolbar({
             type="button"
             onClick={onSavePage}
             disabled={!canSave || saving}
-            aria-label="Kasaya kaydet"
-            title={saving ? "Kasaya kaydediliyor…" : "Kasaya kaydet (çevrimdışı)"}
+            aria-label={t("toolbar.saveVault")}
+            title={saving ? t("toolbar.saveVaultBusy") : t("toolbar.saveVault")}
             className={cn(
               "grid h-6 w-6 shrink-0 place-items-center rounded-full text-inkmuted transition",
               "hover:bg-ink/10 hover:text-ink active:scale-95",
@@ -746,10 +749,10 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setMenuOpen((value) => !value)}
-            aria-label="Sayfa menüsü"
+            aria-label={t("toolbar.pageMenu")}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            title="Sayfa menüsü"
+            title={t("toolbar.pageMenu")}
             data-page-menu
             className={cn(
               "grid h-9 w-8 place-items-center rounded-lg transition-colors active:scale-95",
@@ -799,9 +802,9 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setSplitOpen((value) => !value)}
-            aria-label="Ekranı böl"
+            aria-label={t("toolbar.split")}
             aria-expanded={splitOpen}
-            title="Ekranı böl"
+            title={t("toolbar.split")}
             className={cn(
               "grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
               splitActive || splitOpen
@@ -815,12 +818,12 @@ export function Toolbar({
           {splitOpen && (
             <div
               role="menu"
-              aria-label="Bölme seçenekleri"
+              aria-label={t("toolbar.split")}
               className="absolute right-0 top-[calc(100%+6px)] z-40 w-[260px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
             >
               <SplitItem
                 icon={Columns2}
-                label="Sağa böl"
+                label={t("toolbar.splitRight")}
                 onClick={() => {
                   setSplitOpen(false);
                   onSplit("vertical");
@@ -828,7 +831,7 @@ export function Toolbar({
               />
               <SplitItem
                 icon={Rows2}
-                label="Aşağı böl"
+                label={t("toolbar.splitDown")}
                 onClick={() => {
                   setSplitOpen(false);
                   onSplit("horizontal");
@@ -836,16 +839,16 @@ export function Toolbar({
               />
               <SplitItem
                 icon={LayoutGrid}
-                label="4'lü ızgara"
+                label={t("toolbar.splitGrid")}
                 onClick={() => {
                   setSplitOpen(false);
                   onSplit("grid");
                 }}
               />
-              <SplitItem icon={LayoutGrid} label="Açık Olan Tüm Sekmeleri Böl" onClick={() => {
+              <SplitItem icon={LayoutGrid} label={t("toolbar.splitAll")} onClick={() => {
                 setSplitOpen(false); onSplit("all");
               }} />
-              <SplitItem icon={Columns2} label="Seçilen Sekmeleri Böl…" onClick={() => {
+              <SplitItem icon={Columns2} label={t("toolbar.splitPick")} onClick={() => {
                 setSplitOpen(false); onSplit("selected");
               }} />
               {splitActive && (
@@ -853,7 +856,7 @@ export function Toolbar({
                   <div className="my-1 h-px bg-ink/10" />
                   <SplitItem
                     icon={X}
-                    label="Bölmeyi kaldır"
+                    label={t("toolbar.splitRemove")}
                     onClick={() => {
                       setSplitOpen(false);
                       onUnsplit();
@@ -870,9 +873,9 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setShieldOpen((value) => !value)}
-            aria-label="Gizlilik kalkanı"
+            aria-label={t("toolbar.shield")}
             aria-expanded={shieldOpen}
-            title={blocked > 0 ? `Gizlilik kalkanı — ${blocked} istek engellendi` : "Gizlilik kalkanı"}
+            title={blocked > 0 ? `${t("toolbar.shield")} — ${t("toolbar.blockedRequests", { count: blocked })}` : t("toolbar.shield")}
             className={cn(
               "relative grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
               shieldOpen
@@ -932,7 +935,7 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setZapperOpen((value) => !value)}
-            aria-label="Element zapper"
+            aria-label={t("toolbar.zapper")}
             aria-expanded={zapperOpen}
             title={
               zapperRules.length > 0
@@ -976,7 +979,7 @@ export function Toolbar({
           type="button"
           onClick={onToggleEditor}
           disabled={editorDisabled || editorBusy}
-          aria-label={editorActive ? "Sayfa düzenlemeyi kapat" : "Sayfayı düzenle"}
+          aria-label={editorActive ? t("toolbar.editOff") : t("toolbar.edit")}
           aria-pressed={editorActive}
           data-editor-toggle
           title={
@@ -1007,9 +1010,9 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setLayoutOpen((value) => !value)}
-            aria-label="Düzen"
+            aria-label={t("toolbar.layout")}
             aria-expanded={layoutOpen}
-            title="Düzeni ayarla"
+            title={t("toolbar.layout")}
             className={cn(
               "grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
               layoutOpen ? "bg-accent/12 text-accent" : "text-inkmuted hover:bg-ink/8 hover:text-ink",
@@ -1042,7 +1045,7 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setExtensionsOpen((value) => !value)}
-            aria-label="Eklentiler"
+            aria-label={t("toolbar.extensions")}
             aria-expanded={extensionsOpen}
             aria-haspopup="menu"
             title={
@@ -1094,7 +1097,7 @@ export function Toolbar({
           <button
             type="button"
             onClick={onToggleCoBrowse}
-            aria-label="Ortak Oturum"
+            aria-label={t("toolbar.cobrowse")}
             aria-pressed={coBrowseOpen}
             aria-haspopup="dialog"
             title={
@@ -1125,9 +1128,9 @@ export function Toolbar({
           <button
             type="button"
             onClick={onToggleAi}
-            aria-label="Yapay zekâ paneli"
+            aria-label={t("toolbar.ai")}
             aria-pressed={aiOpen}
-            title={aiOpen ? "Duck.ai panelini kapat" : "Duck.ai yapay zekâ panelini aç"}
+            title={aiOpen ? t("toolbar.aiClose") : t("toolbar.ai")}
             data-ai-toggle
             className={cn(
               "grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileUp,
   Gauge,
+  Globe2,
   HardDriveDownload,
   Info,
   KeyRound,
@@ -47,6 +48,8 @@ import { PerformancePanel } from "./PerformancePanel";
 import { SecurePanel } from "./SecurePanel";
 import { Segmented } from "./Segmented";
 import { ToggleRow } from "./ToggleRow";
+import { LanguagePicker } from "./LanguagePicker";
+import { useI18n } from "../i18n";
 import { UpdateSettings } from "./UpdateNotification";
 import type { UpdatesApi } from "../lib/updateClient";
 import {
@@ -333,6 +336,7 @@ export function SettingsPage(props: InternalPageProps) {
     version,
     shortcuts,
   } = props;
+  const { t } = useI18n();
 
   const [query, setQuery] = useState("");
   const [section, setSection] = useState<SettingsSectionId>(() => sectionFromAnchor(props.anchor));
@@ -510,6 +514,23 @@ export function SettingsPage(props: InternalPageProps) {
                 className="flex flex-col gap-3"
                 data-settings-section="start"
               >
+                {show("language") && (
+                  <SettingCard
+                    id="language"
+                    icon={Globe2}
+                    title={t("settings.languageTitle")}
+                    description={t("settings.languageHint")}
+                    query={query}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <LanguagePicker />
+                      <span className="text-[calc(10.5px*var(--cn-text))] text-inkmuted">
+                        {t("language.current")}
+                      </span>
+                    </div>
+                  </SettingCard>
+                )}
+
                 {show("engine") && (
                   <SettingCard
                     id="engine"

@@ -11,6 +11,7 @@ import {
 import { cn } from "../lib/utils";
 import type { PreferenceSection } from "./PreferencesDialog";
 import { LOGO_INK } from "../lib/brand";
+import { useI18n } from "../i18n";
 
 type SidebarProps = {
   collapsed: boolean;
@@ -42,11 +43,12 @@ export function Sidebar({
   vaultActive,
   vaultCount,
 }: SidebarProps) {
+  const { t } = useI18n();
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
     <aside
-      aria-label="Yan menü"
+      aria-label={t("app.sideMenu")}
       data-glass
       style={{ width: collapsed ? 60 : "var(--cn-sidebar-w, 214px)" }}
       className={cn(
@@ -63,8 +65,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={onToggle}
-          title={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
-          aria-label={collapsed ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt"}
+          title={collapsed ? t("app.sidebarExpand") : t("app.sidebarCollapse")}
+          aria-label={collapsed ? t("app.sidebarExpand") : t("app.sidebarCollapse")}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
         >
           <ToggleIcon size={16} strokeWidth={1.5} />
@@ -90,11 +92,11 @@ export function Sidebar({
         data-compactable
         className={cn("mt-5 flex flex-col gap-0.5", collapsed ? "items-center px-1" : "px-0")}
       >
-        <NavItem icon={House} label="Ana Sayfa" active={homeActive} collapsed={collapsed} onClick={onHome} />
-        <NavItem icon={Plus} label="Yeni Sekme" collapsed={collapsed} onClick={onNewTab} />
+        <NavItem icon={House} label={t("app.homePage")} active={homeActive} collapsed={collapsed} onClick={onHome} />
+        <NavItem icon={Plus} label={t("app.newTab")} collapsed={collapsed} onClick={onNewTab} />
         <NavItem
           icon={Vault}
-          label="Çevrimdışı Kasa"
+          label={t("app.offlineVault")}
           active={vaultActive}
           collapsed={collapsed}
           onClick={onOpenVault}
@@ -106,8 +108,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => onOpenPreferences("settings")}
-          title="Ayarlar"
-          aria-label="Ayarlar"
+          title={t("common.settings")}
+          aria-label={t("common.settings")}
           className="grid h-8 w-8 place-items-center rounded-lg text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
         >
           <Settings size={16} strokeWidth={1.5} />
@@ -115,8 +117,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => onOpenPreferences("privacy")}
-          title="Gizlilik"
-          aria-label="Gizlilik"
+          title={t("settings.privacy")}
+          aria-label={t("settings.privacy")}
           className="grid h-8 w-8 place-items-center rounded-lg text-inkmuted transition-colors hover:bg-ink/8 hover:text-ink"
         >
           <ShieldCheck size={16} strokeWidth={1.5} />

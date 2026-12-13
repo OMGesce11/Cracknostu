@@ -70,8 +70,19 @@ check("arayüz: Tor teması işareti", app.includes('dataset.torWindow = "true"'
 check("arayüz: sonradan Tor bağlanınca ✓ rozeti", app.includes("connectTorWindow()") && app.includes("setTorWindowActive(true)"));
 check("ana süreç: pencere Tor proxy'sini sonradan bağlar", /window_tor_connect[\s\S]{0,500}setProxy\(proxyFor\(port\)\)/.test(main));
 check("CSS: koyu mor Tor paleti", css.includes('html[data-tor-window="true"]') && /--color-canvas:\s*#/.test(css.slice(css.indexOf('html[data-tor-window="true"]'))));
-check("menü: Tor satırı", menu.includes("Tor ile Yeni Özel Pencere") && menu.includes("onNewTorWindow"));
-check("araç çubuğu: Tor rozeti", toolbar.includes("data-tor-window-badge") && toolbar.includes("Tor Özel Pencere"));
+const trLocale = fs.readFileSync(path.join(root, "src", "i18n", "locales", "tr.ts"), "utf8");
+check(
+  "menü: Tor satırı",
+  menu.includes('t("app.torWindow")') &&
+    menu.includes("onNewTorWindow") &&
+    trLocale.includes("Tor ile Yeni Özel Pencere"),
+);
+check(
+  "araç çubuğu: Tor rozeti",
+  toolbar.includes("data-tor-window-badge") &&
+    toolbar.includes('t("toolbar.newPrivate")') &&
+    trLocale.includes("Tor Özel Pencere"),
+);
 check("yeni sekme: Tor bilgi kartı + indirme", home.includes("data-tor-home-card") && home.includes("data-tor-home-download") && home.includes("data-tor-home-status"));
 check("yeni sekme: bağlantı ve indirme metni", home.includes("Tor Ağına Bağlandı") && home.includes("Tor İndir") && home.includes("Tor bulunamadı"));
 

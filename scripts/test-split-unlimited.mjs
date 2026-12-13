@@ -72,9 +72,12 @@ for (const count of [2, 3, 5, 6, 8]) {
 {
   // Split düğmeleri arayüzde gerçekten var mı?
   const toolbar = fs.readFileSync(path.join(root, "src", "components", "Toolbar.tsx"), "utf8");
-  check("arayüz: 2'li/4'lü ızgara düğmeleri", toolbar.includes('label="Sağa böl"') && toolbar.includes('label="4\'lü ızgara"'));
-  check("arayüz: açık olan tüm sekmeleri böl", toolbar.includes('label="Açık Olan Tüm Sekmeleri Böl"'));
-  check("arayüz: seçilen sekmeleri böl", toolbar.includes('label="Seçilen Sekmeleri Böl…"'));
+  check(
+    "arayüz: 2'li/4'lü ızgara düğmeleri",
+    toolbar.includes('t("toolbar.splitRight")') && toolbar.includes('t("toolbar.splitGrid")'),
+  );
+  check("arayüz: açık olan tüm sekmeleri böl", toolbar.includes('t("toolbar.splitAll")'));
+  check("arayüz: seçilen sekmeleri böl", toolbar.includes('t("toolbar.splitPick")'));
   const picker = fs.readFileSync(path.join(root, "src", "components", "SplitPickerModal.tsx"), "utf8");
   check("seçici: 2'den fazla seçim ve sınırsız liste", picker.includes("toggle") && !/slice\\(0,\\s*4\\)/.test(picker));
 }

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, House, MoreHorizontal, Plus, SquareStack, X } from "lucide-react";
 import { cn, hostOf } from "../lib/utils";
 import { Favicon } from "./Favicon";
+import { useI18n } from "../i18n";
 
 export type MobileTab = { id: string; title: string; url: string };
 
@@ -47,6 +48,7 @@ export function MobileNav({
   onNewTab,
   renderMenu,
 }: MobileNavProps) {
+  const { t } = useI18n();
   const [sheet, setSheet] = useState<Sheet>("none");
   const close = useCallback(() => setSheet("none"), []);
 
@@ -68,14 +70,14 @@ export function MobileNav({
     <>
       <nav
         data-mobile-nav
-        aria-label="Mobil gezinti"
+        aria-label={t("app.navigation")}
         className="relative z-40 flex h-14 shrink-0 items-center gap-1 rounded-2xl bg-surface/95 px-1.5 shadow-soft ring-1 ring-ink/10"
       >
         <button
           type="button"
           data-mobile-nav="back"
-          aria-label="Geri"
-          title="Geri"
+          aria-label={t("app.back")}
+          title={t("app.back")}
           onClick={onBack}
           disabled={!canGoBack}
           className={cn(item, idle, !canGoBack && off)}
@@ -85,8 +87,8 @@ export function MobileNav({
         <button
           type="button"
           data-mobile-nav="forward"
-          aria-label="İleri"
-          title="İleri"
+          aria-label={t("app.forward")}
+          title={t("app.forward")}
           onClick={onForward}
           disabled={!canGoForward}
           className={cn(item, idle, !canGoForward && off)}
@@ -96,8 +98,8 @@ export function MobileNav({
         <button
           type="button"
           data-mobile-nav="home"
-          aria-label="Ana sayfa"
-          title="Ana sayfa"
+          aria-label={t("app.home")}
+          title={t("app.home")}
           onClick={onHome}
           className={cn(item, idle)}
         >
@@ -106,9 +108,9 @@ export function MobileNav({
         <button
           type="button"
           data-mobile-nav="tabs"
-          aria-label={`Sekmeler (${tabs.length})`}
+          aria-label={`${t("app.tabs")} (${tabs.length})`}
           aria-expanded={sheet === "tabs"}
-          title="Sekmeler"
+          title={t("app.tabs")}
           onClick={() => setSheet((value) => (value === "tabs" ? "none" : "tabs"))}
           className={cn(item, sheet === "tabs" ? "bg-accent/12 text-accent" : idle)}
         >
@@ -125,9 +127,9 @@ export function MobileNav({
         <button
           type="button"
           data-mobile-nav="menu"
-          aria-label="Menü"
+          aria-label={t("app.menuButton")}
           aria-expanded={sheet === "menu"}
-          title="Menü"
+          title={t("app.menuButton")}
           onClick={() => setSheet((value) => (value === "menu" ? "none" : "menu"))}
           className={cn(item, sheet === "menu" ? "bg-accent/12 text-accent" : idle)}
         >
@@ -141,11 +143,11 @@ export function MobileNav({
           className="fixed inset-0 z-[70] flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
-          aria-label={sheet === "tabs" ? "Sekmeler" : "Menü"}
+          aria-label={sheet === "tabs" ? t("app.tabs") : t("app.menuButton")}
         >
           <button
             type="button"
-            aria-label="Kapat"
+            aria-label={t("common.close")}
             tabIndex={-1}
             onClick={close}
             className="absolute inset-0 bg-navy/25 backdrop-blur-[1px]"
@@ -157,14 +159,14 @@ export function MobileNav({
             {sheet === "tabs" ? (
               <div data-mobile-tab-list>
                 <div className="flex items-center gap-2 px-1 pb-1.5">
-                  <span className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">Sekmeler</span>
+                  <span className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">{t("app.tabs")}</span>
                   <span className="rounded-full bg-ink/8 px-1.5 text-[calc(9.5px*var(--cn-text))] font-semibold text-inkmuted tabular-nums">
                     {tabs.length}
                   </span>
                   <button
                     type="button"
                     onClick={() => setSheet("none")}
-                    aria-label="Sekme listesini kapat"
+                    aria-label={t("common.close")}
                     className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-inkmuted transition hover:bg-ink/8 hover:text-ink"
                   >
                     <X size={15} strokeWidth={1.5} />
@@ -189,16 +191,16 @@ export function MobileNav({
                         <Favicon domain={hostOf(tab.url)} size={17} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[calc(11.5px*var(--cn-text))] font-medium">
-                            {tab.title || tab.url || "Yeni sekme"}
+                            {tab.title || tab.url || t("app.newTab")}
                           </span>
                           <span className="block truncate text-[calc(9.5px*var(--cn-text))] text-inkmuted/70">
-                            {hostOf(tab.url) || "yeni sekme"}
+                            {hostOf(tab.url) || t("app.newTab")}
                           </span>
                         </span>
                       </button>
                       <button
                         type="button"
-                        aria-label="Sekmeyi kapat"
+                        aria-label={t("app.closeTab")}
                         data-mobile-tab-close={tab.id}
                         onClick={() => onCloseTab(tab.id)}
                         className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-inkmuted transition hover:bg-ink/8 hover:text-ink"
@@ -218,7 +220,7 @@ export function MobileNav({
                   className="mt-1.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-accent/12 px-2 text-[calc(11.5px*var(--cn-text))] font-semibold text-accent transition hover:bg-accent/18 active:scale-[0.99]"
                 >
                   <Plus size={15} strokeWidth={1.5} />
-                  Yeni sekme
+                  {t("app.newTab")}
                 </button>
               </div>
             ) : (

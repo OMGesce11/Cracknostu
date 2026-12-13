@@ -283,11 +283,13 @@ const friendsSource = fs.readFileSync(path.join(root, "src", "components", "Frie
 
 {
   const toolbar = readFileSync(path.join(root, "src", "components", "Toolbar.tsx"), "utf8");
+  const trLocale = readFileSync(path.join(root, "src", "i18n", "locales", "tr.ts"), "utf8");
   check(
     "araç çubuğu: 1.5px çizgili Kullanıcılar düğmesi",
     toolbar.includes("data-cobrowse-toggle") &&
       toolbar.includes("<Users size={16} strokeWidth={1.5}") &&
-      toolbar.includes('aria-label="Ortak Oturum"'),
+      toolbar.includes('t("toolbar.cobrowse")') &&
+      trLocale.includes("Ortak Oturum"),
   );
   check(
     "araç çubuğu: katılımcı rozeti",

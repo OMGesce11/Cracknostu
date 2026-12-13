@@ -133,7 +133,7 @@ test("panel: yalnızca kimlik — oda, katılımcı, ses yok", () => {
   ]) {
     assert.equal(html.includes(removal), false, `panelde kalmamalı: ${removal}`);
   }
-  assert.match(html, /<h2 id="cb-title">Hesap<\/h2>/);
+  assert.match(html, /<h2 id="cb-title"[^>]*>Hesap<\/h2>/);
   assert.match(html, />Hesap\s*</, "üst menü düğmesi 'Hesap' olmalı");
   assert.equal(/Ortak Oturum<\/span>/.test(html), false, "eski düğme etiketi kalmamalı");
 });
@@ -174,10 +174,10 @@ test("vitrin: özellik satırları 01–10 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v14 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=14"\s*\/>/);
+test("cache: yerel stil ve betikler v15 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=15"\s*\/>/);
   for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=14" defer></script>`), `${file} v14 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=15" defer></script>`), `${file} v15 bağlantısı eksik`);
   }
 });
 
@@ -310,7 +310,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=14" defer><\/script>\s*<script src="app\.js\?v=14" defer><\/script>\s*<script src="cobrowse\.js\?v=14" defer>/,
+    /<script src="scenes\.js\?v=15" defer><\/script>\s*<script src="app\.js\?v=15" defer><\/script>\s*<script src="cobrowse\.js\?v=15" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -358,7 +358,7 @@ test("metin: 'hesapsız' hiçbir yerde geçmez", async () => {
 
 test("metin: başlık, açıklama, footer birebir", () => {
   assert.ok(html.includes("<title>Cracknostu — Gizli olmalısın.</title>"));
-  assert.match(html, /<h1 id="hero-title">Cracknostu — Gizli olmalısın\.<\/h1>/);
+  assert.match(html, /<h1 id="hero-title"[^>]*>Cracknostu — Gizli olmalısın\.<\/h1>/);
   assert.ok(
     html.includes(
       "Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı.",
