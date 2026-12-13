@@ -461,6 +461,8 @@ function decryptFails(seal, collection, code) {
     "background_import",
     // Sekme hover kartı: gerçek süreç belleği/ses ölçümü (Tauri'de yok).
     "tab_metrics",
+    "tab_context_menu",
+    "tab_set_muted",
     // Sekme hover kartı: ayrı şeffaf üst katman penceresi (Electron'a özgü).
     "tab_card_show",
     "tab_card_hide",

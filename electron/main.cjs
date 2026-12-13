@@ -97,7 +97,9 @@ const {
 } = require("./lib/tor.cjs");
 const { createYtdlp } = require("./lib/ytdlp.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
-const { installContextMenu } = require("./lib/context-menu.cjs");
+const { installContextMenu, buildClickableTemplate } = require("./lib/context-menu.cjs");
+const { buildTabMenu } = require("./lib/tab-menu.cjs");
+let webContextMenu = null;
 const { createP2PDownloads, trustedP2PUi } = require("./lib/p2p-downloads.cjs");
 const { createUpdater, trustedUiUrl } = require("./lib/updates.cjs");
 const {
@@ -2517,6 +2519,25 @@ function contextActions(entry, contents, label) {
   };
 }
 
+async function saveContextImage(entry, contents, rawUrl, title = "Resmi Farklı Kaydet") {
+  const url = String(rawUrl || "");
+  if (!url || contents.isDestroyed()) return;
+  try {
+    const result = await dialog.showSaveDialog(entry.win, { title });
+    if (result.canceled || !result.filePath || contents.isDestroyed()) return;
+    const ses = contents.session;
+    const onDownload = (_event, item, source) => {
+      if (source !== contents || item.getURL() !== url) return;
+      clearTimeout(timer);
+      ses.removeListener("will-download", onDownload);
+      item.setSavePath(result.filePath);
+    };
+    const timer = setTimeout(() => ses.removeListener("will-download", onDownload), 30000);
+    ses.on("will-download", onDownload);
+    contents.downloadURL(url);
+  } catch (error) { console.warn("Resim kaydedilemedi:", error?.message || error); }
+}
+
 /** Sekmenin `webContents`'ine sağ tık menüsünü bağlar. */
 function attachTabContextMenu(entry, contents, label) {
   const state = () => {
@@ -2529,6 +2550,32 @@ function attachTabContextMenu(entry, contents, label) {
       return { canGoBack: true, canGoForward: true };
     }
   };
+  if (webContextMenu) {
+    const actions = contextActions(entry, contents, label);
+    webContextMenu({
+      window: contents,
+      showInspectElement: true,
+      showSaveImageAs: true,
+      showCopyImageAddress: true,
+      showSearchWithGoogle: false,
+      // Keep application actions and extension menus, adding native edit/media items.
+      menu: (defaults, params) => {
+        const edit = [defaults.cut(), defaults.copy(), defaults.paste(), defaults.selectAll()];
+        const imageAs = defaults.saveImageAs();
+        imageAs.click = () => { void saveContextImage(entry, contents, params.srcURL); };
+        const videoAs = defaults.saveVideoAs();
+        videoAs.click = () => { void saveContextImage(entry, contents, params.srcURL, "Videoyu Farklı Kaydet"); };
+        const standard = [imageAs, defaults.copyImage(), defaults.copyImageAddress(), videoAs,
+          defaults.copyVideoAddress(), defaults.inspect()];
+        const existing = buildClickableTemplate(params, actions, state()).filter((item) =>
+          !["copy-text", "save-image", "copy-image", "inspect"].includes(item.id));
+        let extra = [];
+        try { extra = chromeBridge?.bridge?.getContextMenuItems(contents, params) || []; } catch { /* no extension */ }
+        return [...edit, { type: "separator" }, ...standard, { type: "separator" }, ...existing, { type: "separator" }, ...extra];
+      },
+    });
+    return;
+  }
   installContextMenu(contents, {
     actions: contextActions(entry, contents, label),
     state,
@@ -2760,6 +2807,25 @@ const COMMANDS = {
   },
 
   /* ---- sekmeler ---- */
+  tab_context_menu: async (event, args) => {
+    const entry = requireUpdateWindow(event);
+    const state = args?.state || {};
+    return new Promise((resolve) => {
+      let selection = null;
+      const menu = Menu.buildFromTemplate(buildTabMenu({
+        pinned: Boolean(state.pinned), muted: Boolean(state.muted), canMute: Boolean(state.canMute),
+        hasOther: Boolean(state.hasOther), hasRight: Boolean(state.hasRight), canCloseOthers: Boolean(state.canCloseOthers),
+        canDetach: Boolean(state.canDetach), canSave: Boolean(state.canSave), canReopen: Boolean(state.canReopen),
+      }, (action) => { selection = action; }));
+      menu.popup({ window: entry.win, x: Math.max(0, Math.round(Number(args?.x) || 0)),
+        y: Math.max(0, Math.round(Number(args?.y) || 0)), callback: () => resolve(selection) });
+    });
+  },
+  tab_set_muted: async (event, args) => {
+    const entry = requireUpdateWindow(event);
+    entry.tabs.setMuted(String(args?.label || ""), Boolean(args?.muted));
+    return null;
+  },
   tab_sync: async (event, args) => {
     requireTabs(event).sync(args?.request || {});
     return null;
@@ -3779,6 +3845,8 @@ ipcMain.on("cn:ytdlp-download", (event, payload) => {
 /* ------------------------------------------------------------------ */
 
 app.whenReady().then(async () => {
+  try { webContextMenu = (await import("electron-context-menu")).default; }
+  catch (error) { console.warn("Yerel sayfa menüsü yüklenemedi:", error?.message || error); }
   // Canlı filtre listeleri: açılışı **bekletmeden** arka planda güncellenir.
   // İnternet yoksa sessizce mevcut önbellek/yerleşik kurallar kullanılır.
   void filterUpdates

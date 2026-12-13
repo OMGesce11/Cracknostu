@@ -1,4 +1,4 @@
-import { LoaderCircle, Moon, Plus, X } from "lucide-react";
+import { LoaderCircle, Moon, Plus, X, Pin, VolumeX } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Tab } from "../hooks/useBrowser";
 import { useOverlayLayer } from "../lib/overlay";
@@ -20,6 +20,7 @@ type TabStripProps = {
   onFloatTab?: (id: string) => void;
   /** Sekme şeridin dışına bırakıldı: hedef pencereye taşınır veya pencere açılır. */
   onDropTab?: (tab: Tab, point: { clientX: number; clientY: number }) => void;
+  onNativeMenu?: (tab: Tab, point: { x: number; y: number }) => void;
   onMenuAction?: (action: "split-v" | "split-h" | "grid" | "detach" | "close", id: string) => void;
 };
 
@@ -44,6 +45,7 @@ export function TabStrip({
   onFloatTab,
   onDropTab,
   onMenuAction,
+  onNativeMenu,
 }: TabStripProps) {
   const vertical = orientation === "vertical";
   const [menu, setMenu] = useState<TabMenuState | null>(null);
@@ -152,6 +154,7 @@ export function TabStrip({
               }}
               onContextMenu={(event) => {
                 event.preventDefault();
+                if (onNativeMenu) { onNativeMenu(tab, { x: event.clientX, y: event.clientY }); return; }
                 if (!onMenuAction) return;
                 setMenu({ tabId: tab.id, x: event.clientX, y: event.clientY });
               }}
@@ -187,6 +190,8 @@ export function TabStrip({
                 {tab.title}
               </span>
 
+              {tab.pinned && <Pin size={12} aria-label="Sabitlenmiş sekme" />}
+              {tab.muted && <VolumeX size={12} aria-label="Sesi kapatılmış sekme" />}
               {/* Hafif uyku: sayfa bellekten boşaltıldı, başlık/simge/adres durur. */}
               {tab.sleeping && (
                 <span

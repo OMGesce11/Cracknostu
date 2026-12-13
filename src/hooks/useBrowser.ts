@@ -23,6 +23,8 @@ export type Tab = {
    * yeniden oluşturulur (`wake`).
    */
   sleeping: boolean;
+  pinned?: boolean;
+  muted?: boolean;
 };
 
 export type Orientation = "vertical" | "horizontal";
@@ -50,7 +52,9 @@ type BrowserState = {
 };
 
 type Action =
-  | { type: "new-tab"; url?: string; title?: string; label?: string; active?: boolean }
+  | { type: "new-tab"; url?: string; title?: string; label?: string; active?: boolean; afterId?: string }
+  | { type: "pin-tab"; id: string }
+  | { type: "mute-tab"; id: string }
   | { type: "close-tab"; id: string }
   | { type: "activate"; id: string }
   | { type: "home"; id: string }
@@ -157,8 +161,24 @@ export function browserReducer(state: BrowserState, action: Action): BrowserStat
       // Yeni sekme bölünmüş görünümde de gerçekten açılır (gizli bir panelde kalmaz).
       const panes = action.active === false || state.panes.length < 2 ? state.panes :
         state.panes.map((id) => id === state.activeId ? tab.id : id);
-      return { ...state, tabs: [...state.tabs, tab], activeId, panes };
+      const tabs = [...state.tabs];
+      const target = tabs.findIndex((item) => item.id === action.afterId);
+      const pinnedCount = tabs.filter((item) => item.pinned).length;
+      const index = target < 0 ? tabs.length : Math.max(target + 1, pinnedCount);
+      tabs.splice(index, 0, tab);
+      return { ...state, tabs, activeId, panes };
     }
+
+    case "pin-tab": {
+      const tab = state.tabs.find((item) => item.id === action.id);
+      if (!tab) return state;
+      const rest = state.tabs.filter((item) => item.id !== tab.id);
+      const index = rest.filter((item) => item.pinned).length;
+      rest.splice(index, 0, { ...tab, pinned: !tab.pinned });
+      return { ...state, tabs: rest };
+    }
+    case "mute-tab":
+      return updateTab(state, action.id, (tab) => ({ ...tab, muted: !tab.muted }));
 
     case "close-tab": {
       const index = state.tabs.findIndex((tab) => tab.id === action.id);
@@ -394,7 +414,7 @@ export function useBrowser(engine: SearchEngineId) {
   );
 
   const newTab = useCallback(
-    (url?: string, title?: string, options?: { label?: string; active?: boolean }) => dispatch({ type: "new-tab", url, title, ...options }),
+    (url?: string, title?: string, options?: { label?: string; active?: boolean; afterId?: string }) => dispatch({ type: "new-tab", url, title, ...options }),
     [],
   );
   const closeTab = useCallback((id: string) => dispatch({ type: "close-tab", id }), []);
@@ -499,6 +519,8 @@ export function useBrowser(engine: SearchEngineId) {
     splitRatio: ratio,
     splitRowRatio: rowRatio,
     newTab,
+    pinTab: (id: string) => dispatch({ type: "pin-tab", id }),
+    muteTab: (id: string) => dispatch({ type: "mute-tab", id }),
     closeTab,
     goHome,
     activate,
