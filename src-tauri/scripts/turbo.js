@@ -258,7 +258,7 @@
   /**
    * YouTube sayfası mı? YouTube reklam istekleri `cancel` edilince anti-adblock
    * uyarısı açılıyor. Bu sayfada yalnızca **ağ katmanı** serbest bırakılır;
-   * yanıt `youtube_ads.js` içinde temizlenir. Diğer sitelerde engelleme sürer.
+   * diğer sitelerde engelleme sürer. Oynatıcı yanıtına müdahale edilmez.
    */
   function isYoutubePage() {
     var host = hostOf(location.href);

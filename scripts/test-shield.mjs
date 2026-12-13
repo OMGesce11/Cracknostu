@@ -78,12 +78,10 @@ check("ağ: reklam isteği iptal edilir", (await decision("https://ad.doubleclic
 check("ağ: normal istek geçer", (await decision("https://example.com/app.js")).cancel === false);
 check("ağ: youtube oynatma isteği geçer", (await decision("https://rr3---sn-abc.googlevideo.com/videoplayback?itag=137&source=youtube", "media")).cancel === false);
 
-// Anti-adblock: YouTube sayfasında reklam isteği iptal edilmemeli. Aksi hâlde
-// YouTube "Reklam engelleyiciler…" uyarısını açıyor; temizlik MAIN-world
-// `youtube_ads.js` betiğinde yapılır.
+// Yerleşik kalkan YouTube kararını Ghostery'ye bırakır.
 const youtubeContents = { id: 11, getURL: () => "https://www.youtube.com/watch?v=abc", session: fakeSession };
 check(
-  "ağ: YouTube reklam isteği anti-adblock için iptal edilmez",
+  "ağ: YouTube reklam kararı Ghostery’ye bırakılır",
   (await decision("https://ad.doubleclick.net/ddm/ad.js", "script", youtubeContents)).cancel === false,
 );
 check(

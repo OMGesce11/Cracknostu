@@ -78,6 +78,7 @@ const {
 } = require("./lib/sites.cjs");
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
+const { createAdblock } = require("./lib/adblock.cjs");
 const { createFilterUpdates } = require("./lib/filter-updates.cjs");
 const { createDnrEngine } = require("./lib/dnr.cjs");
 const { buildArchive } = require("./lib/vault-archive.cjs");
@@ -242,6 +243,9 @@ const networkShield = createNetworkShield({
   savePaused: (value) => util.writeJson(shieldPausePath, value),
   extensionRules: (details) => extensionRuleMatcher?.(details) ?? null,
 });
+
+// Created only for the persistent shared tab session, never private/Tor sessions.
+let sharedAdblock = null;
 
 /** Canlı filtre listeleri: önbellek açılışta yüklenir, ağ arka planda günceller. */
 const filterUpdates = createFilterUpdates({ dir: dataDir() });
@@ -3053,7 +3057,9 @@ const COMMANDS = {
   shield_toggle: async (event, args) => {
     const label = String(args?.label || "");
     const enabled = Boolean(args?.enabled);
-    networkShield.setPaused(requireTabs(event).webContentsOf(label), !enabled);
+    const entry = requireWindow(event);
+    networkShield.setPaused(entry.tabs.webContentsOf(label), !enabled);
+    if (entry.session === sharedSessionRef) sharedAdblock?.setEnabled(enabled);
     await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${!enabled});`, 1200);
     return COMMANDS.shield_status(event, args);
   },
@@ -3824,6 +3830,8 @@ app.whenReady().then(async () => {
   }
   registerProtocols(mainSession);
   networkShield.install(mainSession);
+  sharedAdblock = createAdblock({ session: mainSession, shield: networkShield, cacheDir: app.getPath("userData") });
+  void sharedAdblock.start();
   try {
   chromeBridge = createChromeBridge({
     session: mainSession,

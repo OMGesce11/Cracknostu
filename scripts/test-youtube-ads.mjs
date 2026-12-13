@@ -1,127 +1,103 @@
-/**
- * YouTube reklam güçlendirmesi — gerçek betik davranışı testi.
- *
- * Betik gerçek bir YouTube belgesinde (JSDOM) çalıştırılır ve şunlar kilitlenir:
- *  • oynatıcı yanıtındaki reklam alanları sessizce silinir (fetch/JSON.parse),
- *  • `ytInitialPlayerResponse` yazıldığı anda temizlenir,
- *  • anti-adblock uyarısı ve reklam kutuları DOM'dan kaldırılır,
- *  • uyarı yüzünden duran oynatıcı `playVideo()` ile devam eder,
- *  • betik YouTube dışındaki sayfalarda hiçbir şey yapmaz.
- */
+/** Ghostery integration and YouTube playback regression tests; no network required. */
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { JSDOM } from "jsdom";
-
+const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const source = fs.readFileSync(path.join(root, "src-tauri", "scripts", "youtube_ads.js"), "utf8");
-
-const results = [];
-const check = (name, condition, extra = "") => results.push([Boolean(condition), name, extra]);
-
-function youtubeDom() {
-  const dom = new JSDOM(
-    `<!doctype html><html><head></head><body>
-      <div class="html5-video-player" id="movie_player">
-        <video class="html5-main-video" paused></video>
-        <div class="ytp-ad-skip-button">Atla</div>
-      </div>
-      <tp-yt-paper-dialog>
-        <ytd-enforcement-message-view-model>Reklam engelleyiciler…</ytd-enforcement-message-view-model>
-      </tp-yt-paper-dialog>
-      <ytd-rich-item-renderer><ytd-ad-slot-renderer>reklam</ytd-ad-slot-renderer></ytd-rich-item-renderer>
-      <div id="player-ads">reklam</div>
-    </body></html>`,
-    { url: "https://www.youtube.com/watch?v=abc", runScripts: "outside-only", pretendToBeVisual: true },
-  );
-  const { window } = dom;
-  window.HTMLMediaElement.prototype.play = function play() {
-    return Promise.resolve();
-  };
-  let played = 0;
-  window.document.querySelector(".html5-video-player").playVideo = () => {
-    played += 1;
-  };
-  window.Response = globalThis.Response;
-  window.Headers = globalThis.Headers;
-  window.fetch = () =>
-    Promise.resolve(
-      new Response(JSON.stringify({ playerResponse: { adPlacements: [{ ad: 1 }], keep: true } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-  window.eval(source);
-  return { dom, window, played: () => played };
+const Module = require("node:module");
+const originalLoad = Module._load;
+const handlers = new Map();
+// Real Ghostery engine, with only Electron's IPC API replaced by a test double.
+Module._load = function (name, ...rest) {
+  if (name === "electron") return { ipcMain: { handle: (key, fn) => handlers.set(key, fn), removeHandler: (key) => handlers.delete(key) } };
+  return originalLoad.call(this, name, ...rest);
+};
+const { ElectronBlocker } = require("@ghostery/adblocker-electron");
+Module._load = originalLoad;
+const { createAdblock } = require("../electron/lib/adblock.cjs");
+const { createNetworkShield } = require("../electron/lib/shield.cjs");
+let listener;
+let headerListener;
+let preload = 0;
+const session = {
+  webRequest: {
+    onBeforeRequest: (filter, fn) => { listener = fn || (typeof filter === "function" ? filter : null); },
+    onHeadersReceived: (filter, fn) => { headerListener = fn || (typeof filter === "function" ? filter : null); },
+  },
+  registerPreloadScript: () => ++preload,
+  unregisterPreloadScript: () => {},
+};
+const wc = { id: 19, getURL: () => "https://www.youtube.com/watch?v=one" };
+const shield = createNetworkShield({ extensionRules: (details) =>
+  details.url.includes("extension-rule.invalid") ? { cancel: true } : null });
+shield.install(session);
+const engine = ElectronBlocker.parse("||ghostery-test.invalid^\n");
+let complete;
+class Engine {
+  static fromPrebuiltAdsAndTracking(fetch, cache) {
+    assert.equal(typeof fetch, "function");
+    assert.match(cache.path, /ghostery-engine\.bin$/);
+    return new Promise((resolve) => { complete = () => resolve(engine); });
+  }
 }
+const adblock = createAdblock({ session, shield, cacheDir: root, Blocker: Engine, fetchImpl: async () => {}, warn: () => {} });
+const starting = adblock.start();
+adblock.setEnabled(false); // turning it off during list load must stay off
+complete();
+await starting;
+assert.equal(engine.isBlockingEnabled(session), false);
+adblock.setEnabled(true);
+assert.equal(engine.isBlockingEnabled(session), true);
+const request = async (url, id = 1) => new Promise((resolve) => listener({ id, url, resourceType: "script", webContents: wc, webContentsId: wc.id, referrer: wc.getURL() }, resolve));
+assert.equal((await request("https://ghostery-test.invalid/ad.js")).cancel, true);
+assert.equal(shield.snapshot(wc).total, 1);
+const vaultContents = { id: 20, getURL: () => "vault://localhost/archive/index.html" };
+const vaultResult = await new Promise((resolve) => listener({ id: 11, url: "https://example.com/private", resourceType: "script", webContents: vaultContents, webContentsId: 20, initiator: vaultContents.getURL() }, resolve));
+assert.equal(vaultResult.cancel, true); // vault isolation survives the combined pipeline
+assert.equal((await request("https://extension-rule.invalid/script.js", 12)).cancel, true);
+assert.equal(shield.snapshot(wc).total, 2);
+assert.notEqual((await request("https://www.youtube.com/s/player/base.js", 2)).cancel, true);
+assert.notEqual((await request("https://www.youtube.com/youtubei/v1/player", 3)).cancel, true);
+shield.setPaused(wc, true);
+assert.equal((await request("https://ghostery-test.invalid/ad.js", 4)).cancel, false);
+shield.setPaused(wc, false);
+adblock.setEnabled(false);
+assert.equal(engine.isBlockingEnabled(session), false);
+assert.equal(headerListener, null);
+assert.equal((await request("https://ghostery-test.invalid/ad.js", 5)).cancel, false);
+adblock.setEnabled(true);
+assert.equal((await request("https://ghostery-test.invalid/ad.js", 6)).cancel, true);
+assert.equal(shield.snapshot(wc).total, 3);
 
-const main = youtubeDom();
-const { window } = main;
+// The bundled patch no longer exists in either desktop shell.
+assert.equal(fs.existsSync(path.join(root, "src-tauri/scripts/youtube_ads.js")), false);
+for (const file of ["electron/lib/scripts.cjs", "src-tauri/src/browser.rs"]) {
+  assert.equal(fs.readFileSync(path.join(root, file), "utf8").includes("youtube_ads.js"), false);
+}
+assert.match(fs.readFileSync(path.join(root, "electron/lib/scripts.cjs"), "utf8"), /youtube_download\.js/);
 
-check("YouTube: betik yüklenir", Boolean(window.__cnYtAds) && Boolean(window.__cnYtAdsApi));
-check(
-  "YouTube: oynatıcı yanıtı alanları silinir",
-  (() => {
-    const data = window.__cnYtAdsApi.clean({
-      playerResponse: { adPlacements: [{ ad: 1 }], playerAds: { x: 1 }, keep: "a" },
-      adSlots: [1],
-      adBreakHeartbeatParams: "x",
-    });
-    return (
-      !("adPlacements" in data.playerResponse) &&
-      !("playerAds" in data.playerResponse) &&
-      !("adSlots" in data) &&
-      !("adBreakHeartbeatParams" in data) &&
-      data.playerResponse.keep === "a"
-    );
-  })(),
-);
-check(
-  "YouTube: JSON.parse reklam alanlarını temizler",
-  (() => {
-    const data = window.JSON.parse('{"adPlacements":[1],"playerAds":{},"adSlots":[],"keep":2}');
-    return !("adPlacements" in data) && !("playerAds" in data) && !("adSlots" in data) && data.keep === 2;
-  })(),
-);
-check("YouTube: oynatıcı URL'si doğru ayırt edilir", window.__cnYtAdsApi.isPlayerUrl("https://www.youtube.com/youtubei/v1/player?key=1") && !window.__cnYtAdsApi.isPlayerUrl("https://www.youtube.com/youtubei/v1/player/ad_break"));
+// Failure to fetch the lists uses the real engine and the packaged rules offline.
+adblock.setEnabled(false);
+class OfflineEngine extends ElectronBlocker {
+  static async fromPrebuiltAdsAndTracking() { throw new Error("offline"); }
+}
+const offline = createAdblock({ session, shield, cacheDir: root, Blocker: OfflineEngine, fetchImpl: async () => {}, warn: () => {} });
+const fallback = await offline.start();
+assert.ok(fallback instanceof ElectronBlocker);
+assert.equal((await request("https://ad.doubleclick.net/ad.js", 7)).cancel, true);
+offline.setEnabled(false);
 
-window.ytInitialPlayerResponse = { adPlacements: [{ ad: 1 }], keep: 3 };
-check("YouTube: ytInitialPlayerResponse yazılırken temizlenir", !("adPlacements" in window.ytInitialPlayerResponse) && window.ytInitialPlayerResponse.keep === 3);
-
-window.__cnYtAdsApi.sweep();
-check("YouTube: anti-adblock uyarısı kaldırılır", !window.document.querySelector("ytd-enforcement-message-view-model") && !window.document.querySelector("tp-yt-paper-dialog"));
-check("YouTube: reklam kutuları kaldırılır", !window.document.querySelector("ytd-ad-slot-renderer") && !window.document.querySelector("#player-ads"));
-check("YouTube: oynatıcı playVideo ile sürer", main.played() > 0, String(main.played()));
-
-let fetchCleaned = false;
+// A serialized prebuilt cache is usable without network on a later launch.
+const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "cracknostu-adblock-"));
 try {
-  fetchCleaned = await window
-    .fetch("https://www.youtube.com/youtubei/v1/player?key=1")
-    .then((response) => response.json())
-    .then((data) => !("adPlacements" in data.playerResponse) && data.playerResponse.keep === true);
-} catch (error) {
-  fetchCleaned = false;
-}
-check("YouTube: fetch yanıtı temizlenir", fetchCleaned);
-
-main.dom.window.close();
-
-const other = new JSDOM("<!doctype html><html><body></body></html>", {
-  url: "https://example.com/",
-  runScripts: "outside-only",
-});
-const originalParse = other.window.JSON.parse;
-other.window.eval(source);
-check("diğer siteler: betik hiçbir şey yapmaz", !other.window.__cnYtAds && other.window.JSON.parse === originalParse);
-other.window.close();
-
-const failed = results.filter(([ok]) => !ok);
-const line = "─".repeat(58);
-console.log(line);
-for (const [ok, name, extra] of results) console.log(`${ok ? "✓" : "✗"} ${name}${extra ? `  ·  ${extra}` : ""}`);
-console.log(line);
-console.log(`${results.length - failed.length}/${results.length} kontrol geçti`);
-if (failed.length) {
-  console.error(`\n${failed.length} kontrol başarısız`);
-  process.exit(1);
-}
+  fs.writeFileSync(path.join(cacheDir, "ghostery-engine.bin"), engine.serialize());
+  const cached = createAdblock({ session, shield, cacheDir, Blocker: ElectronBlocker, fetchImpl: async () => { throw new Error("unexpected fetch"); }, warn: () => {} });
+  const loaded = await cached.start();
+  assert.ok(loaded instanceof ElectronBlocker);
+  assert.equal((await request("https://ghostery-test.invalid/ad.js", 22)).cancel, true);
+  cached.setEnabled(false);
+} finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+console.log("✓ Ghostery: real engine, counter, pause, race, offline fallback and YouTube injection regression");
