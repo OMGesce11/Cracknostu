@@ -271,9 +271,13 @@ check("windows.rs: window_new gizli bayrağı", /window_new\(\s*private:\s*Optio
 /* ----------------------------- Arayüz kablosu -------------------------- */
 
 const mainMenu = read("src", "components", "MainMenu.tsx");
+const trLocale = read("src", "i18n", "locales", "tr.ts");
 check("MainMenu: menü rolü ve kimliği", /data-main-menu/.test(mainMenu) && /role="menu"/.test(mainMenu));
 check("MainMenu: üç kenar çubuğu kipi", /"on"/.test(mainMenu) && /"auto"/.test(mainMenu) && /"off"/.test(mainMenu));
-check("MainMenu: gizli pencere rozeti", /Gizli pencere/.test(mainMenu));
+check(
+  "MainMenu: gizli pencere rozeti",
+  /t\("app\.privateNote"\)/.test(mainMenu) && trLocale.includes("Gizli pencere"),
+);
 check("MainMenu: yakınlaştırma satırı", /zoomLabel/.test(mainMenu));
 
 const library = read("src", "components", "LibraryPanel.tsx");

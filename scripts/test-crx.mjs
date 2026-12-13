@@ -595,7 +595,7 @@ check("araç çubuğu: raptiyeli simgeler", pinnedUi.includes("data-pinned-exten
 
 const toolbar = fs.readFileSync(path.join(root, "src", "components", "Toolbar.tsx"), "utf8");
 const pinnedIndex = toolbar.indexOf("<PinnedExtensions />");
-const puzzleIndex = toolbar.indexOf("aria-label=\"Eklentiler\"");
+const puzzleIndex = toolbar.indexOf('t("toolbar.extensions")');
 check("araç çubuğu: raptiye yapbozdan önce", pinnedIndex > 0 && pinnedIndex < puzzleIndex, `${pinnedIndex} < ${puzzleIndex}`);
 check("araç çubuğu: raptiyeli simgeler yapbozun hemen solunda", puzzleIndex - pinnedIndex < 500, `${pinnedIndex} → ${puzzleIndex}`);
 

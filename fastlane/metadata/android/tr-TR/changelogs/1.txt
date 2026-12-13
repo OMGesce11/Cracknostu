@@ -1,0 +1,7 @@
+İlk mağaza sürümü.
+• 25 dilli arayüz ve otomatik dil algılama
+• Tor özel penceresinde gerçek kill-switch ve WebRTC koruması
+• P2P dosyaları doğrudan İndirilenler klasörüne akışla yazma
+• Parola anahtar türetmede scrypt ve işletim sistemi anahtarlığı
+• Ortak tarayıcıda varsayılan kapalı uzaktan tıklama izni
+• 📊 Sekme Durumu paneli ve düzeltilmiş sağ tık menüsü

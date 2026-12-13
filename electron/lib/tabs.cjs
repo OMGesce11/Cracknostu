@@ -19,6 +19,7 @@
  */
 
 const { WebContentsView } = require("electron");
+const { hardenWebRTC } = require("./tor.cjs");
 
 const { delay } = require("./util.cjs");
 const tabMetrics = require("./tabmetrics.cjs");
@@ -65,6 +66,7 @@ function createTabManager({
   tabPreloadPath,
   autoRecoverFor = () => ({ enabled: false, retryMs: 3000 }),
   turboEnabledFor = () => true,
+  torWindow = false,
 }) {
   /** label → { view, url, title, loading, attached } */
   const views = new Map();
@@ -452,6 +454,9 @@ function createTabManager({
         images: true,
       },
     });
+
+    // Tor penceresinde her sekme proxy dışı UDP/WebRTC sızdırmaz.
+    if (torWindow) hardenWebRTC(view.webContents);
 
     const entry = {
       view,

@@ -411,7 +411,11 @@ check("Tercihler: turbo bloğu", /turbo: TurboSettings;/.test(prefs));
 check("Tercihler: varsayılan", /turbo: DEFAULT_TURBO,/.test(prefs));
 check("Tercihler: normalleştirme", /turbo: normalizeTurbo\(parsed\.turbo\)/.test(prefs));
 
-check("Ayarlar: 'Performans' sekmesi", /label="Performans"/.test(dialog));
+check(
+  "Ayarlar: 'Performans' sekmesi",
+  /label=\{t\("settings\.performance"\)\}/.test(dialog) &&
+    read("src", "i18n", "locales", "tr.ts").includes('"settings.performance": "Performans"'),
+);
 check("Ayarlar: performans bölümü", /section === "performance" && \(/.test(dialog));
 check("Ayarlar: performans paneli kullanılır", /<PerformancePanel/.test(dialog));
 

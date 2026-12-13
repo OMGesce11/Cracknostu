@@ -117,12 +117,13 @@ check("builder: apk adı CI ile aynı kalıpta", read(".github", "workflows", "b
 
 const workflow = read(".github", "workflows", "build.yml");
 const listed = [...workflow.matchAll(/"(Cracknostu-\$VERSION-[^"]+|Cracknostu-\$VERSION[^"]*)"/g)].map((match) => match[1]);
-check("ci: beklenen dosya listesi beş kalıp", listed.length >= 5, listed.join(", "));
+check("ci: beklenen dosya listesi altı kalıp", listed.length >= 6, listed.join(", "));
 check(
   "ci: listelenen kalıplar sözleşmeyle aynı",
   [
     "Cracknostu-$VERSION-setup.exe",
     "Cracknostu-$VERSION.msi",
+    "Cracknostu-$VERSION-x64.msix",
     "Cracknostu-$VERSION-x86_64.AppImage",
     "Cracknostu-$VERSION-amd64.deb",
     "Cracknostu-$VERSION-universal.apk",
@@ -130,11 +131,11 @@ check(
   listed.join(", "),
 );
 check("ci: beklenmeyen paketler yayından çıkarılır", /Beklenmeyen paket yayından çıkarıldı/.test(workflow));
-check("ci: eksik dosyada yayın iptal", /Beklenen 5 dosyadan biri yok, yayın iptal edildi/.test(workflow));
-check("ci: fazla dosyada yayın iptal", /Kurulum dosyası sayısı/.test(workflow) && /-ne 5/.test(workflow));
+check("ci: eksik dosyada yayın iptal", /Beklenen 6 dosyadan biri yok, yayın iptal edildi/.test(workflow));
+check("ci: fazla dosyada yayın iptal", /Kurulum dosyası sayısı/.test(workflow) && /-ne 6/.test(workflow));
 check(
   "ci: yükleme yalnızca tireli adları kapsar",
-  ["dist/*-setup.exe", "dist/*.msi", "dist/*-x86_64.AppImage", "dist/*-amd64.deb", "dist/*-universal.apk", "dist/SHA256SUMS.txt"].every(
+  ["dist/*-setup.exe", "dist/*.msi", "dist/*.msix", "dist/*-x86_64.AppImage", "dist/*-amd64.deb", "dist/*-universal.apk", "dist/SHA256SUMS.txt"].every(
     (glob) => workflow.includes(glob),
   ),
 );

@@ -552,7 +552,7 @@ function decryptFails(seal, collection, code) {
 
   const workflow = read(".github", "workflows", "build.yml");
   check("iş akışı: electron-builder (Linux)", workflow.includes("electron-builder --linux AppImage deb"));
-  check("iş akışı: electron-builder (Windows)", workflow.includes("electron-builder --win nsis msi"));
+  check("iş akışı: electron-builder (Windows)", workflow.includes("electron-builder --win nsis msi dir"));
   check("iş akışı: Android APK işi korunur", workflow.includes("tauri android build -- --apk"));
   check("iş akışı: Releases → latest", workflow.includes("tag_name: latest") && workflow.includes("softprops/action-gh-release"));
   check("iş akışı: push ile otomatik", /push:\s*\n\s*branches: \[main\]/.test(workflow));

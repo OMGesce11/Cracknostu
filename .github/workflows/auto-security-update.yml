@@ -1,0 +1,57 @@
+name: Güvenli Electron güncellemesi
+
+# Her Pazartesi tetiklenir; maliyet/inceleme yükünü iki haftada bire indirmek
+# için `cadence` adımı epoch hafta paritesine bakar. `workflow_dispatch`
+# bu kapıyı atlar ve anında çalışır.
+#
+# Ana sürüm atlaması: package.json değiştirilmez, uyumluluk kontrol listeli
+# Issue açılır. Aynı ana sürümde minor/patch: sürüm yükseltilir, build edilir
+# ve otomatik merge YAPILMADAN PR açılır.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: auto-security-update
+  cancel-in-progress: false
+
+jobs:
+  security-update:
+    name: Electron sürümünü denetle
+    if: github.repository == 'OMGesce11/Cracknostu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: İki haftalık zamanlamayı doğrula
+        id: cadence
+        run: node scripts/auto-security-update.mjs cadence
+
+      - name: Bağımlılıklar
+        if: steps.cadence.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Electron sürümünü denetle
+        if: steps.cadence.outputs.run == 'true'
+        run: node scripts/auto-security-update.mjs run

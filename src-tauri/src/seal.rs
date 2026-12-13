@@ -32,6 +32,7 @@ use std::sync::Mutex;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use rand::RngCore;
+use scrypt::{scrypt, Params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
@@ -51,6 +52,10 @@ pub const MIN_CODE_LEN: usize = 64;
 const NONCE_LEN: usize = 12;
 const KEY_LEN: usize = 32;
 const MASTER_ROUNDS: u32 = 120_000;
+/// scrypt: N=2^15, r=8, p=1 → yaklaşık 32 MiB bellek.
+const SCRYPT_LOG_N: u8 = 15;
+const SCRYPT_R: u32 = 8;
+const SCRYPT_P: u32 = 1;
 /// Koleksiyon başına üst sınır (en eskiler atılır).
 const MAX_RECORDS: usize = 800;
 
@@ -111,6 +116,8 @@ pub struct MasterWrap {
     pub salt: String,
     pub rounds: u32,
     pub wrap: String,
+    /// `scrypt` (yeni) veya boş (eski SHA-256 döngüsü).
+    pub kdf: String,
 }
 
 /// Arayüze dönen mühür durumu.
@@ -743,8 +750,18 @@ fn remove_code(app: &AppHandle, collection: &str, code: &str) -> Result<bool, St
  * Ana parola
  * ------------------------------------------------------------------ */
 
-/// PBKDF benzeri yinelemeli SHA-256 türetmesi (120 000 tur).
-fn derive_key(password: &str, salt: &[u8], rounds: u32) -> Zeroizing<[u8; 32]> {
+/// Parola anahtarını **scrypt** ile türetir (N=2^15, r=8, p=1, 32 bayt).
+fn derive_key(password: &str, salt: &[u8]) -> Zeroizing<[u8; 32]> {
+    let params = Params::new(SCRYPT_LOG_N, SCRYPT_R, SCRYPT_P, 32)
+        .expect("scrypt parametreleri sabit ve geçerli");
+    let mut out = Zeroizing::new([0u8; 32]);
+    scrypt(password.as_bytes(), salt, &params, &mut out[..])
+        .expect("scrypt çıktı uzunluğu 32 bayt");
+    out
+}
+
+/// Yalnız eski (kdf alanı olmayan) ana parola sarmalları için SHA-256 döngüsü.
+fn derive_legacy_key(password: &str, salt: &[u8], rounds: u32) -> Zeroizing<[u8; 32]> {
     let mut hasher = Sha256::new();
     hasher.update(salt);
     hasher.update(password.as_bytes());
@@ -761,6 +778,16 @@ fn derive_key(password: &str, salt: &[u8], rounds: u32) -> Zeroizing<[u8; 32]> {
     let mut out = Zeroizing::new([0u8; 32]);
     out.copy_from_slice(&digest);
     out
+}
+
+/// Mühürdeki KDF tanımına göre türetir; eski mühürler açılabilir kalır.
+fn derive_for(master: &MasterWrap, password: &str) -> Result<Zeroizing<[u8; 32]>, String> {
+    let salt = from_hex(&master.salt)?;
+    if master.kdf == "scrypt" {
+        Ok(derive_key(password, &salt))
+    } else {
+        Ok(derive_legacy_key(password, &salt, master.rounds.max(1_000)))
+    }
 }
 
 fn save_identity(app: &AppHandle, identity: &Identity) -> Result<(), String> {
@@ -905,13 +932,14 @@ pub async fn seal_master_set(app: AppHandle, password: String) -> Result<SealSta
 
     let mut identity = ensure_identity(&app)?;
     let salt = random_bytes(16);
-    let derived = derive_key(&password, &salt, MASTER_ROUNDS);
+    let derived = derive_key(&password, &salt);
     let wrap = encrypt_code(&derived[..], &identity.key, "master-wrap")?;
 
     identity.master = Some(MasterWrap {
         salt: to_hex(&salt),
-        rounds: MASTER_ROUNDS,
+        rounds: 0,
         wrap,
+        kdf: "scrypt".to_string(),
     });
     save_identity(&app, &identity)?;
 
@@ -932,8 +960,7 @@ pub async fn seal_master_unlock(app: AppHandle, password: String) -> Result<Seal
         }
     };
 
-    let salt = from_hex(&master.salt)?;
-    let derived = derive_key(&password, &salt, master.rounds.max(1_000));
+    let derived = derive_for(&master, &password)?;
     let recovered = decrypt_code(&derived[..], &master.wrap, "master-wrap")
         .map_err(|_| "Ana parola yanlış".to_string())?;
 
@@ -952,8 +979,7 @@ pub async fn seal_master_unlock(app: AppHandle, password: String) -> Result<Seal
 pub async fn seal_master_clear(app: AppHandle, password: String) -> Result<SealStatus, String> {
     let mut identity = ensure_identity(&app)?;
     if let Some(master) = identity.master.clone() {
-        let salt = from_hex(&master.salt)?;
-        let derived = derive_key(&password, &salt, master.rounds.max(1_000));
+        let derived = derive_for(&master, &password)?;
         let recovered = decrypt_code(&derived[..], &master.wrap, "master-wrap")
             .map_err(|_| "Ana parola yanlış".to_string())?;
         if recovered != identity.key {
@@ -1226,9 +1252,9 @@ mod tests {
     #[test]
     fn ana_parola_turetmesi_deterministik() {
         let salt = b"0123456789abcdef";
-        let a = derive_key("parola", salt, 1_000);
-        let b = derive_key("parola", salt, 1_000);
-        let c = derive_key("parola2", salt, 1_000);
+        let a = derive_key("parola", salt);
+        let b = derive_key("parola", salt);
+        let c = derive_key("parola2", salt);
         assert_eq!(a[..], b[..]);
         assert_ne!(a[..], c[..]);
     }

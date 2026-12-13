@@ -44,6 +44,7 @@ import {
 } from "../lib/videoBackground";
 import { hintFor, type SearchEngineId } from "../lib/smartUrl";
 import { cn } from "../lib/utils";
+import { useI18n } from "../i18n";
 import { Clock } from "./Clock";
 import { Favicon } from "./Favicon";
 import { VideoBackgroundLoader } from "./VideoBackgroundLoader";
@@ -82,7 +83,7 @@ type HomePageProps = {
  *    karartma kaydırıcıları vardır.
  *  - **Sürükle-bırak yerleşim:** “Yerleşimi düzenle” açıkken beş öğenin her biri
  *    fareyle taşınır; konum yüzde olarak saklanır, pencere boyutu değişse de
- *    aynı oranda kalır. “Varsayılan Konuma Sıfırla” tek tıkla geri alır.
+ *    aynı oranda kalır. “{t("home.defaultLayout")}” tek tıkla geri alır.
  */
 export function HomePage({
   engine,
@@ -100,6 +101,7 @@ export function HomePage({
   torPort = null,
   onTorDownload,
 }: HomePageProps) {
+  const { t } = useI18n();
   const [value, setValue] = useState("");
   const [editing, setEditing] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -468,8 +470,8 @@ export function HomePage({
             ref={inputRef}
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            placeholder="Ara veya bir adres yaz"
-            aria-label="Ara veya adres yaz"
+            placeholder={t("home.searchPlaceholder")}
+            aria-label={t("home.searchPlaceholder")}
             spellCheck={false}
             autoComplete="off"
             className="h-full min-w-0 flex-1 select-text bg-transparent text-[calc(14px*var(--cn-text))] font-normal text-ink outline-none placeholder:text-inkmuted/70"
@@ -538,8 +540,8 @@ export function HomePage({
           <button
             type="button"
             data-add-shortcut
-            aria-label="Kısayol ekle"
-            title="Kısayol ekle"
+            aria-label={t("home.addShortcut")}
+            title={t("home.addShortcut")}
             onClick={() =>
               setShortcutForm({ mode: "add", label: "", url: "", error: null })
             }
@@ -550,7 +552,7 @@ export function HomePage({
               <Plus size={14} strokeWidth={2} />
             </span>
             <span className="max-w-full truncate text-[calc(11.5px*var(--cn-text))] font-medium text-inkmuted transition-colors hover:text-ink">
-              Kısayol Ekle
+              {t("home.addShortcut")}
             </span>
           </button>
         </div>
@@ -624,7 +626,7 @@ export function HomePage({
         >
           <div className="flex items-center gap-2">
             <span aria-hidden className="text-[18px]">🧅</span>
-            <span className="text-[calc(12.5px*var(--cn-text))] font-bold">Tor Özel Pencere</span>
+            <span className="text-[calc(12.5px*var(--cn-text))] font-bold">{t("home.torWindow")}</span>
             <span
               data-tor-home-status={torActive ? "active" : "missing"}
               className={cn(
@@ -713,11 +715,11 @@ export function HomePage({
         {editing && (
           <>
             <span className="mr-1 hidden rounded-full bg-panel/85 px-2.5 py-1 text-[calc(10.5px*var(--cn-text))] font-medium text-inkmuted shadow-soft ring-1 ring-ink/10 sm:block">
-              Öğeleri fareyle taşı
+              {t("home.dragItems")}
             </span>
             <HomeTool
               icon={RotateCcw}
-              label="Varsayılan Konuma Sıfırla"
+              label={t("home.defaultLayout")}
               disabled={isDefaultStage(stage)}
               onClick={() => onStage(resetStage())}
             />
@@ -725,7 +727,7 @@ export function HomePage({
         )}
         <HomeTool
           icon={ImagePlus}
-          label="Arka plan seç (video, GIF, fotoğraf)"
+          label={t("home.background")}
           active={panelOpen}
           onClick={() => setPanelOpen((open) => !open)}
         />
@@ -742,7 +744,7 @@ export function HomePage({
         <>
           <button
             type="button"
-            aria-label="Kısayol menüsünü kapat"
+            aria-label={t("common.close")}
             tabIndex={-1}
             onClick={() => setShortcutMenu(null)}
             className="fixed inset-0 z-40 cursor-default"
@@ -808,7 +810,7 @@ export function HomePage({
             </span>
             <button
               type="button"
-              aria-label="Pencereyi kapat"
+              aria-label={t("common.close")}
               onClick={() => setShortcutForm(null)}
               className="ml-auto grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
             >
@@ -817,14 +819,14 @@ export function HomePage({
           </div>
 
           <label className="flex flex-col gap-1">
-            <span className="text-[calc(10px*var(--cn-text))] font-medium text-inkmuted">Site adı</span>
+            <span className="text-[calc(10px*var(--cn-text))] font-medium text-inkmuted">{t("home.siteName")}</span>
             <input
               value={shortcutForm.label}
               onChange={(event) =>
                 setShortcutForm({ ...shortcutForm, label: event.target.value.slice(0, MAX_LABEL_LENGTH) })
               }
-              placeholder="Örn. Ekşi Sözlük"
-              aria-label="Site adı"
+              placeholder={t("home.siteName")}
+              aria-label={t("home.siteName")}
               data-shortcut-label
               spellCheck={false}
               className="h-8 rounded-lg bg-ink/6 px-2 text-[calc(11.5px*var(--cn-text))] text-ink outline-none ring-1 ring-transparent focus:ring-accent/40"
@@ -832,7 +834,7 @@ export function HomePage({
           </label>
 
           <label className="mt-2 flex flex-col gap-1">
-            <span className="text-[calc(10px*var(--cn-text))] font-medium text-inkmuted">Adres</span>
+            <span className="text-[calc(10px*var(--cn-text))] font-medium text-inkmuted">{t("home.address")}</span>
             <input
               value={shortcutForm.url}
               onChange={(event) => setShortcutForm({ ...shortcutForm, url: event.target.value })}
@@ -845,7 +847,7 @@ export function HomePage({
                 }
               }}
               placeholder="https://ornek.com"
-              aria-label="Kısayol adresi"
+              aria-label={t("home.address")}
               data-shortcut-url
               spellCheck={false}
               className="h-8 rounded-lg bg-ink/6 px-2 font-mono text-[calc(11px*var(--cn-text))] text-ink outline-none ring-1 ring-transparent focus:ring-accent/40"
@@ -868,7 +870,7 @@ export function HomePage({
                   setShortcutForm(null);
                 }}
                 className="grid h-8 w-8 place-items-center rounded-lg bg-ink/6 text-[#7a1d24] transition hover:bg-[#f6e2e2]"
-                aria-label="Kısayolu sil"
+                aria-label={t("common.delete")}
                 title="Sil"
               >
                 <Trash2 size={12} strokeWidth={1.5} />
@@ -879,7 +881,7 @@ export function HomePage({
               onClick={() => setShortcutForm(null)}
               className="ml-auto rounded-lg px-2.5 py-1.5 text-[calc(11px*var(--cn-text))] font-medium text-inkmuted transition hover:bg-ink/8 hover:text-ink"
             >
-              Vazgeç
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -908,7 +910,7 @@ export function HomePage({
               }}
               className="rounded-lg bg-accent px-3 py-1.5 text-[calc(11px*var(--cn-text))] font-semibold text-surface transition hover:brightness-110 active:scale-[0.98]"
             >
-              Kaydet
+              {t("common.save")}
             </button>
           </div>
         </div>
@@ -918,17 +920,17 @@ export function HomePage({
       {panelOpen && (
         <div
           role="dialog"
-          aria-label="Ana sayfa arka planı"
+          aria-label={t("home.background")}
           data-home-background-panel
           className="absolute right-3 top-12 z-30 w-[302px] rounded-2xl bg-panel p-3 shadow-lift ring-1 ring-ink/10 animate-pop"
         >
           <div className="mb-2 flex items-center gap-2">
             <ImagePlus size={13} strokeWidth={1.5} className="text-accent" />
-            <span className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">Canlı arka plan</span>
+            <span className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">{t("home.liveBackground")}</span>
             <button
               type="button"
               onClick={() => setPanelOpen(false)}
-              aria-label="Arka plan panelini kapat"
+              aria-label={t("common.close")}
               className="ml-auto grid h-6 w-6 place-items-center rounded-md text-inkmuted transition hover:bg-ink/8 hover:text-ink"
             >
               <X size={12} strokeWidth={1.5} />
@@ -950,7 +952,7 @@ export function HomePage({
             ) : (
               <ImagePlus size={13} strokeWidth={1.5} />
             )}
-            Bilgisayardan video / GIF / fotoğraf seç
+            {t("home.selectFile")}
           </button>
           <input
             ref={fileRef}
@@ -975,9 +977,9 @@ export function HomePage({
                   applyUrl();
                 }
               }}
-              placeholder="https://…/klip.mp4"
+              placeholder="https://…/clip.mp4"
               spellCheck={false}
-              aria-label="Arka plan adresi"
+              aria-label={t("home.backgroundUrl")}
               className="h-8 min-w-0 flex-1 select-text rounded-lg bg-surface/70 px-2 text-[calc(11px*var(--cn-text))] text-ink outline-none ring-1 ring-ink/10 placeholder:text-inkmuted/60 focus:ring-accent/40"
             />
             <button
@@ -986,13 +988,13 @@ export function HomePage({
               disabled={!urlDraft.trim()}
               className="h-8 shrink-0 rounded-lg bg-accent px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-surface transition hover:bg-accent/90 disabled:pointer-events-none disabled:opacity-40"
             >
-              Uygula
+              {t("home.apply")}
             </button>
           </div>
 
           <div className="mt-2.5 flex flex-col gap-1.5">
             <label className="flex items-center gap-2">
-              <span className="w-[64px] shrink-0 text-[calc(11px*var(--cn-text))] text-inkmuted">Bulanıklık</span>
+              <span className="w-[64px] shrink-0 text-[calc(11px*var(--cn-text))] text-inkmuted">{t("home.blur")}</span>
               <input
                 type="range"
                 min={BLUR_RANGE[0]}
@@ -1000,7 +1002,7 @@ export function HomePage({
                 step={1}
                 value={background.blur}
                 onChange={(event) => onBackground({ blur: clampBlur(Number(event.target.value)) })}
-                aria-label="Arka plan bulanıklığı"
+                aria-label={t("home.blurAria")}
                 className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-ink/15 accent-[var(--color-accent)]"
               />
               <span className="w-[34px] shrink-0 text-right text-[calc(10.5px*var(--cn-text))] tabular-nums text-inkmuted">
@@ -1008,7 +1010,7 @@ export function HomePage({
               </span>
             </label>
             <label className="flex items-center gap-2">
-              <span className="w-[64px] shrink-0 text-[calc(11px*var(--cn-text))] text-inkmuted">Karartma</span>
+              <span className="w-[64px] shrink-0 text-[calc(11px*var(--cn-text))] text-inkmuted">{t("home.dim")}</span>
               <input
                 type="range"
                 min={DIM_RANGE[0]}
@@ -1016,7 +1018,7 @@ export function HomePage({
                 step={0.05}
                 value={background.dim}
                 onChange={(event) => onBackground({ dim: clampDim(Number(event.target.value)) })}
-                aria-label="Arka plan karartması"
+                aria-label={t("home.dimAria")}
                 className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-ink/15 accent-[var(--color-accent)]"
               />
               <span className="w-[34px] shrink-0 text-right text-[calc(10.5px*var(--cn-text))] tabular-nums text-inkmuted">
@@ -1028,20 +1030,20 @@ export function HomePage({
           {background.kind !== "none" && (
             <div className="mt-2 flex items-center gap-2 rounded-lg bg-ink/5 px-2 py-1.5">
               <span className="min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] text-inkmuted">
-                {background.kind === "video" ? "Video" : "Görsel"} ·{" "}
+                {background.kind === "video" ? t("home.video") : t("home.image")} ·{" "}
                 {background.source === "path"
-                  ? "dosyadan"
+                  ? t("home.fromFile")
                   : background.source === "local"
-                    ? "bu cihazda saklı"
-                    : "bağlantıdan"}{" "}
+                    ? t("home.localStored")
+                    : t("home.fromLink")}{" "}
                 ·{" "}
-                {background.name || "adsız"}
+                {background.name || t("home.unnamed")}
               </span>
               <button
                 type="button"
                 onClick={clearBackground}
-                aria-label="Arka planı kaldır"
-                title="Arka planı kaldır"
+                aria-label={t("home.removeBackground")}
+                title={t("home.removeBackground")}
                 className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-inkmuted/70 transition hover:bg-ink/10 hover:text-ink"
               >
                 <Trash2 size={12} strokeWidth={1.5} />
@@ -1056,10 +1058,7 @@ export function HomePage({
           )}
 
           <p className="mt-2 text-[calc(10px*var(--cn-text))] leading-snug text-inkmuted/60">
-            Video sessiz ve döngüde oynar. Masaüstünde dosya kopyalanmaz, yalnızca yolu saklanır ve
-            diskten oynatılır (base64 yok). Tarayıcı önizlemesinde dosya bu cihazda (IndexedDB)
-            ham blob olarak durur. Uygulama kapanıp açıldığında arka plan ve öğe konumları geri
-            gelir.
+            {t("home.videoNote")}
           </p>
         </div>
       )}

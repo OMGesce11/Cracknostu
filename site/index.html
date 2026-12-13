@@ -44,7 +44,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=14" />
+    <link rel="stylesheet" href="style.css?v=16" />
   </head>
 
   <body id="top">
@@ -162,12 +162,12 @@
           <span class="brand-name">Cracknostu</span>
         </a>
 
-        <nav class="nav-links" aria-label="Ana menü">
-          <a href="#ozellikler">Özellikler</a>
-          <a href="#indir">İndir</a>
+        <nav class="nav-links" aria-label="Ana menü" data-i18n-aria="site.nav.menu">
+          <a href="#ozellikler" data-i18n="site.nav.features">Özellikler</a>
+          <a href="#indir" data-i18n="site.nav.download">İndir</a>
           <button class="nav-session" id="cb-open" data-cb-open type="button">
             <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg>
-            <span>Hesap</span>
+            <span data-i18n="site.nav.account">Hesap</span>
           </button>
           <a
             class="nav-github"
@@ -192,8 +192,8 @@
         <div class="hero-inner">
           <span class="logo logo--cream hero-logo" aria-hidden="true"></span>
 
-          <h1 id="hero-title">Cracknostu — Gizli olmalısın.</h1>
-          <p class="hero-lead">
+          <h1 id="hero-title" data-i18n="site.hero.title">Cracknostu — Gizli olmalısın.</h1>
+          <p class="hero-lead" data-i18n="site.hero.lead">
             Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı.
           </p>
 
@@ -203,7 +203,7 @@
           </div>
 
           <div class="dl-wrap" data-dl-root>
-            <p class="dl-detect" data-dl-detect>Cihazın algılanıyor…</p>
+            <p class="dl-detect" data-dl-detect data-i18n="site.detect">Cihazın algılanıyor…</p>
 
             <div class="dl-grid" data-dl-grid>
               <a
@@ -283,27 +283,27 @@
               href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu-1.0.0-setup.exe"
             >
               <svg class="ico" aria-hidden="true"><use href="#i-arrow-down" /></svg>
-              <span data-dl-primary-text>Windows için indir (.exe)</span>
+              <span data-dl-primary-text data-i18n="site.downloadFor">Windows için indir (.exe)</span>
             </a>
 
             <div class="counter" id="download-counter" role="status" aria-live="polite">
               <span class="counter-dot" aria-hidden="true"></span>
               <strong class="counter-num" id="counter-num">0</strong>
-              <span class="counter-label">Kez İndirildi</span>
-              <span class="counter-src" id="counter-src">GitHub · canlı</span>
+              <span class="counter-label" data-i18n="site.downloaded">Kez İndirildi</span>
+              <span class="counter-src" id="counter-src" data-i18n="site.githubLive">GitHub · canlı</span>
             </div>
           </div>
         </div>
 
         <!-- Sahne seçici: tek tıkla üç piksel sahne arasında geçiş -->
         <div class="hero-scenes" role="group" aria-label="Kahraman sahnesi">
-          <button class="scene-btn" type="button" data-scene="sunset" aria-pressed="true">
+          <button class="scene-btn" type="button" data-scene="sunset" aria-pressed="true" data-i18n="site.scene.sunset">
             Gün Batımı
           </button>
-          <button class="scene-btn" type="button" data-scene="rain" aria-pressed="false">
+          <button class="scene-btn" type="button" data-scene="rain" aria-pressed="false" data-i18n="site.scene.rain">
             Yağmurlu Çardak
           </button>
-          <button class="scene-btn" type="button" data-scene="snow" aria-pressed="false">
+          <button class="scene-btn" type="button" data-scene="snow" aria-pressed="false" data-i18n="site.scene.snow">
             Karlı Oda
           </button>
         </div>
@@ -315,8 +315,8 @@
       <!-- ============ Sunucusuz kimlik · ortak tarayıcı · sesli sohbet ============ -->
       <section class="session-band" aria-labelledby="session-band-title">
         <div class="container">
-          <p class="eyebrow" data-reveal>Sunucusuz kimlik</p>
-          <h2 id="session-band-title" data-reveal>
+          <p class="eyebrow" data-reveal data-i18n="site.session.eyebrow">Sunucusuz kimlik</p>
+          <h2 id="session-band-title" data-reveal data-i18n="site.session.title">
             E-posta yok, hesap yok: yalnızca cihazında doğan bir kimlik
           </h2>
           <p class="session-lead" data-reveal>
@@ -342,12 +342,13 @@
       <section class="features" id="ozellikler" aria-labelledby="features-title">
         <div class="container">
           <header class="section-head" data-reveal>
-            <p class="eyebrow">Yedi süper güç</p>
-            <h2 id="features-title">Tarayıcı değil, senin alanın.</h2>
+            <p class="eyebrow" data-i18n="site.features.eyebrow">10 süper güç</p>
+            <h2 id="features-title" data-i18n="site.features.title">Tarayıcı değil, senin alanın.</h2>
             <p class="section-lead">
               Cracknostu'nun her parçası tek bir soruyla yazıldı: bu, kullanıcıya ne kazandırıyor?
-              İşte seni bekleyen yedi güç — canlı web stüdyosu, gerçek Chrome uzantıları,
-              çevrimdışı kasa, bölünmüş ekran, P2P dosya aktarımı, ortak tarayıcı ve gizli dil şifrelemesi.
+              İşte seni bekleyen on güç — canlı web stüdyosu, gerçek Chrome uzantıları,
+              çevrimdışı kasa, bölünmüş ekran, P2P dosya aktarımı, ortak tarayıcı,
+              gizli dil şifrelemesi, oynatıcı içi indirme, Tor ağı ve gerçek sekme RAM ölçümü.
             </p>
           </header>
 
@@ -355,7 +356,7 @@
           <article class="feature">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">01 · Canlı web stüdyosu</p>
-              <h3>Sınırsız Kişiselleştirme ve Canlı Web Stüdyosu</h3>
+              <h3 data-i18n="site.feature.studio">Sınırsız Kişiselleştirme ve Canlı Web Stüdyosu</h3>
               <p>
                 Girdiğin herhangi bir web sitesini oyun hamuru gibi düzenle; yazılarını değiştir,
                 fotoğraflarını sürükle veya kendi görselini yapıştır. Yeni sekme ekranına canlı
@@ -425,11 +426,11 @@
           <!-- 2. satır: Sol video / Sağ yazı -->
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
-              <p class="feature-index">02 · Uzantılar &amp; +100 ayar</p>
-              <h3>Gerçek Chrome Uzantıları &amp; +100 Kişiselleştirme</h3>
+              <p class="feature-index">02 · Uzantılar &amp; 236 ayar</p>
+              <h3 data-i18n="site.feature.extensions">Gerçek Chrome Uzantıları &amp; 236 Kişiselleştirme Seçeneği</h3>
               <p>
                 Popüler uzantıları kur, araç çubuğuna sabitle; sol kenar çubuğundan yazı tiplerine,
-                bulanıklıktan kenar çubuğu fotoğrafına kadar 100'den fazla ayarla tarayıcını baştan yarat.
+                bulanıklıktan kenar çubuğu fotoğrafına kadar 236 ayarla tarayıcını baştan yarat.
               </p>
               <ul class="feature-list">
                 <li>
@@ -438,7 +439,7 @@
                 </li>
                 <li>
                   <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  201+ görünüm ve ince ayar seçeneği.
+                  236 görünüm ve ince ayar seçeneği.
                 </li>
                 <li>
                   <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
@@ -466,7 +467,7 @@
                       <div class="extension-row"><span class="extension-icon extension-icon--color" aria-hidden="true"><svg class="ico"><use href="#i-palette" /></svg></span><span class="extension-copy"><strong>Renk seçici</strong><small>Hızlı erişim araç çubuğunda</small></span><span class="extension-pin" aria-hidden="true"><svg class="ico"><use href="#i-pin" /></svg></span></div>
                     </div>
                     <div class="extension-theme">
-                      <div class="extension-theme-copy"><strong>Görünüm stüdyosu</strong><small>201 ince ayar · canlı önizleme</small></div>
+                      <div class="extension-theme-copy"><strong>Görünüm stüdyosu</strong><small>236 ince ayar · canlı önizleme</small></div>
                       <div class="theme-swatches"><i></i><i></i><i></i><i></i><span>+</span></div>
                     </div>
                   </div>
@@ -480,7 +481,7 @@
           <article class="feature">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">03 · Çevrimdışı kasa</p>
-              <h3>İnternetsiz Site Kasası (Offline Vault)</h3>
+              <h3 data-i18n="site.feature.vault">İnternetsiz Site Kasası (Offline Vault)</h3>
               <p>
                 Beğendiğin makaleleri, belgeleri ve sayfaları tek tıkla yerel kasana paketle.
                 Metroda, uçakta veya internet tamamen kesildiğinde bile sayfalarını eksiksiz ve
@@ -554,7 +555,7 @@
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">04 · Bölünmüş ekran</p>
-              <h3>Sınırsız Bölünmüş Ekran ve Esnek Düzen</h3>
+              <h3 data-i18n="site.feature.split">Sınırsız Bölünmüş Ekran ve Esnek Düzen</h3>
               <p>
                 Ekranını dikey, yatay veya 4'lü ızgara olarak böl; istediğin sekmeyi bağımsız
                 pencereye ayır veya tek pencerede topla. Sekme ve araç çubuklarını ekranın dilediğin
@@ -614,7 +615,7 @@
           <article class="feature">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">05 · Doğrudan P2P dosya</p>
-              <h3>Arkadaşlarım &amp; Doğrudan P2P Dosya Gönderimi</h3>
+              <h3 data-i18n="site.feature.p2p">Arkadaşlarım &amp; Doğrudan P2P Dosya Gönderimi</h3>
               <p>
                 Arkadaşını <code>CRK-XXXX-XXXX</code> koduyla bir kez ekle; link oluşturmadan,
                 buluta yüklemeden sürükle-bırak veya <code>Ctrl+V</code> (kopyala-yapıştır)
@@ -700,7 +701,7 @@
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">06 · Ortak tarayıcı &amp; ses</p>
-              <h3>Ortak Tarayıcı Odası &amp; Şifreli Sesli Sohbet</h3>
+              <h3 data-i18n="site.feature.cobrowse">Ortak Tarayıcı Odası &amp; Şifreli Sesli Sohbet</h3>
               <p>
                 Arkadaşlarını tek tıkla odaya davet et; aynı tarayıcı ekranında çoklu canlı
                 imleçlerle birlikte gezinin ve hiçbir sunucuda kaydedilmeyen <code>DTLS-SRTP</code>
@@ -763,7 +764,7 @@
           <article class="feature">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">07 · Gizli dil şifrelemesi</p>
-              <h3>Cihaza Özgü Gizli Dil Şifrelemesi</h3>
+              <h3 data-i18n="site.feature.cipher">Cihaza Özgü Gizli Dil Şifrelemesi</h3>
               <p>
                 Geçmişin, parolaların ve notların yalnızca kendi cihazında çözülebilen özel sembol
                 diline dönüştürülür; her kayıt <code>AES-256-GCM</code> ile mühürlenir. Anahtar
@@ -882,7 +883,7 @@
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">08 · YouTube oynatıcı içi yt-dlp</p>
-              <h3>Oynatıcının İçinden Tek Tıkla İndir</h3>
+              <h3 data-i18n="site.feature.youtube">Oynatıcının İçinden Tek Tıkla İndir</h3>
               <p>
                 YouTube izlerken indirme düğmesi doğrudan oynatıcının sağ alt kontrol şeridine,
                 ayarlar ve tam ekran düğmelerinin yanına eklenir. Kalite menüsü üç seçenek sunar:
@@ -951,7 +952,7 @@
           <article class="feature">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">09 · Dahili Tor ağı &amp; gizli rota</p>
-              <h3>Tek Düğmeyle Tor Ağına Gir</h3>
+              <h3 data-i18n="site.feature.tor">Tek Düğmeyle Tor Ağına Gir</h3>
               <p>
                 <strong>Tor Ağını Başlat</strong> dediğinde sistemdeki Tor servisi veya Tor Browser
                 SOCKS5 çıkışı (<code>127.0.0.1:9050</code> / <code>9150</code>) otomatik algılanır ve
@@ -1021,7 +1022,7 @@
           <article class="feature feature--reverse">
             <div class="feature-copy" data-reveal>
               <p class="feature-index">10 · Akıllı sekme RAM kartı &amp; yer imleri</p>
-              <h3>Sekmenin Gerçek Yükünü Gör, Pencereye Ayır</h3>
+              <h3 data-i18n="site.feature.ram">Sekmenin Gerçek Yükünü Gör, Pencereye Ayır</h3>
               <p>
                 Sekme üzerine gelince Chrome/Brave tarzı kart açılır: tam başlık, alan adı, ses
                 durumu ve o sekmenin <strong>gerçek</strong> RAM tüketimi
@@ -1092,17 +1093,17 @@
       <!-- ==================== Kapanış ==================== -->
       <section class="cta" id="indir" aria-labelledby="cta-title">
         <div class="container cta-inner">
-          <p class="eyebrow" data-reveal>Hazırsan</p>
+          <p class="eyebrow" data-reveal data-i18n="site.cta.eyebrow">Hazırsan</p>
           <h2 id="cta-title" class="visually-hidden">Cracknostu — Gizli olmalısın.</h2>
           <p class="cta-type" data-reveal aria-hidden="true">
             <span class="cta-type-text" id="cta-type-text"></span><span class="cta-caret">|</span>
           </p>
-          <p class="cta-lead" data-reveal>
+          <p class="cta-lead" data-reveal data-i18n="site.cta.lead">
             Bulut takibi yok, merkezi sunucu yok; gizli kalman ve özgürce gezmen için tasarlandı.
           </p>
 
           <div class="dl-wrap dl-wrap--cta" data-dl-root data-reveal>
-            <p class="dl-detect" data-dl-detect>Cihazın algılanıyor…</p>
+            <p class="dl-detect" data-dl-detect data-i18n="site.detect">Cihazın algılanıyor…</p>
 
             <div class="dl-grid" data-dl-grid>
               <a
@@ -1163,7 +1164,7 @@
               href="https://github.com/OMGesce11/Cracknostu/releases/download/latest/Cracknostu-1.0.0-setup.exe"
             >
               <svg class="ico" aria-hidden="true"><use href="#i-arrow-down" /></svg>
-              <span data-dl-primary-text>Windows için indir (.exe)</span>
+              <span data-dl-primary-text data-i18n="site.downloadFor">Windows için indir (.exe)</span>
             </a>
 
             <p class="cta-note">
@@ -1182,7 +1183,7 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <span class="logo logo--ink footer-logo" aria-hidden="true"></span>
-          <p>Cracknostu — Gizli, sakin ve sınır tanımayan gezinme deneyimi.</p>
+          <p data-i18n="site.footer.tagline">Cracknostu — Gizli, sakin ve sınır tanımayan gezinme deneyimi.</p>
         </div>
         <a
           class="footer-link"
@@ -1191,7 +1192,7 @@
           rel="noopener noreferrer"
         >
           <svg class="ico ico--fill" aria-hidden="true"><use href="#i-github" /></svg>
-          Açık kaynak · GitHub
+          <span data-i18n="site.footer.openSource">Açık kaynak · GitHub</span>
           <svg class="ico" aria-hidden="true"><use href="#i-external" /></svg>
         </a>
       </div>
@@ -1204,7 +1205,7 @@
           <span class="cb-mark" aria-hidden="true">
             <svg class="ico"><use href="#i-key" /></svg>
           </span>
-          <h2 id="cb-title">Hesap</h2>
+          <h2 id="cb-title" data-i18n="site.account.title">Hesap</h2>
           <span class="cb-badge cb-badge--idle" id="cb-status">kimlik yok</span>
           <button class="cb-close" type="button" data-cb-close aria-label="Paneli kapat">
             <svg class="ico" aria-hidden="true"><use href="#i-close" /></svg>
@@ -1217,9 +1218,9 @@
         </p>
 
         <section class="cb-card" aria-labelledby="cb-identity-title">
-          <h3 id="cb-identity-title">Kimlik</h3>
+          <h3 id="cb-identity-title" data-i18n="site.account.identity">Kimlik</h3>
           <code class="cb-code" id="cb-identity-code" hidden>CRK-0000-0000</code>
-          <p class="cb-hint" id="cb-identity-empty">
+          <p class="cb-hint" id="cb-identity-empty" data-i18n="site.account.noIdentity">
             Henüz kimlik yok. Bir görünen ad seç ve kimliğini oluştur; anahtar yalnızca bu
             cihazda kalır.
           </p>
@@ -1228,22 +1229,22 @@
             id="cb-name"
             maxlength="32"
             autocomplete="nickname"
-            placeholder="Görünen ad"
-            aria-label="Görünen ad"
+            placeholder="Görünen ad" data-i18n-placeholder="site.account.displayName"
+            aria-label="Görünen ad" data-i18n-aria="site.account.displayName"
           />
           <div class="cb-actions">
             <button class="cb-btn cb-btn--primary" id="cb-create" type="button">
               <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg>
               Kimlik oluştur
             </button>
-            <button class="cb-btn" id="cb-copy-code" type="button" hidden>Kodu kopyala</button>
-            <button class="cb-btn" id="cb-panel-toggle-import" type="button">İçe aktar</button>
+            <button class="cb-btn" id="cb-copy-code" type="button" hidden data-i18n="site.account.copyCode">Kodu kopyala</button>
+            <button class="cb-btn" id="cb-panel-toggle-import" type="button" data-i18n="site.account.import">İçe aktar</button>
           </div>
           <div class="cb-recovery" id="cb-recovery" hidden>
-            <button class="cb-btn cb-btn--soft" id="cb-copy-recovery-key" type="button">
+            <button class="cb-btn cb-btn--soft" id="cb-copy-recovery-key" type="button" data-i18n="site.account.copyRecovery">
               Kurtarmayı kopyala
             </button>
-            <button class="cb-btn cb-btn--soft" id="cb-download-recovery" type="button">
+            <button class="cb-btn cb-btn--soft" id="cb-download-recovery" type="button" data-i18n="site.account.download">
               .crk indir
             </button>
           </div>
@@ -1257,7 +1258,7 @@
               aria-label="Kurtarma anahtarı"
               hidden
             ></textarea>
-            <button class="cb-btn cb-btn--primary" id="cb-import" type="button" hidden>
+            <button class="cb-btn cb-btn--primary" id="cb-import" type="button" hidden data-i18n="site.account.importIdentity">
               Kimliği içe aktar
             </button>
           </div>
@@ -1283,14 +1284,15 @@
 
         <p class="cb-foot">
           <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
-          Anahtar çifti cihazında üretilir; özel anahtar hiçbir sunucuya gönderilmez, tarayıcı
-          depolamasında kalır.
+          <span data-i18n="site.account.footer">Anahtar çifti cihazında üretilir; özel anahtar hiçbir sunucuya gönderilmez, tarayıcı
+          depolamasında kalır.</span>
         </p>
       </div>
     </div>
 
-    <script src="scenes.js?v=14" defer></script>
-    <script src="app.js?v=14" defer></script>
-    <script src="cobrowse.js?v=14" defer></script>
+    <script src="i18n.js?v=16" defer></script>
+    <script src="scenes.js?v=16" defer></script>
+    <script src="app.js?v=16" defer></script>
+    <script src="cobrowse.js?v=16" defer></script>
   </body>
 </html>

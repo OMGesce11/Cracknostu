@@ -30,6 +30,30 @@ const PROBE_TIMEOUT = 900;
 const DOWNLOAD_URL = "https://www.torproject.org/download/";
 const DOWNLOAD_TR = "https://www.torproject.org/tr/download/";
 
+/**
+ * Tor yokken/koptuğunda kullanılan **kapalı devre** proxy.
+ *
+ * 127.0.0.1:1 üzerinde hiçbir servis dinlemez; Chromium her isteği buraya
+ * yönlendirir ve bağlantı başarısız olur. `{ mode: "direct" }` **asla**
+ * kullanılmaz: Tor penceresi normal internete sessizce düşemez.
+ */
+function blockedProxy() {
+  return {
+    mode: "fixed_servers",
+    proxyRules: "socks5://127.0.0.1:1",
+    proxyBypassRules: "<-loopback>",
+  };
+}
+
+/** Tor pencerelerinde WebRTC'nin proxy dışına UDP sızdırmasını kapatır. */
+function hardenWebRTC(webContents) {
+  try {
+    webContents?.setWebRTCIPHandlingPolicy?.("disable_non_proxied_udp");
+  } catch {
+    /* eski Electron sürümü: proxy yine fail-closed kalır */
+  }
+}
+
 /** SOCKS5 proxy yapılandırması. */
 function proxyFor(port) {
   const value = Number(port);
@@ -129,6 +153,7 @@ function existsExecutable(candidate) {
  */
 function createTor({
   sessions = () => [],
+  torSessions = () => [],
   probe = probePort,
   spawnImpl = spawn,
   detect = detectPort,
@@ -173,12 +198,19 @@ function createTor({
   }
 
   async function applyProxy(port, enabled) {
-    const config = enabled && port ? proxyFor(port) : { mode: "direct" };
     const targets = [...new Set(sessions().filter(Boolean))];
+    const torTargets = new Set(torSessions().filter(Boolean));
     await Promise.all(
       targets.map(async (target) => {
         try {
           if (target.isDestroyed?.()) return;
+          // Tor oturumları, Tor kapalıyken **doğrudan bağlantıya düşmez**;
+          // erişilemeyen yerel SOCKS5 adresine kilitlenir (kill-switch).
+          const config = enabled && port
+            ? proxyFor(port)
+            : torTargets.has(target)
+              ? blockedProxy()
+              : { mode: "direct" };
           await target.setProxy(config);
         } catch (error) {
           log(`proxy uygulanamadı: ${error?.message || error}`);
@@ -286,6 +318,8 @@ module.exports = {
   DOWNLOAD_URL,
   DOWNLOAD_TR,
   proxyFor,
+  blockedProxy,
+  hardenWebRTC,
   probePort,
   detectPort,
   binaryCandidates,

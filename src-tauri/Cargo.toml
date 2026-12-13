@@ -52,7 +52,8 @@ aes-gcm = "0.10"
 rand = "0.8"
 # Anahtar/şifre bellekte gereksiz durmasın: kullanıldığı an sıfırlanır.
 zeroize = "1"
-# Ana parola türetmesi (yinelemeli SHA-256) ve cihaz parmak izi.
+# Ana parola türetmesi: scrypt (N=2^15, r=8, p=1) ve cihaz parmak izi.
+scrypt = "0.11"
 sha2 = "0.10"
 
 # --- Linux: WebKitGTK medya ayarları -------------------------------------

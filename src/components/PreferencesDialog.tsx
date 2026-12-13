@@ -1,4 +1,4 @@
-import { Gauge, Palette, Search, ShieldCheck, Settings as SettingsIcon, X } from "lucide-react";
+import { Gauge, Globe2, Palette, Search, ShieldCheck, Settings as SettingsIcon, X } from "lucide-react";
 import { useEffect } from "react";
 import type { LayoutConfig } from "../lib/layout";
 import type { Preferences } from "../lib/preferences";
@@ -6,6 +6,8 @@ import { SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
 import type { AppearanceSettings } from "../lib/appearance";
 import { cn } from "../lib/utils";
 import { AppearancePanel } from "./AppearancePanel";
+import { LanguagePicker } from "./LanguagePicker";
+import { useI18n } from "../i18n";
 import { PerformancePanel } from "./PerformancePanel";
 import { SecurePanel } from "./SecurePanel";
 import { TorPanel } from "./TorPanel";
@@ -67,11 +69,11 @@ type PreferencesDialogProps = {
   onTurboFastRead: () => void;
 };
 
-const TITLES: Record<PreferenceSection, string> = {
-  settings: "Ayarlar",
-  appearance: "Görünüm",
-  performance: "Performans",
-  privacy: "Gizlilik",
+const TITLE_KEYS: Record<PreferenceSection, string> = {
+  settings: "settings.title",
+  appearance: "settings.appearance",
+  performance: "settings.performance",
+  privacy: "settings.privacy",
 };
 
 export function PreferencesDialog({
@@ -112,6 +114,7 @@ export function PreferencesDialog({
   onTurboClearCache,
   onTurboFastRead,
 }: PreferencesDialogProps) {
+  const { t } = useI18n();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -127,39 +130,39 @@ export function PreferencesDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={TITLES[section]}
+        aria-label={t(TITLE_KEYS[section])}
         className="relative w-full max-w-[560px] overflow-hidden rounded-2xl bg-panel shadow-lift ring-1 ring-ink/10 animate-pop"
       >
         <div className="flex items-center gap-1 px-4 pt-3">
           <SectionTab
             active={section === "settings"}
             icon={SettingsIcon}
-            label="Ayarlar"
+            label={t("settings.title")}
             onClick={() => onSectionChange("settings")}
           />
           <SectionTab
             active={section === "appearance"}
             icon={Palette}
-            label="Görünüm"
+            label={t("settings.appearance")}
             onClick={() => onSectionChange("appearance")}
           />
           <SectionTab
             active={section === "performance"}
             icon={Gauge}
-            label="Performans"
+            label={t("settings.performance")}
             onClick={() => onSectionChange("performance")}
           />
           <SectionTab
             active={section === "privacy"}
             icon={ShieldCheck}
-            label="Gizlilik"
+            label={t("settings.privacy")}
             onClick={() => onSectionChange("privacy")}
           />
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
-            title="Kapat (Esc)"
+            aria-label={t("common.close")}
+            title={`${t("common.close")} (Esc)`}
             className="mb-1.5 ml-auto grid h-7 w-7 place-items-center rounded-lg text-inkmuted transition hover:bg-ink/8 hover:text-ink"
           >
             <X size={15} strokeWidth={1.5} />
@@ -169,6 +172,21 @@ export function PreferencesDialog({
         <div className="max-h-[64vh] overflow-y-auto scroll-quiet px-5 pb-5 pt-4">
           {section === "settings" && (
             <div className="flex flex-col gap-5">
+              <section data-settings-language>
+                <div className="mb-2.5 flex items-center gap-2">
+                  <Globe2 size={13} strokeWidth={1.5} className="text-inkmuted" />
+                  <h3 className="text-[calc(11px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted">
+                    {t("settings.languageTitle")}
+                  </h3>
+                </div>
+                <p className="mb-2 text-[calc(11px*var(--cn-text))] leading-relaxed text-inkmuted/80">
+                  {t("settings.languageHint")}
+                </p>
+                <LanguagePicker className="w-fit" />
+              </section>
+
+              <div className="h-px w-full bg-ink/8" />
+
               <section>
                 <div className="mb-2.5 flex items-center gap-2">
                   <Search size={13} strokeWidth={1.5} className="text-inkmuted" />

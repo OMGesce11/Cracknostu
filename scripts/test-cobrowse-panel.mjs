@@ -146,6 +146,7 @@ const makeApi = (patch = {}) => {
 
 const render = (api) => renderToStaticMarkup(React.createElement(CoBrowsePanel, { api, onClose: () => {} }));
 const friendsSource = fs.readFileSync(path.join(root, "src", "components", "FriendsPanel.tsx"), "utf8");
+const sourcePanel = fs.readFileSync(path.join(root, "src", "components", "CoBrowsePanel.tsx"), "utf8");
 
 /* --------------------------- 1. kapalı hâl --------------------------- */
 
@@ -210,8 +211,14 @@ const friendsSource = fs.readFileSync(path.join(root, "src", "components", "Frie
   check("yayında: kimlik kodu ve kurtarma", html.includes("CRK-2345-6789") && html.includes("Kurtarmayı kopyala"));
   check("yayında: iki katılımcı", html.includes('data-participant="crk-room-8q2m7t"') && html.includes('data-participant="crk-site-abc"'));
   check("yayında: host rozeti ve (sen) işareti", html.includes("host") && html.includes("(sen)"));
-  check("yayında: izin modu açık", html.includes("data-cobrowse-mode") && html.includes("Ortak"));
-  check("yayında: kontrol modu etiketi", html.includes("Ortak Kullanım"));
+  check(
+    "yayında: uzaktan tıklama izni anahtarı",
+    html.includes("data-cobrowse-click-permission") &&
+      html.includes("Karşı tarafın sayfada tıklama yapmasına izin ver") &&
+      html.includes('role="switch"') &&
+      html.includes('aria-checked="true"'),
+  );
+  check("yayında: kontrol modu açıklaması", html.includes("Açık · tıklama ve kaydırma iletilir"));
   check("yayında: ses ve ekran düğmeleri", html.includes("data-cobrowse-voice") && html.includes("data-cobrowse-screen"));
   check("yayında: site bağlantısı kopyalama", html.includes("data-cobrowse-copy-link") && html.includes("Bağlantıyı kopyala"));
   check("yayında: DTLS-SRTP açıklaması", html.includes("DTLS-SRTP") && html.includes("kaydedilmez"));
@@ -276,6 +283,11 @@ const friendsSource = fs.readFileSync(path.join(root, "src", "components", "Frie
   });
   const html = render(api);
   check("konuk: mod düğmesi yok (yalnız host değiştirir)", !html.includes("data-cobrowse-mode"));
+  check(
+    "varsayılan: uzaktan tıklama izni kapalı",
+    sourcePanel.includes("Kapalı · varsayılan, yalnızca izleme") &&
+      sourcePanel.includes("state.mode === \"control\" ? \"watch\" : \"control\""),
+  );
   check("konuk: hata mesajı gösterilir", html.includes("Oda bulunamadı") && html.includes("data-cobrowse-message"));
 }
 
@@ -283,11 +295,13 @@ const friendsSource = fs.readFileSync(path.join(root, "src", "components", "Frie
 
 {
   const toolbar = readFileSync(path.join(root, "src", "components", "Toolbar.tsx"), "utf8");
+  const trLocale = readFileSync(path.join(root, "src", "i18n", "locales", "tr.ts"), "utf8");
   check(
     "araç çubuğu: 1.5px çizgili Kullanıcılar düğmesi",
     toolbar.includes("data-cobrowse-toggle") &&
       toolbar.includes("<Users size={16} strokeWidth={1.5}") &&
-      toolbar.includes('aria-label="Ortak Oturum"'),
+      toolbar.includes('t("toolbar.cobrowse")') &&
+      trLocale.includes("Ortak Oturum"),
   );
   check(
     "araç çubuğu: katılımcı rozeti",

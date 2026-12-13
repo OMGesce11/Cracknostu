@@ -17,7 +17,6 @@ import { FriendConnections } from "./FriendConnections";
 import { useOverlayLayer } from "../lib/overlay";
 import { copyText } from "../lib/clipboard";
 import {
-  describeMode,
   modeToggleLabel,
   normalizeRoomCode,
   sharingLabel,
@@ -242,18 +241,45 @@ export function CoBrowsePanel({ api, onClose }: CoBrowsePanelProps) {
             {isHost && (
               <button
                 type="button"
+                role="switch"
                 onClick={() => api.setMode(state.mode === "control" ? "watch" : "control")}
                 data-cobrowse-mode
-                aria-pressed={state.mode === "control"}
+                data-cobrowse-click-permission
+                aria-checked={state.mode === "control"}
+                aria-label="Karşı tarafın sayfada tıklama yapmasına izin ver"
                 className={cn(
-                  "mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-semibold transition active:scale-[0.99]",
+                  "mt-2 flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition active:scale-[0.99]",
                   state.mode === "control"
                     ? "bg-[#14503a] text-surface hover:bg-[#14503a]/90"
-                    : "bg-accent/12 text-accent hover:bg-accent/18",
+                    : "bg-accent/10 text-ink ring-1 ring-ink/10 hover:bg-accent/16",
                 )}
                 title={modeToggleLabel(state.mode)}
               >
-                {describeMode(state.mode)}
+                <span
+                  aria-hidden
+                  className={cn(
+                    "relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors",
+                    state.mode === "control" ? "bg-emerald-300" : "bg-ink/20",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-[left]",
+                      state.mode === "control" ? "left-3.5" : "left-0.5",
+                    )}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[calc(10.5px*var(--cn-text))] font-semibold leading-snug">
+                    Karşı tarafın sayfada tıklama yapmasına izin ver
+                  </span>
+                  <span className={cn(
+                    "mt-0.5 block text-[calc(9px*var(--cn-text))] leading-snug",
+                    state.mode === "control" ? "text-surface/80" : "text-inkmuted",
+                  )}>
+                    {state.mode === "control" ? "Açık · tıklama ve kaydırma iletilir" : "Kapalı · varsayılan, yalnızca izleme"}
+                  </span>
+                </span>
               </button>
             )}
           </section>

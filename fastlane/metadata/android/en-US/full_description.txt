@@ -1,0 +1,11 @@
+Cracknostu is a privacy-first browser that works without accounts or cloud tracking.
+
+• Real Chrome extensions and a live web studio
+• Encrypted offline site vault
+• Unlimited split screen and detachable tabs
+• Direct P2P file transfer and a shared browser room with friends
+• One-button Tor network with a fail-closed kill-switch
+• 25 languages, dark/light themes and a pixel-art interface
+• Real per-tab RAM measurement and background tab hibernation
+
+Cracknostu name and logo belong to OMGesce11. The app is open source under the MIT license.

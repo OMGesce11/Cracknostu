@@ -18,13 +18,15 @@ function isYoutubePage(raw) {
 }
 
 /** Alan adı kadar tam yol da önemlidir: facebook.com'un kendisi engellenmez. */
-function categoryForRequest(raw, type = "other") {
+function categoryForRequest(raw, type = "other", page = "") {
   let url;
   try { url = new URL(raw); } catch { return null; }
   if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (type === "mainFrame") return isMalwareHost(host) ? "zararli" : null;
-  const domain = categoryForHost(host);
+  let pageHost = "";
+  try { pageHost = page ? new URL(page).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch { pageHost = ""; }
+  const domain = categoryForHost(host, pageHost);
   // Reklam alan adından gelen .mp4 dosyası içerik CDN'i gibi muaf tutulmaz.
   if (domain) return domain;
   if (isHost(host, "facebook.com") && /^\/tr\/?$/i.test(url.pathname)) return "izleyici";
@@ -104,7 +106,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
           return callback({ cancel: true });
         }
         if (extension?.redirectURL) return callback({ redirectURL: extension.redirectURL });
-        const category = categoryForRequest(details.url, details.resourceType);
+        const category = categoryForRequest(details.url, details.resourceType, page);
         // YouTube'da reklam isteğini ağ katmanında kesmek anti-adblock
         // algılayıcısını tetikliyor. İstek geçer; MAIN-world betiği
         // (`youtube_ads.js`) oynatıcı yanıtındaki reklam alanlarını temizler.
@@ -133,7 +135,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
   }
   function blockPopup(wc, raw, userGesture) {
     if (isPaused(wc?.getURL?.())) return false;
-    const category = categoryForRequest(raw);
+    const category = categoryForRequest(raw, "other", wc?.getURL?.() || "");
     const blocked = Boolean(category) || !userGesture;
     if (blocked) record(wc?.id, raw, category || "reklam");
     return blocked;

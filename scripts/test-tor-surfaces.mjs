@@ -67,11 +67,41 @@ check("ana süreç: kapanışta proxy sıfırlanır", main.includes('setProxy({ 
 check("ana süreç: Tor durum rozetini döner", /torStatus:\s*torWindow[\s\S]{0,500}downloadUrl:\s*DOWNLOAD_URL/.test(main));
 check("arayüz: Alt+Shift+N eylemi", app.includes('case "tor-window"') && app.includes("handleNewTorWindow"));
 check("arayüz: Tor teması işareti", app.includes('dataset.torWindow = "true"'));
-check("arayüz: sonradan Tor bağlanınca ✓ rozeti", app.includes("connectTorWindow()") && app.includes("setTorWindowActive(true)"));
+check(
+  "arayüz: canlı Tor izleme + kopunca engel ekranı",
+  app.includes("connectTorWindow()") &&
+    app.includes("setTorWindowActive(result.active)") &&
+    app.includes("data-tor-killswitch") &&
+    app.includes("IP sızıntısını önlemek için trafik durduruldu"),
+);
+check(
+  "kill-switch: Tor yokken doğrudan bağlantı yok",
+  tor.blockedProxy().proxyRules === "socks5://127.0.0.1:1" &&
+    tor.blockedProxy().mode === "fixed_servers" &&
+    /setProxy\(torPort \? proxyFor\(torPort\) : blockedProxy\(\)\)/.test(main) &&
+    /window_tor_connect[\s\S]{0,1800}blockedProxy\(\)/.test(main),
+);
+check(
+  "webrtc: Tor penceresi proxy dışı UDP'yi kapatır",
+  main.includes('hardenWebRTC(shellView.webContents)') &&
+    tabs.includes('hardenWebRTC(view.webContents)') &&
+    main.includes("torWindow: Boolean(torWindow),"),
+);
 check("ana süreç: pencere Tor proxy'sini sonradan bağlar", /window_tor_connect[\s\S]{0,500}setProxy\(proxyFor\(port\)\)/.test(main));
 check("CSS: koyu mor Tor paleti", css.includes('html[data-tor-window="true"]') && /--color-canvas:\s*#/.test(css.slice(css.indexOf('html[data-tor-window="true"]'))));
-check("menü: Tor satırı", menu.includes("Tor ile Yeni Özel Pencere") && menu.includes("onNewTorWindow"));
-check("araç çubuğu: Tor rozeti", toolbar.includes("data-tor-window-badge") && toolbar.includes("Tor Özel Pencere"));
+const trLocale = fs.readFileSync(path.join(root, "src", "i18n", "locales", "tr.ts"), "utf8");
+check(
+  "menü: Tor satırı",
+  menu.includes('t("app.torWindow")') &&
+    menu.includes("onNewTorWindow") &&
+    trLocale.includes("Tor ile Yeni Özel Pencere"),
+);
+check(
+  "araç çubuğu: Tor rozeti",
+  toolbar.includes("data-tor-window-badge") &&
+    toolbar.includes('t("toolbar.newPrivate")') &&
+    trLocale.includes("Tor Özel Pencere"),
+);
 check("yeni sekme: Tor bilgi kartı + indirme", home.includes("data-tor-home-card") && home.includes("data-tor-home-download") && home.includes("data-tor-home-status"));
 check("yeni sekme: bağlantı ve indirme metni", home.includes("Tor Ağına Bağlandı") && home.includes("Tor İndir") && home.includes("Tor bulunamadı"));
 
@@ -92,18 +122,41 @@ check("yeni sekme: bağlantı ve indirme metni", home.includes("Tor Ağına Bağ
 }
 
 /* ------------------------------------------------------------------ */
-/* 2 · Hover kartı: ayrı üst katman, arka sayfa gizlenmez             */
+/* 2 · Sekme durumu: hover kartı yok, 📊 paneli var                    */
 /* ------------------------------------------------------------------ */
 
-check("kart: şeffaf/çerçevesiz/odak çalmayan pencere", /transparent:\s*true/.test(main) && /frame:\s*false/.test(main) && /focusable:\s*false/.test(main));
-check("kart: her zaman üstte + görev çubuğunda yok", main.includes('setAlwaysOnTop(true, "floating")') && /skipTaskbar:\s*true/.test(main));
-check("kart: tıklamalar arkaya geçer", main.includes("setIgnoreMouseEvents(true") && !main.includes("setIgnoreMouseEvents(true, { forward: true })"));
-check("kart: odak çalmadan gösterilir", main.includes("showInactive()"));
-check("kart: yeniden yüklemeden güncellenir", main.includes("__cnTabCard") && !/tabCardWindow[\s\S]{0,200}\.loadURL\([\s\S]{0,80}showTabCard/.test(main));
-check("kart: sekme hover'ı arka görünümü gizlemez", !/setVisible\(false\)/.test(strip) && !/tabCardWindow[\s\S]{0,500}setVisible/.test(main));
-check("kart: yalnız Electron'da yerel katman", /\.cracknostuShell\?\s*\.kind === "electron"/.test(strip) && strip.includes("showTabCard(") && strip.includes("hideTabCard("));
-check("kart: kaydırma/odak kaybında kapanır", main.includes('win.on("blur", () => hideTabCard())') && /win\.on\("resize", \(\) => \{[\s\S]{0,200}hideTabCard\(\);/.test(main));
+const statusDialog = read("src", "components", "TabStatusDialog.tsx");
+const sidebar = read("src", "components", "Sidebar.tsx");
+check(
+  "kart: sekme hover kartı tamamen kaldırıldı",
+  !strip.includes("Bellek ölçülüyor") &&
+    !strip.includes("data-tab-card") &&
+    !strip.includes("showTabCard") &&
+    !strip.includes("hideTabCard") &&
+    !strip.includes("onTabMetrics"),
+);
+check(
+  "durum: kenar çubuğunda 📊 Sekme Durumu düğmesi",
+  sidebar.includes("data-tab-status-toggle") &&
+    sidebar.includes('t("app.tabStatus")') &&
+    sidebar.includes("onOpenTabStatus"),
+);
+check(
+  "durum: panel tüm sekmelerin gerçek RAM ve ses durumunu listeler",
+  statusDialog.includes("data-tab-status") &&
+    statusDialog.includes("data-tab-status-row") &&
+    statusDialog.includes("memoryMB") &&
+    statusDialog.includes("audible") &&
+    statusDialog.includes("setInterval(() => void refresh(), 2000)"),
+);
+check(
+  "durum: panel App'e bağlı, eski hover ölçümü geçilmiyor",
+  app.includes("<TabStatusDialog") &&
+    app.includes("onMetrics={() => tabMetrics()}") &&
+    !app.includes("onTabMetrics="),
+);
 
+/* ------------------------------------------------------------------ */
 /* ------------------------------------------------------------------ */
 /* 3 · Uzantı yüzeyleri                                               */
 /* ------------------------------------------------------------------ */

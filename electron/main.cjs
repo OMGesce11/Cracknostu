@@ -69,6 +69,8 @@ const { createExtensions, parseSearch } = require("./lib/extensions.cjs");
 const {
   createZapper,
   createEditor,
+  allRules,
+  setDynamicRules,
   isMalwareHost,
   ruleCount,
   sanitizeCursors,
@@ -76,13 +78,22 @@ const {
 } = require("./lib/sites.cjs");
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
+const { createFilterUpdates } = require("./lib/filter-updates.cjs");
 const { createDnrEngine } = require("./lib/dnr.cjs");
 const { buildArchive } = require("./lib/vault-archive.cjs");
 const { createChromeBridge, ensureExtensionPreloads } = require("./lib/chrome-bridge.cjs");
 const { randomUUID } = require("node:crypto");
 const { createTabManager } = require("./lib/tabs.cjs");
 const tabMetrics = require("./lib/tabmetrics.cjs");
-const { createTor, DOWNLOAD_TR, DOWNLOAD_URL, proxyFor, detectPort } = require("./lib/tor.cjs");
+const {
+  createTor,
+  DOWNLOAD_TR,
+  DOWNLOAD_URL,
+  proxyFor,
+  blockedProxy,
+  hardenWebRTC,
+  detectPort,
+} = require("./lib/tor.cjs");
 const { createYtdlp } = require("./lib/ytdlp.cjs");
 const shortcuts = require("./lib/shortcuts.cjs");
 const { installContextMenu } = require("./lib/context-menu.cjs");
@@ -162,7 +173,35 @@ const tor = createTor({
     session.defaultSession,
     ...[...windows.values()].filter((entry) => !entry.win.isDestroyed()).map((entry) => entry.session),
   ],
-  onChange: (snapshot) => emit("tor-status", snapshot),
+  // Tor oturumları ayrıca izlenir: Tor kapanınca bu oturumlar doğrudan
+  // bağlantıya **düşmez**, erişilemeyen SOCKS5 adresine kilitlenir.
+  torSessions: () =>
+    [...windows.values()]
+      .filter((entry) => entry.torWindow && !entry.win.isDestroyed())
+      .map((entry) => entry.session),
+  onChange: (snapshot) => {
+    emit("tor-status", snapshot);
+    for (const entry of windows.values()) {
+      if (!entry.torWindow || entry.win.isDestroyed()) continue;
+      // Kopan Tor'u arayüze hemen bildir; sekme ağları kill-switch'te kalır.
+      entry.torStatus = snapshot.active
+        ? {
+            status: "active",
+            active: true,
+            port: snapshot.port,
+            message: `✓ Tor Ağına Bağlandı · SOCKS5 127.0.0.1:${snapshot.port}`,
+            downloadUrl: DOWNLOAD_URL,
+          }
+        : {
+            status: "missing",
+            active: false,
+            port: null,
+            message: "Tor bağlantısı bulunamadı — IP sızıntısını önlemek için trafik durduruldu",
+            downloadUrl: DOWNLOAD_URL,
+          };
+      emit("window-tor-status", entry.torStatus, entry.label);
+    }
+  },
   log: (message) => console.warn("[tor]", message),
 });
 /** yt-dlp motoru (İndirilenler). İlk kullanımda hazırlanır. */
@@ -204,7 +243,19 @@ const networkShield = createNetworkShield({
   extensionRules: (details) => extensionRuleMatcher?.(details) ?? null,
 });
 
-const scripts = createScripts({ dir: scriptsDir(), pagesDir: path.join(__dirname, "pages") });
+/** Canlı filtre listeleri: önbellek açılışta yüklenir, ağ arka planda günceller. */
+const filterUpdates = createFilterUpdates({ dir: dataDir() });
+try {
+  setDynamicRules(filterUpdates.loadCached());
+} catch {
+  /* bozuk önbellek: yerleşik kurallar kullanılır */
+}
+
+const scripts = createScripts({
+  dir: scriptsDir(),
+  pagesDir: path.join(__dirname, "pages"),
+  filterRules: allRules,
+});
 
 /** Chrome Web Store alan adları (uzantı kurulum düğmesi burada enjekte edilir). */
 const STORE_HOSTS = new Set(["chromewebstore.google.com", "chrome.google.com"]);
@@ -1706,6 +1757,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
   // BaseWindow'un kendine ait webContents'i yoktur; uygulamanın mevcut dar
   // arayüz kimliği sözleşmesini aynı, gerçek UI WebContents'iyle koruyoruz.
   Object.defineProperty(win, "webContents", { value: shellView.webContents });
+  if (torWindow) hardenWebRTC(shellView.webContents);
   const layoutShell = () => {
     if (win.isDestroyed()) return;
     const { width, height } = win.getContentBounds();
@@ -1728,8 +1780,9 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
   networkShield.install(tabSession);
   if (torWindow) {
     // Proxy sekmeler oluşmadan ayarlanır: ilk gezinme bile Tor üzerinden gider.
+    // Tor yoksa doğrudan bağlantı **yok**: erişilemeyen SOCKS5'e kilitlenir.
     void tabSession
-      .setProxy(torPort ? proxyFor(torPort) : { mode: "direct" })
+      .setProxy(torPort ? proxyFor(torPort) : blockedProxy())
       .catch(() => {});
     void tabSession.clearCache().catch(() => {});
   }
@@ -1748,7 +1801,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
           port: torPort || null,
           message: torPort
             ? `✓ Tor Ağına Bağlandı · SOCKS5 127.0.0.1:${torPort}`
-            : "Tor servisi bulunamadı. Tor Browser'ı kurun ya da başlatın.",
+            : "Tor bağlantısı bulunamadı — IP sızıntısını önlemek için trafik durduruldu",
           downloadUrl: DOWNLOAD_URL,
         }
       : null,
@@ -1758,6 +1811,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
   };
 
   entry.tabs = createTabManager({
+    torWindow: Boolean(torWindow),
     win,
     shellView,
     session: tabSession,
@@ -2793,8 +2847,8 @@ const COMMANDS = {
    */
   tab_metrics: async (event, args) => {
     const tabs = requireTabs(event);
-    // Hover kartı yalnız kendi sekmesini ölçer: IPC gecikmesi düşer ve değer
-    // kart açılır açılmaz gelir.
+    // 📊 Sekme Durumu paneli etiketsiz çağırır ve tüm sekmeleri tek IPC'de
+    // alır; kart kaldırıldığından tek tek hover ölçümü yok.
     const label = typeof args?.label === "string" && args.label ? args.label : null;
     return tabs.metrics(() => tabMetrics.processIndex(app.getAppMetrics()), label);
   },
@@ -2932,7 +2986,7 @@ const COMMANDS = {
   window_tor_connect: async (event) => {
     const entry = requireWindow(event);
     if (!entry?.torWindow) return null;
-    const port = await detectPort({ envPort: process.env.CN_TOR_SOCKS });
+    const port = await detectPort({ envPort: process.env.CN_TOR_SOCKS }).catch(() => null);
     if (port) {
       await entry.session.setProxy(proxyFor(port)).catch(() => {});
       entry.torPort = port;
@@ -2943,8 +2997,19 @@ const COMMANDS = {
         message: `✓ Tor Ağına Bağlandı · SOCKS5 127.0.0.1:${port}`,
         downloadUrl: DOWNLOAD_URL,
       };
-      emit("window-tor-status", entry.torStatus, entry.label);
+    } else {
+      // Tor yok/koptu: proxy'yi kaldırma; erişilemeyen SOCKS5'e kilitle.
+      await entry.session.setProxy(blockedProxy()).catch(() => {});
+      entry.torPort = null;
+      entry.torStatus = {
+        status: "missing",
+        active: false,
+        port: null,
+        message: "Tor bağlantısı bulunamadı — IP sızıntısını önlemek için trafik durduruldu",
+        downloadUrl: DOWNLOAD_URL,
+      };
     }
+    emit("window-tor-status", entry.torStatus, entry.label);
     return entry.torStatus;
   },
   window_fullscreen: async (event, args) => {
@@ -3708,6 +3773,20 @@ ipcMain.on("cn:ytdlp-download", (event, payload) => {
 /* ------------------------------------------------------------------ */
 
 app.whenReady().then(async () => {
+  // Canlı filtre listeleri: açılışı **bekletmeden** arka planda güncellenir.
+  // İnternet yoksa sessizce mevcut önbellek/yerleşik kurallar kullanılır.
+  void filterUpdates
+    .refresh({
+      fetchImpl: (url, options) =>
+        net.fetch(url, { ...options, bypassCustomProtocolHandlers: true }),
+    })
+    .then((rules) => {
+      if (rules) setDynamicRules(rules);
+    })
+    .catch(() => {
+      /* çevrimdışı: yerleşik kurallarla devam */
+    });
+
   const mainSession = sharedTabSession();
   // İmleç galerisinden indirilen .cur/.png/.svg/.gif dosyaları arayüze düşer.
   // (Test koşumundaki sahte oturumlarda `on` bulunmayabilir.)
