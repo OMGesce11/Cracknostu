@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** nl — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const nl: Messages = {
+  "app.mediaPlayer": "Mediaspeler",
   "tabStatus.ramLimit": "Maximaal RAM per tabblad",
   "tabStatus.ramOff": "Uit",
   "tabStatus.ramSlept": "Limiet overschreden — in slaapstand",

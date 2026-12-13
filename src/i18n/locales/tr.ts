@@ -8,6 +8,7 @@ import type { Messages } from "../types";
  * `src/i18n/index.tsx` içindeki tek `LOCALES` listesindedir.
  */
 const tr: Messages = {
+  "app.mediaPlayer": "Medya Oynatıcı",
   "tabStatus.ramLimit": "Sekme Başına Maksimum RAM Sınırı",
   "tabStatus.ramOff": "Kapalı",
   "tabStatus.ramSlept": "Sınır aşıldı — uyutuldu",

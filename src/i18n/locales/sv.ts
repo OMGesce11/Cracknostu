@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** sv — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const sv: Messages = {
+  "app.mediaPlayer": "Mediespelare",
   "tabStatus.ramLimit": "Maximalt RAM per flik",
   "tabStatus.ramOff": "Av",
   "tabStatus.ramSlept": "Gränsen överskreds — försatt i vila",

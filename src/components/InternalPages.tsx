@@ -1,3 +1,4 @@
+import { MediaPlayerPage } from "./MediaPlayerPage";
 import {
   ArrowRight,
   BookOpen,
@@ -1532,6 +1533,8 @@ export function VaultInternalPage(props: InternalPageProps) {
 export function InternalPages(props: InternalPageProps) {
   const page = internalPage(props.page);
   switch (props.page) {
+    case "media":
+      return <MediaPlayerPage />;
     case "newtab":
       return <>{props.home}</>;
     case "settings":

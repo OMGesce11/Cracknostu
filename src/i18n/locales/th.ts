@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** th — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const th: Messages = {
+  "app.mediaPlayer": "เครื่องเล่นสื่อ",
   "tabStatus.ramLimit": "RAM สูงสุดต่อแท็บ",
   "tabStatus.ramOff": "ปิด",
   "tabStatus.ramSlept": "เกินขีดจำกัด — พักแท็บแล้ว",

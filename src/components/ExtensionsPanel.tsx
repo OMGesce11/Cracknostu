@@ -1,3 +1,4 @@
+import { usePopoverClamp } from "../hooks/usePopoverClamp";
 import {
   ArrowUpRight,
   Check,
@@ -51,6 +52,7 @@ type ExtensionsPanelProps = {
   /** Bağlantıyı yeni sekmede açar (Chrome Web Store, GreasyFork…). */
   onOpenLink: (url: string) => void;
   onClose: () => void;
+  openUp?: boolean;
   /** Açık sayfada kurulabilir eklenti algılandıysa hedefi. */
   bridge?: BridgeTarget | null;
   /** “Bu sayfadaki eklentiyi kur” akışı (ara → en iyi sonucu kur). */
@@ -91,10 +93,12 @@ export function ExtensionsPanel({
   onInstallHit,
   onOpenLink,
   onClose,
+  openUp = false,
   bridge = null,
   onInstallFromPage,
   onQuickInstall,
 }: ExtensionsPanelProps) {
+  const popoverRef = usePopoverClamp(openUp);
   // Açık panelin alt kenarı ölçülür: alt webview tam buradan başlar.
   useOverlayLayer("extensions-store", true);
 
@@ -249,8 +253,10 @@ export function ExtensionsPanel({
       role="menu"
       aria-label="Eklenti mağazası"
       data-extensions-panel
+      ref={popoverRef}
       className={cn(
-        "absolute right-0 top-[calc(100%+6px)] z-40 flex w-[366px] flex-col overflow-hidden rounded-xl bg-panel",
+        openUp ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]",
+        "absolute right-0 z-40 flex w-[min(366px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl bg-panel",
         "max-h-[min(72vh,600px)] text-[calc(12px*var(--cn-text))] shadow-lift ring-1 ring-ink/10 animate-pop",
       )}
     >

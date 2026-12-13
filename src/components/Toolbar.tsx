@@ -2,7 +2,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
-  Download,
   Globe,
   HardDriveDownload,
   LayoutGrid,
@@ -26,7 +25,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { Orientation, Tab } from "../hooks/useBrowser";
 import type { LayoutConfig } from "../lib/layout";
-import type { TorStatus, ZapRule } from "../lib/bridge";
+import type { ZapRule } from "../lib/bridge";
 import type { ExtensionItem, ScriptHit } from "../lib/extensions";
 import { useOverlayLayer } from "../lib/overlay";
 import type { ShieldSnapshot } from "../lib/shield";
@@ -103,12 +102,6 @@ type ToolbarProps = {
   /* Yer imleri (adres çubuğundaki ☆) */
   bookmarked?: boolean;
   onToggleBookmark?: () => void;
-  /* Tor rozeti — pasifken de araç çubuğunda görünür. */
-  tor?: TorStatus | null;
-  torBusy?: boolean;
-  onTorStart?: () => void;
-  onTorStop?: () => void;
-  onTorDownload?: () => void;
   /* Yapay zekâ yan paneli */
   aiOpen: boolean;
   onToggleAi: () => void;
@@ -160,182 +153,6 @@ type ToolbarProps = {
   onQuickInstallExtension?: (card: PopularCard) => Promise<void>;
 };
 
-
-/**
- * Araç çubuğundaki **🧅 Tor** düğmesi.
- *
- * Tor pasifken de görünür (kullanıcı isteği): tıklanınca `127.0.0.1:9050` ve
- * `9150` sırayla denenir. Başarılıysa düğme mor **"🧅 Tor Aktif"** rozetine
- * dönüşür. Tor yoksa açılır kartta **⬇ Tor İndir** (torproject.org/download)
- * düğmesi hemen gösterilir.
- */
-function TorToolbarButton({
-  status,
-  busy,
-  onStart,
-  onStop,
-  onDownload,
-  onOpenPrivacy,
-}: {
-  status: TorStatus | null;
-  busy: boolean;
-  onStart?: () => void;
-  onStop?: () => void;
-  onDownload?: () => void;
-  onOpenPrivacy: () => void;
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useOverlayLayer("tor-toolbar", open);
-  const active = Boolean(status?.active);
-  const starting = busy || status?.status === "starting";
-  const missing = status?.status === "missing";
-
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("pointerdown", outside);
-    window.addEventListener("keydown", escape);
-    return () => {
-      window.removeEventListener("pointerdown", outside);
-      window.removeEventListener("keydown", escape);
-    };
-  }, [open]);
-
-  const toggle = () => {
-    // Aktif rozet yalnız durum kartını açar; kapatma kartın içindedir.
-    if (active) {
-      setOpen((value) => !value);
-      return;
-    }
-    setOpen(true);
-    if (!starting) onStart?.();
-  };
-
-  return (
-    <div ref={ref} className="relative" data-tor-toolbar>
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={t("toolbar.torInactive")}
-        aria-expanded={open}
-        aria-pressed={active}
-        data-tor-button
-        data-tor-active={active ? "true" : "false"}
-        title={
-          active
-            ? `${t("toolbar.torActive")} — SOCKS5 127.0.0.1:${status?.port ?? 9050}`
-            : missing
-              ? t("home.torMissing")
-              : `${t("toolbar.torInactive")} (127.0.0.1:9050/9150)`
-        }
-        className={cn(
-          "flex h-9 items-center gap-1.5 rounded-lg px-2 transition-colors active:scale-95",
-          active
-            ? "bg-violet-500/15 text-violet-700 ring-1 ring-violet-500/30 hover:bg-violet-500/25"
-            : "text-inkmuted hover:bg-ink/8 hover:text-ink",
-          open && !active && "bg-ink/8 text-ink",
-        )}
-      >
-        <Network size={15} strokeWidth={1.5} aria-hidden />
-        {active && (
-          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold leading-none">{t("toolbar.torActive")}</span>
-        )}
-        {starting && <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin text-violet-600" />}
-      </button>
-
-      {open && (
-        <div
-          role="dialog"
-          aria-label={t("toolbar.torStatus")}
-          data-tor-popover
-          className="absolute right-0 top-11 z-[70] w-[272px] rounded-xl bg-panel/98 p-3 shadow-lift ring-1 ring-ink/12 backdrop-blur-sm"
-        >
-          <p className="flex items-center gap-1.5 text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
-            <Network size={13} strokeWidth={1.5} aria-hidden />
-            {active ? t("toolbar.torActive") : starting ? t("common.loading") : t("toolbar.torInactive")}
-          </p>
-
-          <p className="mt-1 text-[calc(10.5px*var(--cn-text))] leading-relaxed text-inkmuted">
-            {active
-              ? `Tüm sekmeler SOCKS5 üzerinden gidiyor · 127.0.0.1:${status?.port ?? 9050}`
-              : starting
-                ? "127.0.0.1:9050 ve 9150 otomatik deneniyor; bulunamazsa Tor arka planda başlatılır."
-                : missing
-                  ? "Bu bilgisayarda çalışan Tor bulunamadı (9050/9150 kapalı). Tor Browser'ı indirip bir kez açın."
-                  : "Tor'u başlatın: sistemdeki servis veya Tor Browser otomatik algılanır."}
-          </p>
-
-          {status?.message && (
-            <p className="mt-1 text-[calc(9.5px*var(--cn-text))] leading-relaxed text-inkmuted/70">
-              {status.message}
-            </p>
-          )}
-
-          <div className="mt-2.5 flex flex-col gap-1.5">
-            {active ? (
-              <button
-                type="button"
-                onClick={() => onStop?.()}
-                data-tor-stop
-                className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-rose-500/15 px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-rose-700 transition hover:bg-rose-500/25"
-              >
-                {t("toolbar.torStop")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onStart?.()}
-                disabled={starting}
-                data-tor-start
-                className={cn(
-                  "flex h-7 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-surface transition hover:brightness-110",
-                  starting && "opacity-70",
-                )}
-              >
-                {starting ? (
-                  <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin" />
-                ) : (
-                  <Network size={13} strokeWidth={1.5} aria-hidden />
-                )}
-                {t("toolbar.torInactive")}
-              </button>
-            )}
-
-            {/* Tor yoksa indirme düğmesi **hemen** altta. */}
-            {!active && missing && (
-              <button
-                type="button"
-                onClick={() => onDownload?.()}
-                data-tor-download
-                className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 text-[calc(11px*var(--cn-text))] font-semibold text-white transition hover:bg-violet-700"
-              >
-                <Download size={12} strokeWidth={1.9} />{t("toolbar.torDownload")}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onOpenPrivacy();
-              }}
-              className="text-left text-[calc(10px*var(--cn-text))] font-medium text-accent hover:underline"
-            >
-              Ayarlar → Gizlilik
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function Toolbar({
   tab,
@@ -400,11 +217,6 @@ export function Toolbar({
   onCopyAddress,
   bookmarked = false,
   onToggleBookmark,
-  tor = null,
-  torBusy = false,
-  onTorStart,
-  onTorStop,
-  onTorDownload,
   aiOpen,
   onToggleAi,
   coBrowseOpen,
@@ -703,7 +515,7 @@ export function Toolbar({
             role="listbox"
             aria-label="Dahili sayfa önerileri"
             data-internal-suggestions
-            className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+            className={cn("absolute left-0 right-0 z-50 max-h-[70vh] overflow-y-auto rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop", layout.toolbar === "bottom" ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]")}
             onMouseDown={(event) => event.preventDefault()}
           >
             <p className="px-2 pb-1 pt-0.5 text-[calc(9px*var(--cn-text))] font-semibold uppercase tracking-[0.12em] text-inkmuted/60">
@@ -821,7 +633,7 @@ export function Toolbar({
             <div
               role="menu"
               aria-label={t("toolbar.split")}
-              className="absolute right-0 top-[calc(100%+6px)] z-40 w-[260px] rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop"
+              className={cn("absolute right-0 z-40 w-[min(260px,calc(100vw-16px))] max-h-[70vh] overflow-y-auto rounded-xl bg-panel p-1 shadow-lift ring-1 ring-ink/10 animate-pop", layout.toolbar === "bottom" ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]")}
             >
               <SplitItem
                 icon={Columns2}
@@ -907,6 +719,7 @@ export function Toolbar({
 
           {shieldOpen && (
             <ShieldPopover
+              openUp={layout.toolbar === "bottom"}
               snapshot={shield}
               fallbackSite={hostOf(tab.url)}
               busy={shieldBusy}
@@ -918,18 +731,6 @@ export function Toolbar({
               onClose={() => setShieldOpen(false)}
             />
           )}
-        </div>
-
-        {/* Tor ağı (mobilde yok): pasifken de görünür 🧅 düğmesi. */}
-        <div className={cn(mobile && "hidden")}>
-          <TorToolbarButton
-            status={tor}
-            busy={torBusy}
-            onStart={onTorStart}
-            onStop={onTorStop}
-            onDownload={onTorDownload}
-            onOpenPrivacy={onOpenPrivacy}
-          />
         </div>
 
         {/* Element zapper (mobilde yok) */}
@@ -962,6 +763,7 @@ export function Toolbar({
 
           {zapperOpen && (
             <ZapperPopover
+              openUp={layout.toolbar === "bottom"}
               site={zapperSite}
               rules={zapperRules}
               armed={zapperArmed}
@@ -1077,6 +879,7 @@ export function Toolbar({
 
           {extensionsOpen && (
             <ExtensionsPanel
+              openUp={layout.toolbar === "bottom"}
               extensions={extensions}
               busy={extensionsBusy}
               onToggle={onToggleExtension}

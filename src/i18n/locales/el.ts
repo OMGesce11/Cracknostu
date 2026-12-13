@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** el — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const el: Messages = {
+  "app.mediaPlayer": "Αναπαραγωγή πολυμέσων",
   "tabStatus.ramLimit": "Μέγιστη μνήμη RAM ανά καρτέλα",
   "tabStatus.ramOff": "Απενεργοποίηση",
   "tabStatus.ramSlept": "Υπέρβαση ορίου — σε αναστολή",

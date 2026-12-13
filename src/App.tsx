@@ -2629,11 +2629,6 @@ export default function App() {
       onCopyAddress={() => void handleCopyAddress()}
       bookmarked={Boolean(activeBookmark)}
       onToggleBookmark={() => void handleQuickBookmark()}
-      tor={tor}
-      torBusy={torBusy}
-      onTorStart={() => void handleTorStart()}
-      onTorStop={() => void handleTorStop()}
-      onTorDownload={handleTorDownload}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}
@@ -2679,6 +2674,7 @@ export default function App() {
   const bookmarksBarNode =
     bookmarksBar && !compact && !htmlFullscreen ? (
       <BookmarksBar
+        openUp={!toolbarTop}
         items={bookmarks.items}
         onOpen={(url) => handleSubmitAddress(url)}
         onRemove={(code) => void bookmarks.remove(code)}
@@ -2841,6 +2837,8 @@ export default function App() {
             onHome={handleHome}
             onNewTab={() => handleNewTab()}
             onOpenVault={() => setVaultOpen(true)}
+            onOpenMedia={() => openInternal("media")}
+            mediaActive={internalId === "media" && !vaultOpen}
             onOpenPreferences={(target) => openInternal("settings", target)}
             onOpenTabStatus={() => setTabStatusOpen(true)}
             homeActive={!activeUrl && !vaultOpen}

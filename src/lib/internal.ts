@@ -24,6 +24,7 @@
  */
 
 export type InternalPageId =
+  | "media"
   | "settings"
   | "extensions"
   | "history"
@@ -48,6 +49,14 @@ export type InternalPage = {
 export const INTERNAL_SCHEME = "cracknostu://";
 
 export const INTERNAL_PAGES: InternalPage[] = [
+  {
+    id: "media",
+    url: "cracknostu://media",
+    title: "Medya Oynatıcı",
+    description: "Yerel ses ve video oynatıcı ve dosya dönüştürücü",
+    keywords: ["medya", "ses", "video", "media", "player", "dönüştür"],
+    aliases: ["media", "player"],
+  },
   {
     id: "settings",
     url: "cracknostu://settings",

@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** fi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const fi: Messages = {
+  "app.mediaPlayer": "Mediasoitin",
   "tabStatus.ramLimit": "Välilehden RAM-enimmäismäärä",
   "tabStatus.ramOff": "Pois",
   "tabStatus.ramSlept": "Raja ylittyi — siirretty lepotilaan",

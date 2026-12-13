@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** az — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const az: Messages = {
+  "app.mediaPlayer": "Media pleyer",
   "tabStatus.ramLimit": "Hər vərəq üçün maksimum RAM",
   "tabStatus.ramOff": "Söndürülüb",
   "tabStatus.ramSlept": "Hədd aşıldı — yuxuya verildi",

@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** fa — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const fa: Messages = {
+  "app.mediaPlayer": "پخش‌کننده رسانه",
   "tabStatus.ramLimit": "حداکثر حافظه برای هر زبانه",
   "tabStatus.ramOff": "خاموش",
   "tabStatus.ramSlept": "از حد گذشت — به خواب رفت",

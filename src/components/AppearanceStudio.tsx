@@ -612,6 +612,12 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
           />
 
           <SubTitle icon={Sparkles} text={`İmleç (${CURSOR_OPTIONS.length})`} />
+          <div data-cursor-test className="flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/5 p-2" aria-label="İmleç test alanı">
+            <span className="rounded-md bg-surface px-2 py-1 text-[11px]">Normal Alan</span>
+            <button type="button" className="rounded-md bg-surface px-2 py-1 text-[11px]">Buton / Link</button>
+            <input aria-label="Yazı kutusu" placeholder="Yazı Kutusu" className="w-28 rounded-md bg-surface px-2 py-1 text-[11px]" />
+            <button type="button" disabled className="cursor-not-allowed rounded-md bg-surface px-2 py-1 text-[11px] opacity-60">Yasak Alan</button>
+          </div>
 
           {/* Kategori filtreleri: 35+ hazır imleç dokuz grupta toplanır. */}
           <div className="flex flex-wrap gap-1" role="group" aria-label="İmleç kategorileri">
