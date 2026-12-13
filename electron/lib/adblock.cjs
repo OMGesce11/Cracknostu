@@ -3,6 +3,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const shieldData = require("../data/shield.json");
+const { isYoutubePage } = require("./shield.cjs");
 
 /** Ghostery and the existing shield share Electron's single webRequest listener. */
 function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = console.warn }) {
@@ -40,10 +41,13 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         const boundedFetch = (url, options = {}) => {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 12000);
-          return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+          return fetch(url, { ...options, signal: controller.signal }).then((response) => {
+            if (!response.ok) throw new Error(`Filtre listesi HTTP ${response.status}`);
+            return response;
+          }).finally(() => clearTimeout(timer));
         };
         const caching = {
-          path: path.join(cacheDir, "ghostery-engine.bin"),
+          path: path.join(cacheDir, "ghostery-full-engine.bin"),
           read: fs.readFile,
           write: async (file, data) => {
             try { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, data); }
@@ -52,7 +56,7 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         };
         let engine;
         try {
-          engine = await Engine.fromPrebuiltAdsAndTracking(boundedFetch, caching);
+          engine = await Engine.fromPrebuiltFull(boundedFetch, caching);
         } catch (error) {
           warn("Ghostery listeleri yüklenemedi, yerel kurallar kullanılıyor:", error?.message || error);
           // Offline first launch: packaged, local domains, never external data.
@@ -74,7 +78,9 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         engine.onHeadersReceived = (details, callback) => {
           const page = details.resourceType === "mainFrame" ? details.url :
             details.webContents?.getURL?.() || details.referrer || details.url;
-          if (shield.isPaused(page)) return callback({});
+          // A list-provided CSP must not block the player or its media streams.
+          // The server's original CSP remains untouched.
+          if (shield.isPaused(page) || ((details.resourceType === "mainFrame" || details.resourceType === "subFrame") && isYoutubePage(details.url))) return callback({});
           return headersReceived(details, callback);
         };
         const beforeRequest = engine.onBeforeRequest.bind(engine);
@@ -99,8 +105,12 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
 
   function setEnabled(value) {
     enabled = Boolean(value);
-    if (blocker) apply();
-    else if (enabled) void start();
+    if (blocker) {
+      apply();
+      return Promise.resolve();
+    }
+    // A caller can wait for preloads and filter lists before reloading a page.
+    return enabled ? start() : Promise.resolve();
   }
 
   return { start, setEnabled };

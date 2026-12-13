@@ -12,6 +12,23 @@ function isYoutubePage(raw) {
   } catch { return false; }
 }
 
+/** Playback requests bypass shield lists, not vault isolation or extension rules. */
+function isYoutubePlaybackRequest(raw, ...origins) {
+  if (!origins.some(isYoutubePage)) return false;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    const playerHost = isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com") || host === "youtubei.googleapis.com";
+    if (playerHost && url.pathname === "/youtubei/v1/player") return true;
+    if (isHost(host, "googlevideo.com") && /^\/(?:videoplayback|initplayback)(?:\/|$)/.test(url.pathname)) {
+      // Explicit ad streams still follow the normal ad rules.
+      return url.searchParams.get("source") !== "yt_ads" && url.searchParams.get("oad") !== "1";
+    }
+    return false;
+  } catch { return false; }
+}
+
 /** Alan adı kadar tam yol da önemlidir: facebook.com'un kendisi engellenmez. */
 function categoryForRequest(raw, type = "other", page = "") {
   let url;
@@ -110,6 +127,11 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
         return callback({ cancel: true });
       }
       if (extension?.redirectURL) return callback({ redirectURL: extension.redirectURL });
+      // Pass essential playback through both shield layers, including Ghostery.
+      // Explicit extension and vault decisions above remain authoritative.
+      if (isYoutubePlaybackRequest(details.url, page, origin, details.referrer, details.initiator)) {
+        return callback({ cancel: false }, true);
+      }
       const category = categoryForRequest(details.url, details.resourceType, page);
       // YouTube'da yerleşik kurallar yerine resmî motor karar verir.
       if (category && category !== "zararli" && (isYoutubePage(page) || isYoutubePage(origin))) return callback({ cancel: false });
@@ -154,4 +176,4 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
   return { install, handler, listener, observe, setPaused, isPaused, snapshot, blockPopup, recordBlocked };
 }
 
-module.exports = { createNetworkShield, categoryForRequest };
+module.exports = { createNetworkShield, categoryForRequest, isYoutubePage, isYoutubePlaybackRequest };
