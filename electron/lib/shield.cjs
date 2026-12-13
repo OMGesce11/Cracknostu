@@ -12,20 +12,30 @@ function isYoutubePage(raw) {
   } catch { return false; }
 }
 
-/** Playback requests bypass shield lists, not vault isolation or extension rules. */
-function isYoutubePlaybackRequest(raw, ...origins) {
-  if (!origins.some(isYoutubePage)) return false;
+/** Only explicit YouTube advertising and telemetry paths are blocked. */
+function youtubeAdCategory(raw) {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    if (!["http:", "https:"].includes(url.protocol)) return null;
+    if (isHost(host, "doubleclick.net")) return "reklam";
+    if (isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com") || host === "youtubei.googleapis.com") {
+      if (/^\/(?:pagead(?:\/|$)|api\/stats\/(?:ads|atr|qoe)(?:\/|$)|ptracking(?:\/|$)|get_midroll_info(?:\/|$)|youtubei\/v1\/(?:log_event|player\/ad_break)(?:\/|$))/.test(url.pathname)) return "reklam";
+    }
+  } catch { /* Invalid URLs are not classified as ads. */ }
+  return null;
+}
+
+/** Media/CDN and non-ad YouTube requests bypass the built-in and Ghostery lists.
+ * Vault isolation and explicit user extension rules still take precedence. */
+function isYoutubePlaybackRequest(raw) {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:") return false;
     const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    const playerHost = isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com") || host === "youtubei.googleapis.com";
-    if (playerHost && url.pathname === "/youtubei/v1/player") return true;
-    if (isHost(host, "googlevideo.com") && /^\/(?:videoplayback|initplayback)(?:\/|$)/.test(url.pathname)) {
-      // Explicit ad streams still follow the normal ad rules.
-      return url.searchParams.get("source") !== "yt_ads" && url.searchParams.get("oad") !== "1";
-    }
-    return false;
+    if (isHost(host, "googlevideo.com") || isHost(host, "ytimg.com")) return true;
+    if (host === "youtubei.googleapis.com") return url.pathname === "/youtubei/v1/player";
+    return (isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com")) && !youtubeAdCategory(raw);
   } catch { return false; }
 }
 
@@ -51,8 +61,6 @@ function categoryForRequest(raw, type = "other", page = "") {
   }
   if (host === "youtubei.googleapis.com" &&
       /^\/youtubei\/v1\/(?:log_event|player\/ad_break)/.test(url.pathname)) return "reklam";
-  if (isHost(host, "googlevideo.com") &&
-      (url.searchParams.get("source") === "yt_ads" || url.searchParams.get("oad") === "1")) return "reklam";
   // DoubleClick/GPT reklam yuvaları: alan adı listesine ek olarak yol bazlı
   // istekler de kesilir (gpt.js, pubads, securepubads, adsbygoogle).
   if (isHost(host, "googlesyndication.com") || isHost(host, "doubleclick.net")) return "reklam";
@@ -127,14 +135,19 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
         return callback({ cancel: true });
       }
       if (extension?.redirectURL) return callback({ redirectURL: extension.redirectURL });
-      // Pass essential playback through both shield layers, including Ghostery.
-      // Explicit extension and vault decisions above remain authoritative.
-      if (isYoutubePlaybackRequest(details.url, page, origin, details.referrer, details.initiator)) {
-        return callback({ cancel: false }, true);
+      // Known advertising endpoints on YouTube remain blocked, independently
+      // of remote filter list availability. Media hosts are always exempt.
+      const youtubeContext = [page, origin, details.referrer, details.initiator, details.url].some(isYoutubePage);
+      const youtubeAd = youtubeContext && details.resourceType !== "mainFrame" ? youtubeAdCategory(details.url) : null;
+      if (youtubeAd) {
+        record(details.webContentsId, details.url, youtubeAd, details.id);
+        return callback({ cancel: true }, true);
       }
+      if (isYoutubePlaybackRequest(details.url)) return callback({ cancel: false }, true);
       const category = categoryForRequest(details.url, details.resourceType, page);
-      // YouTube'da yerleşik kurallar yerine resmî motor karar verir.
-      if (category && category !== "zararli" && (isYoutubePage(page) || isYoutubePage(origin))) return callback({ cancel: false });
+      // Other third-party resources keep their existing Ghostery policy;
+      // known malicious hosts retain the local protection as well.
+      if (youtubeContext && category !== "zararli") return callback({ cancel: false });
       if (category) record(details.webContentsId, details.url, category, details.id);
       callback({ cancel: Boolean(category) });
     } catch { callback({ cancel: false }); }

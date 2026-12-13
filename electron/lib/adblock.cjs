@@ -71,7 +71,10 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         // Persisted per-site pauses also bypass Ghostery's cosmetic and CSP hooks.
         const injectCosmetics = engine.onInjectCosmeticFilters.bind(engine);
         engine.onInjectCosmeticFilters = (event, url, ...args) => {
-          if (shield.isPaused(event?.sender?.getURL?.() || url)) return;
+          const page = event?.sender?.getURL?.() || url;
+          // The bundled YouTube-specific cosmetics do not patch player responses.
+          // Remote scriptlets can otherwise interfere with playback.
+          if (shield.isPaused(page) || isYoutubePage(page) || isYoutubePage(url)) return;
           return injectCosmetics(event, url, ...args);
         };
         const headersReceived = engine.onHeadersReceived.bind(engine);
