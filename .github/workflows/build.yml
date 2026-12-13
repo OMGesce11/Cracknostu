@@ -188,7 +188,7 @@ jobs:
 
       - name: MSIX paketi (.msix)
         shell: pwsh
-        run: ./scripts/build-msix.ps1
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/build-msix.ps1
 
       - name: Artifacts → Cracknostu-Windows
         uses: actions/upload-artifact@v4

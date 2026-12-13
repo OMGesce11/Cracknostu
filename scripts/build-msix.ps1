@@ -16,6 +16,16 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# Hata mesajını GitHub Actions anotasyonuna taşı: iş günlüğü olmadan da
+# hangi adımın kırıldığı görünür.
+trap {
+  $line = $_.InvocationInfo.ScriptLineNumber
+  Write-Host "::error file=scripts/build-msix.ps1,line=$line::$($_.Exception.Message)"
+  Write-Host $_.ScriptStackTrace
+  exit 1
+}
+
+Write-Host "::notice::MSIX hazırlığı başladı (kök: $root)"
 if (-not $Version) {
   $Version = (Get-Content (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version
 }
