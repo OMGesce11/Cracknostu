@@ -243,7 +243,8 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
     main.includes("session: sharedTabSession()") &&
       main.includes('popup.loadURL(url)') &&
       main.includes('panel.loadURL(url)') &&
-      main.includes('popup.webContents.once("did-finish-load", showPopup)'),
+      main.includes('popup.webContents.once("did-finish-load", revealAfterMeasure)') &&
+      main.includes('backgroundColor: "#111622"'),
   );
   check(
     "imleç: galeri betiği + güvenli köprü",
