@@ -1,3 +1,4 @@
+import { refreshCursorCatalog } from "./lib/cursorStore";
 import { invoke } from "@tauri-apps/api/core";
 import { CircleCheck, Download, Network, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -286,7 +287,7 @@ export default function App() {
     () =>
       onCursorDownload((item) => {
         if (!item.auto) return;
-        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name });
+        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name, cursorRoles: {} });
       }),
     [updateAppearance],
   );
@@ -423,6 +424,7 @@ export default function App() {
     setLoading,
     setTitle,
   } = browser;
+  useEffect(() => { refreshCursorCatalog(); }, []);
   const activeLabel = activeTab.label;
   const activeUrl = activeTab.url;
   /**
@@ -432,7 +434,7 @@ export default function App() {
    */
   useEffect(() => {
     const css = cursorCss(appearance);
-    void applyPageCursor(css === "auto" ? null : css).catch(() => {
+    void applyPageCursor(css === "auto" ? null : css, appearance.cursorRoles).catch(() => {
       /* masaüstü dışında sessizce geç */
     });
   }, [
@@ -440,7 +442,8 @@ export default function App() {
     appearance.cursorSize,
     appearance.cursorFile,
     appearance.cursorUrl,
-    browser.tabs.length,
+    appearance.cursorRoles,
+    browser.tabs.map((tab) => `${tab.label}:${tab.url ?? ""}`).join("|"),
     activeUrl,
   ]);
   /**

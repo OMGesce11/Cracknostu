@@ -456,6 +456,16 @@ function decryptFails(seal, collection, code) {
     "crx_side_panel",
     "crx_side_panel_close",
     // Elektron oturumunun indirme öğeleri ve klasörde gösterme.
+    "cursor_unpack_zip",
+    "converter_choose_media",
+    "converter_ffmpeg_status",
+    "converter_choose_ffmpeg",
+    "converter_open_ffmpeg",
+    "converter_save",
+    "converter_pdf",
+    "converter_transcode",
+    "media_controls_list",
+    "media_controls_action",
     "recent_downloads",
     "reveal_download",
     // Ortak Tarayıcı Oturumu: canlı sekme karesi (ekran izni gerekmez).

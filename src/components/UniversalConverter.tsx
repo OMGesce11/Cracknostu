@@ -1,0 +1,99 @@
+import { ArrowLeftRight, FileDown, FolderOpen } from "lucide-react";
+import MarkdownIt from "markdown-it";
+import { useEffect, useRef, useState } from "react";
+import { callCommand, isTauriRuntime, onEvent } from "../lib/bridge";
+import { pngToIco, rgbaToBmp } from "../lib/imageEncode";
+import { csvToJson, jsonToCsv } from "../lib/tableConvert";
+
+type Saved = { name: string; path: string };
+type MediaFile = { id: string; name: string; formats: string[] };
+const imageInputs = ["png", "jpg", "jpeg", "webp", "bmp", "ico"];
+const optionsFor = (ext: string): string[] => imageInputs.includes(ext) ? ["png", "jpg", "webp", "bmp", "ico"].filter((x) => x !== (ext === "jpeg" ? "jpg" : ext)) : ext === "json" ? ["csv"] : ext === "csv" ? ["json"] : ["md", "markdown"].includes(ext) ? ["html", "pdf"] : ext === "txt" ? ["pdf"] : [];
+function escapeHtml(input: string): string { return input.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function base64(bytes: Uint8Array): string {
+  let binary = ""; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(binary);
+}
+const encodeBlob = (canvas: HTMLCanvasElement, type: string) => new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob && blob.type === type ? resolve(blob) : reject(new Error("Görsel biçimi bu cihazda desteklenmiyor.")), type, 0.92));
+async function imageConvert(file: File, format: string): Promise<Uint8Array> {
+  if (file.size > 32 * 1024 * 1024) throw new Error("Görsel en fazla 32 MB olabilir.");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 16_000_000) throw new Error("Görsel boyutu desteklenmiyor (en fazla 16 megapiksel).");
+    const ratio = format === "ico" ? Math.min(1, 256 / img.naturalWidth, 256 / img.naturalHeight) : 1;
+    const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio)); canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+    const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Görsel işleyici kullanılamıyor.");
+    if (format === "jpg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    if (format === "bmp") return rgbaToBmp(canvas.width, canvas.height, ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+    const mime = format === "jpg" ? "image/jpeg" : format === "webp" ? "image/webp" : "image/png";
+    const bytes = new Uint8Array(await (await encodeBlob(canvas, mime)).arrayBuffer());
+    return format === "ico" ? pngToIco(bytes, canvas.width, canvas.height) : bytes;
+  } finally { URL.revokeObjectURL(url); }
+}
+const button = "inline-flex items-center gap-1.5 rounded-lg bg-ink/8 px-3 py-2 text-sm hover:bg-ink/12 disabled:opacity-40";
+export function UniversalConverter({ file, onBusyChange }: { file: File | null; onBusyChange: (busy: boolean) => void }) {
+  const [format, setFormat] = useState(""); const [media, setMedia] = useState<MediaFile | null>(null);
+  const [available, setAvailable] = useState<boolean | null>(null); const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null); const [saved, setSaved] = useState<Saved | null>(null); const [error, setError] = useState("");
+  const revision = useRef(0); const mediaRef = useRef<MediaFile | null>(null);
+  const ext = file?.name.split(".").pop()?.toLowerCase() || "", fileFormats = optionsFor(ext);
+  const formats = media?.formats || fileFormats;
+  const shell = typeof window !== "undefined" ? (window as Window & { cracknostuShell?: { kind?: string } }).cracknostuShell : undefined;
+  const desktop = isTauriRuntime && shell?.kind === "electron";
+  useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange(false), [onBusyChange]);
+  useEffect(() => { revision.current++; setMedia(null); mediaRef.current = null; setSaved(null); setError(""); setFormat(optionsFor(file?.name.split(".").pop()?.toLowerCase() || "")[0] || ""); }, [file]);
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    void callCommand<boolean>("converter_ffmpeg_status").then((value) => { if (active) setAvailable(value); }).catch(() => { if (active) setAvailable(false); });
+    const off = onEvent<{ id: string; percent: number }>("convert-progress", (e) => { if (e.id === mediaRef.current?.id && Number.isFinite(e.percent)) setProgress(e.percent); });
+    return () => { active = false; revision.current++; off(); };
+  }, [desktop]);
+  const chooseMedia = async () => {
+    try { const picked = await callCommand<MediaFile | null>("converter_choose_media"); if (picked) { revision.current++; mediaRef.current = picked; setMedia(picked); setFormat(picked.formats[0]); setSaved(null); setError(""); } }
+    catch (e) { setError(e instanceof Error ? e.message : "Medya seçilemedi."); }
+  };
+  const convert = async () => {
+    if ((!file && !media) || !formats.includes(format) || !desktop || busy) return;
+    const request = revision.current; setBusy(true); setProgress(null); setSaved(null); setError("");
+    try {
+      let result: Saved;
+      if (media) result = await callCommand<Saved>("converter_transcode", { id: media.id, ext: format });
+      else {
+        if (!file) return;
+        let bytes: Uint8Array;
+        if (imageInputs.includes(ext)) bytes = await imageConvert(file, format);
+        else {
+          if (file.size > 8 * 1024 * 1024) throw new Error("Metin dosyası en fazla 8 MB olabilir.");
+          const text = await file.text();
+          if (request !== revision.current) return;
+          if (format === "pdf") {
+            const html = ext === "txt" ? `<pre>${escapeHtml(text)}</pre>` : new MarkdownIt({ html: false, linkify: false }).render(text);
+            result = await callCommand<Saved>("converter_pdf", { name: file.name, html });
+            if (request === revision.current) setSaved(result);
+            return;
+          }
+          const value = ext === "json" ? jsonToCsv(text) : ext === "csv" ? csvToJson(text) : `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"></head><body>${new MarkdownIt({ html: false, linkify: false }).render(text)}</body></html>`;
+          bytes = new TextEncoder().encode(value);
+        }
+        if (request !== revision.current) return;
+        result = await callCommand<Saved>("converter_save", { name: file.name, ext: format, base64: base64(bytes) });
+      }
+      if (request === revision.current) setSaved(result);
+    } catch (e) { if (request === revision.current) setError(e instanceof Error ? e.message : "Dönüştürme başarısız."); }
+    finally { setBusy(false); }
+  };
+  return <div className="space-y-3">
+    <p className="text-sm text-inkmuted">Dosyalar yalnızca cihazınızda işlenir ve İndirilenler klasörüne kaydedilir. JSON/CSV için düz kayıtlar desteklenir; güvenilmeyen CSV formüllerine dikkat edin.</p>
+    {!desktop && <p className="text-sm text-inkmuted">Dönüştürme ve İndirilenler klasörüne kayıt Electron masaüstü uygulamasında kullanılabilir.</p>}
+    <div className="flex flex-wrap items-center gap-2"><button type="button" className={button} disabled={!desktop || busy} onClick={() => void chooseMedia()}><FolderOpen size={15} strokeWidth={1.5} /> Ses/video seç</button>{media && <span className="break-all text-sm">{media.name}</span>}</div>
+    {media && available === false && <div className="space-y-2 rounded-lg bg-ink/5 p-3 text-sm"><p>ffmpeg bulunamadı. Mevcut ffmpeg dosyasını seçin veya resmî indirme sayfasını açın.</p><div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => void callCommand<boolean>("converter_choose_ffmpeg").then(setAvailable).catch((e) => setError(String(e)))}>ffmpeg yolu seç</button><button type="button" className={button} onClick={() => void callCommand("converter_open_ffmpeg").catch((e) => setError(String(e)))}>ffmpeg indir</button></div></div>}
+    {(file || media) && !formats.length && <p className="text-sm text-inkmuted">Bu dosya dönüştürülemiyor. Ses ve video için “Ses/video seç” düğmesini kullanın.</p>}
+    {formats.length > 0 && <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Hedef biçim <select aria-label="Hedef biçim" value={format} disabled={busy} onChange={(event) => setFormat(event.target.value)} className="ml-2 rounded-lg bg-ink/8 p-2">{formats.map((value) => <option value={value} key={value}>{value.toUpperCase()}</option>)}</select></label><button type="button" disabled={!desktop || busy || Boolean(media && !available)} onClick={() => void convert()} className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm text-surface disabled:opacity-40"><ArrowLeftRight size={15} strokeWidth={1.5} /> Dönüştür</button></div>}
+    {busy && <div aria-live="polite" className="text-sm text-inkmuted">{progress === null ? "Dönüştürülüyor…" : <><progress max={100} value={progress} /> %{progress}</>}</div>}
+    {saved && <p className="flex items-center gap-2 break-all text-sm text-accent"><FileDown size={15} strokeWidth={1.5} /> İndirilenler: {saved.name}</p>}
+    {error && <p role="alert" className="break-words text-sm text-rose-600">{error}</p>}
+  </div>;
+}

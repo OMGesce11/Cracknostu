@@ -79,6 +79,10 @@ const {
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
 const { createRecentDownloads } = require("./lib/recent-downloads.cjs");
+const { createMediaControls } = require("./lib/media-controls.cjs");
+const { createConverter } = require("./lib/converter.cjs");
+const { cursorRoleRules } = require("./lib/cursor-roles.cjs");
+const { unpackCursorZip } = require("./lib/cursor-archive.cjs");
 const { createAdblock } = require("./lib/adblock.cjs");
 const { createFilterUpdates } = require("./lib/filter-updates.cjs");
 const { createDnrEngine } = require("./lib/dnr.cjs");
@@ -1495,6 +1499,8 @@ function emit(event, payload, targetLabel = null) {
   }
 }
 
+const mediaControls = createMediaControls();
+const converter = createConverter({ app, BrowserWindow, dialog, shell, notify: (entry, payload) => emit("convert-progress", payload, entry.label) });
 let downloadUpdateTimer = null;
 const recentDownloads = createRecentDownloads({
   seal,
@@ -2984,9 +2990,9 @@ const COMMANDS = {
     if (css !== null && css !== undefined && (typeof css !== "string" || css.length > 1_500_000)) {
       throw new Error("Geçersiz imleç CSS'i");
     }
-    const rule = css
+    const rule = cursorRoleRules(args?.roles) || (css
       ? `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${css} !important; }`
-      : null;
+      : null);
     let applied = 0;
     for (const entry of windows.values()) {
       if (entry.private) continue; // özel pencere imleç stilini paylaşmaz
@@ -3137,6 +3143,16 @@ const COMMANDS = {
     if (collection === "downloads") recentDownloads.clear();
     return result;
   },
+  cursor_unpack_zip: async (event, args) => { requireUpdateWindow(event); return unpackCursorZip(args?.base64); },
+  converter_choose_media: async (event) => converter.chooseInput(requireUpdateWindow(event)),
+  converter_ffmpeg_status: async (event) => converter.ffmpegStatus(requireUpdateWindow(event)),
+  converter_choose_ffmpeg: async (event) => converter.chooseFfmpeg(requireUpdateWindow(event)),
+  converter_open_ffmpeg: async (event) => { requireUpdateWindow(event); return converter.openFfmpeg(); },
+  converter_save: async (event, args) => { requireUpdateWindow(event); return converter.saveData(args?.name, String(args?.ext || ""), args?.base64); },
+  converter_pdf: async (event, args) => { requireUpdateWindow(event); return converter.pdf(args?.name, args?.html); },
+  converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || "")),
+  media_controls_list: async (event) => mediaControls.scan(requireUpdateWindow(event)),
+  media_controls_action: async (event, args) => mediaControls.control(requireUpdateWindow(event), args?.id, args?.action),
   recent_downloads: async (event) => requireUpdateWindow(event).private ? [] : recentDownloads.list(),
   reveal_download: async (event, args) => !requireUpdateWindow(event).private && recentDownloads.open(String(args?.id || "")),
   seal_master_set: async (_event, args) => seal.masterSet(String(args?.password || "")),

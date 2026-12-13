@@ -46,6 +46,7 @@ import type { BridgeTarget, PopularCard } from "../lib/extensionBridge";
 import { ZapperPopover } from "./ZapperPopover";
 import { MainMenu, type SidebarMode } from "./MainMenu";
 import { DownloadsPopover } from "./DownloadsPopover";
+import { MediaControlsPopover } from "./MediaControlsPopover";
 
 type ToolbarProps = {
   /**
@@ -558,6 +559,7 @@ export function Toolbar({
             pencere başlığıyla çakışmayan sağ hizada bir etiket. */}
         {!mobile && <ToolbarDate className="mr-1" />}
 
+        {!mobile && <MediaControlsPopover openUp={layout.toolbar === "bottom"} />}
         {!mobile && <DownloadsPopover openUp={layout.toolbar === "bottom"} onHistory={onDownloads} privateWindow={privateWindow} />}
 
         {/* Adres çubuğu menüsü */}

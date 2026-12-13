@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const { createMediaControls, PROBE } = createRequire(import.meta.url)("../electron/lib/media-controls.cjs");
+let playing = true, actions = [];
+const frame = { async executeJavaScript(code, gesture) {
+  if (code === PROBE) return [{ index: 0, playing, paused: !playing, video: true, pip: true, title: "Test parçası" }];
+  assert.equal(gesture, true); actions.push(code);
+  if (code.includes("await m.play()")) playing = !playing;
+  return { paused: !playing };
+} };
+const wc = { isDestroyed: () => false, getURL: () => "https://example.test/path", mainFrame: { framesInSubtree: [frame] } };
+const entry = { tabs: { labels: () => ["a"], webContentsOf: () => wc } };
+const manager = createMediaControls();
+let rows = await manager.scan(entry);
+assert.equal(rows.length, 1); assert.equal(rows[0].source, "example.test"); assert.equal(rows[0].title, "Test parçası");
+const id = rows[0].id;
+await manager.control(entry, id, "back"); assert.match(actions[0], /currentTime-10/);
+await manager.control(entry, id, "forward"); assert.match(actions[1], /currentTime\+10/);
+await manager.control(entry, id, "pip"); assert.match(actions[2], /requestPictureInPicture/);
+await manager.control(entry, id, "toggle"); rows = await manager.scan(entry); assert.equal(rows[0].playing, false);
+await manager.control(entry, id, "toggle"); rows = await manager.scan(entry); assert.equal(rows[0].playing, true);
+await assert.rejects(manager.control(entry, id, "evil"));
+await assert.rejects(manager.control({ tabs: entry.tabs }, id, "toggle"));
+playing = false; assert.deepEqual(await manager.scan(entry), []);
+console.log("✓ Medya kontrolü: sekme/kaynak, 10 saniye, oynat/duraklat, PiP ve pencere yalıtımı");
