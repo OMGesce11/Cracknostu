@@ -17,33 +17,34 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 if (-not $Version) {
-  $Version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+  $Version = (Get-Content (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version
 }
 $parts = @($Version.Split("."))
 while ($parts.Count -lt 4) { $parts += "0" }
 $fourPart = ($parts[0..3] -join ".")
 
 $unpacked = Join-Path $root "release/win-unpacked"
+$stagePath = Join-Path $root $Stage
 if (-not (Test-Path (Join-Path $unpacked "Cracknostu.exe"))) {
   throw "release/win-unpacked/Cracknostu.exe bulunamadı. Önce: npx electron-builder --win nsis msi dir --publish never"
 }
 
-if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
-New-Item -ItemType Directory -Path $Stage | Out-Null
-Copy-Item (Join-Path $unpacked "*") $Stage -Recurse
+if (Test-Path $stagePath) { Remove-Item $stagePath -Recurse -Force }
+New-Item -ItemType Directory -Path $stagePath | Out-Null
+Copy-Item (Join-Path $unpacked "*") $stagePath -Recurse
 
 # Manifest sürümü dört parçalı olmalı (1.0.0 → 1.0.0.0).
-$manifest = Get-Content "packaging/msix/AppxManifest.xml" -Raw
+$manifest = Get-Content (Join-Path $root "packaging/msix/AppxManifest.xml") -Raw
 $manifest = $manifest.Replace("__VERSION__", $fourPart)
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-[IO.File]::WriteAllText((Join-Path $Stage "AppxManifest.xml"), $manifest, $utf8)
+[IO.File]::WriteAllText((Join-Path $stagePath "AppxManifest.xml"), $manifest, $utf8)
 
-$assets = Join-Path $Stage "Assets"
+$assets = Join-Path $stagePath "Assets"
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
-Copy-Item "src-tauri/icons/Square150x150Logo.png" $assets
-Copy-Item "src-tauri/icons/Square44x44Logo.png" $assets
-Copy-Item "src-tauri/icons/StoreLogo.png" $assets
-Copy-Item "src-tauri/icons/icon.png" (Join-Path $assets "Cracknostu.png")
+Copy-Item (Join-Path $root "src-tauri/icons/Square150x150Logo.png") $assets
+Copy-Item (Join-Path $root "src-tauri/icons/Square44x44Logo.png") $assets
+Copy-Item (Join-Path $root "src-tauri/icons/StoreLogo.png") $assets
+Copy-Item (Join-Path $root "src-tauri/icons/icon.png") (Join-Path $assets "Cracknostu.png")
 
 # Windows SDK içindeki makeappx.exe (en yeni x64 sürüm).
 $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
@@ -54,7 +55,7 @@ if (-not $makeappx) { throw "makeappx.exe bulunamadı; Windows 10/11 SDK'yı kur
 
 New-Item -ItemType Directory -Path (Join-Path $root $Output) -Force | Out-Null
 $msix = Join-Path $root (Join-Path $Output "Cracknostu-$Version-x64.msix")
-& $makeappx.FullName pack /d $Stage /p $msix /o
+& $makeappx.FullName pack /d $stagePath /p $msix /o
 if ($LASTEXITCODE -ne 0) { throw "MakeAppx başarısız (kod $LASTEXITCODE)" }
 
 # Sertifika verilmişse imzala; verilmemişse imzasız .msix bırakılır.
