@@ -455,6 +455,9 @@ function decryptFails(seal, collection, code) {
     "crx_click",
     "crx_side_panel",
     "crx_side_panel_close",
+    // Elektron oturumunun indirme öğeleri ve klasörde gösterme.
+    "recent_downloads",
+    "reveal_download",
     // Ortak Tarayıcı Oturumu: canlı sekme karesi (ekran izni gerekmez).
     "tab_frame",
     // Electron: büyük medyayı ana süreçte akışla kopyalar (Tauri yolu kullanır).

@@ -45,6 +45,7 @@ import { Globe2 } from "lucide-react";
 import type { BridgeTarget, PopularCard } from "../lib/extensionBridge";
 import { ZapperPopover } from "./ZapperPopover";
 import { MainMenu, type SidebarMode } from "./MainMenu";
+import { DownloadsPopover } from "./DownloadsPopover";
 
 type ToolbarProps = {
   /**
@@ -556,6 +557,8 @@ export function Toolbar({
         {/* Tarih: yüzen saatin üstünden kaldırıldı; araç çubuğunda,
             pencere başlığıyla çakışmayan sağ hizada bir etiket. */}
         {!mobile && <ToolbarDate className="mr-1" />}
+
+        {!mobile && <DownloadsPopover openUp={layout.toolbar === "bottom"} onHistory={onDownloads} privateWindow={privateWindow} />}
 
         {/* Adres çubuğu menüsü */}
         <div className={cn("relative", mobile && "hidden")} ref={menuRef}>

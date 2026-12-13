@@ -54,7 +54,7 @@
     "test:media": "node scripts/test-media.mjs && node scripts/test-media-player-ui.mjs",
     "test:electron": "node scripts/test-electron.mjs && node scripts/test-electron-runtime.mjs",
     "test:assets": "node scripts/test-assets.mjs",
-    "test:downloads": "node scripts/test-downloads.mjs",
+    "test:downloads": "node scripts/test-downloads.mjs && node scripts/test-recent-downloads.mjs && node scripts/test-recent-downloads-ui.mjs",
     "test:fullscreen": "node scripts/test-fullscreen.mjs",
     "test:internal": "node scripts/test-internal.mjs",
     "test:mobile": "node scripts/test-mobile-layout.mjs",

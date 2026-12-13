@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { JSDOM } from "jsdom";
+import { build } from "esbuild";
+const require = createRequire(import.meta.url);
+const dom = new JSDOM('<div id="root"></div>', { url: "https://cracknostu.test/", pretendToBeVisual: true });
+globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.HTMLElement = dom.window.HTMLElement; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const React = require("react"), { act } = React, { createRoot } = require("react-dom/client");
+const bundle = await build({ entryPoints: ["src/components/DownloadsPopover.tsx"], bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent" });
+const file = path.resolve("node_modules/.cache-downloads-ui-test.cjs"); fs.writeFileSync(file, bundle.outputFiles[0].text);
+const { DownloadsPopover } = require(file);
+const root = createRoot(document.getElementById("root"));
+let history = 0;
+try {
+  await act(async () => root.render(React.createElement(DownloadsPopover, { openUp: true, privateWindow: false, onHistory: () => history++ })));
+  await act(async () => document.querySelector('button[aria-label="İndirilenler"]').click());
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.ok(dialog.className.includes("bottom-[calc(100%+8px)]"));
+  assert.match(dialog.textContent, /Henüz indirme yok/);
+  await act(async () => [...dialog.querySelectorAll("button")].find((button) => button.textContent.includes("Tüm indirme geçmişi")).click());
+  assert.equal(history, 1); assert.equal(document.querySelector('[role="dialog"]'), null);
+  await act(async () => root.render(React.createElement(DownloadsPopover, { openUp: false, privateWindow: true, onHistory: () => {} })));
+  await act(async () => document.querySelector('button[aria-label="İndirilenler"]').click());
+  assert.match(document.querySelector('[role="dialog"]').textContent, /Özel pencerede/);
+  assert.ok(document.querySelector('[role="dialog"]').className.includes("top-[calc(100%+8px)]"));
+  await act(async () => window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  console.log("✓ İndirmeler popover: yön, geçmiş bağlantısı, özel pencere ve Escape");
+} finally { await act(async () => root.unmount()); dom.window.close(); }

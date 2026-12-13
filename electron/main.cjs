@@ -78,6 +78,7 @@ const {
 } = require("./lib/sites.cjs");
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
+const { createRecentDownloads } = require("./lib/recent-downloads.cjs");
 const { createAdblock } = require("./lib/adblock.cjs");
 const { createFilterUpdates } = require("./lib/filter-updates.cjs");
 const { createDnrEngine } = require("./lib/dnr.cjs");
@@ -1493,6 +1494,18 @@ function emit(event, payload, targetLabel = null) {
     });
   }
 }
+
+let downloadUpdateTimer = null;
+const recentDownloads = createRecentDownloads({
+  seal,
+  exists: (file) => fs.existsSync(file),
+  reveal: (file) => shell.showItemInFolder(file),
+  onChange: () => {
+    if (downloadUpdateTimer) return;
+    downloadUpdateTimer = setTimeout(() => { downloadUpdateTimer = null; emit("downloads-changed", {}); }, 250);
+    downloadUpdateTimer.unref?.();
+  },
+});
 
 /**
  * İndirilen dosya bir imleçse data URL'ye çevirip arayüze bildirir.
@@ -3111,8 +3124,21 @@ const COMMANDS = {
   seal_self_test: async () => seal.selfTest(),
   seal_put: async (_event, args) => seal.put(String(args?.collection || ""), String(args?.data || "")),
   seal_list: async (_event, args) => seal.list(String(args?.collection || "")),
-  seal_delete: async (_event, args) => seal.remove(String(args?.collection || ""), String(args?.code || "")),
-  seal_clear: async (_event, args) => seal.clear(String(args?.collection || "")),
+  seal_delete: async (_event, args) => {
+    const collection = String(args?.collection || "");
+    const code = String(args?.code || "");
+    const result = seal.remove(collection, code);
+    if (collection === "downloads") recentDownloads.forget(code);
+    return result;
+  },
+  seal_clear: async (_event, args) => {
+    const collection = String(args?.collection || "");
+    const result = seal.clear(collection);
+    if (collection === "downloads") recentDownloads.clear();
+    return result;
+  },
+  recent_downloads: async (event) => requireUpdateWindow(event).private ? [] : recentDownloads.list(),
+  reveal_download: async (event, args) => !requireUpdateWindow(event).private && recentDownloads.open(String(args?.id || "")),
   seal_master_set: async (_event, args) => seal.masterSet(String(args?.password || "")),
   seal_master_unlock: async (_event, args) => seal.masterUnlock(String(args?.password || "")),
   seal_master_clear: async (_event, args) => seal.masterClear(String(args?.password || "")),
@@ -3885,6 +3911,7 @@ app.whenReady().then(async () => {
   // (Test koşumundaki sahte oturumlarda `on` bulunmayabilir.)
   if (typeof mainSession.on === "function") {
     mainSession.on("will-download", (_event, item) => {
+      recentDownloads.track(item);
       item.once("done", (_doneEvent, state) => {
         if (state === "completed") rememberCursorDownload(item);
       });
