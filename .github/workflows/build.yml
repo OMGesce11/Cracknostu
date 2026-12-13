@@ -287,6 +287,13 @@ jobs:
             npm run tauri android init
           fi
 
+      - name: Gradle eksik bağımlılık önbelleğini temizle
+        # Jackson json-org POM'u Maven Central'da var; eski bir "bulunamadı"
+        # negatif önbelleği Android derlemesini kilitliyordu.
+        run: |
+          rm -rf ~/.gradle/caches/modules-2/metadata-*
+          rm -rf ~/.gradle/caches/modules-2/files-2.1/com.fasterxml.jackson.datatype
+
       - name: Gradle ağ dayanıklılığı (ilk deneme + 3 yeniden deneme)
         # Tauri -- runnerargs Gradle'a iletilmez. Üretilen gerçek gradlew sarılır;
         # her çağrı --no-daemon --max-workers=2 alır, başarısızlıkta 15s beklenir.
