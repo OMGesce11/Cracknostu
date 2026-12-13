@@ -69,6 +69,8 @@ const { createExtensions, parseSearch } = require("./lib/extensions.cjs");
 const {
   createZapper,
   createEditor,
+  allRules,
+  setDynamicRules,
   isMalwareHost,
   ruleCount,
   sanitizeCursors,
@@ -76,6 +78,7 @@ const {
 } = require("./lib/sites.cjs");
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
+const { createFilterUpdates } = require("./lib/filter-updates.cjs");
 const { createDnrEngine } = require("./lib/dnr.cjs");
 const { buildArchive } = require("./lib/vault-archive.cjs");
 const { createChromeBridge, ensureExtensionPreloads } = require("./lib/chrome-bridge.cjs");
@@ -204,7 +207,19 @@ const networkShield = createNetworkShield({
   extensionRules: (details) => extensionRuleMatcher?.(details) ?? null,
 });
 
-const scripts = createScripts({ dir: scriptsDir(), pagesDir: path.join(__dirname, "pages") });
+/** Canlı filtre listeleri: önbellek açılışta yüklenir, ağ arka planda günceller. */
+const filterUpdates = createFilterUpdates({ dir: dataDir() });
+try {
+  setDynamicRules(filterUpdates.loadCached());
+} catch {
+  /* bozuk önbellek: yerleşik kurallar kullanılır */
+}
+
+const scripts = createScripts({
+  dir: scriptsDir(),
+  pagesDir: path.join(__dirname, "pages"),
+  filterRules: allRules,
+});
 
 /** Chrome Web Store alan adları (uzantı kurulum düğmesi burada enjekte edilir). */
 const STORE_HOSTS = new Set(["chromewebstore.google.com", "chrome.google.com"]);
@@ -3708,6 +3723,20 @@ ipcMain.on("cn:ytdlp-download", (event, payload) => {
 /* ------------------------------------------------------------------ */
 
 app.whenReady().then(async () => {
+  // Canlı filtre listeleri: açılışı **bekletmeden** arka planda güncellenir.
+  // İnternet yoksa sessizce mevcut önbellek/yerleşik kurallar kullanılır.
+  void filterUpdates
+    .refresh({
+      fetchImpl: (url, options) =>
+        net.fetch(url, { ...options, bypassCustomProtocolHandlers: true }),
+    })
+    .then((rules) => {
+      if (rules) setDynamicRules(rules);
+    })
+    .catch(() => {
+      /* çevrimdışı: yerleşik kurallarla devam */
+    });
+
   const mainSession = sharedTabSession();
   // İmleç galerisinden indirilen .cur/.png/.svg/.gif dosyaları arayüze düşer.
   // (Test koşumundaki sahte oturumlarda `on` bulunmayabilir.)

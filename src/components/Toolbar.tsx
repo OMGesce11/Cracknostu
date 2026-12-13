@@ -874,7 +874,7 @@ export function Toolbar({
             aria-expanded={shieldOpen}
             title={blocked > 0 ? `Gizlilik kalkanı — ${blocked} istek engellendi` : "Gizlilik kalkanı"}
             className={cn(
-              "flex h-9 items-center gap-1 rounded-lg px-1.5 transition-colors active:scale-95",
+              "relative grid h-9 w-9 place-items-center rounded-lg transition-colors active:scale-95",
               shieldOpen
                 ? "bg-accent/12 text-accent"
                 : "text-inkmuted hover:bg-ink/8 hover:text-ink",
@@ -887,12 +887,15 @@ export function Toolbar({
             )}
             {blocked > 0 && (
               <span
+                data-shield-badge
+                aria-hidden="true"
                 className={cn(
-                  "text-[calc(10px*var(--cn-text))] font-semibold leading-none tabular-nums",
-                  shieldPaused ? "text-amber-700" : "text-accent",
+                  "pointer-events-none absolute -right-1 -top-1 grid h-[15px] min-w-[15px] place-items-center rounded-full px-1",
+                  "text-[9px] font-bold leading-none tabular-nums text-white shadow-sm ring-2 ring-surface",
+                  shieldPaused ? "bg-amber-600" : "bg-accent",
                 )}
               >
-                {blocked > 999 ? "999+" : blocked}
+                {blocked > 99 ? "99+" : blocked}
               </span>
             )}
           </button>

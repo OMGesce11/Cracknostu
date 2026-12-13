@@ -86,11 +86,24 @@
     return false;
   }
 
+  function isThirdPartyHost(host) {
+    var page = siteHost();
+    if (!page) return true;
+    return !(
+      host === page ||
+      host.slice(-page.length - 1) === "." + page ||
+      page.slice(-host.length - 1) === "." + host
+    );
+  }
+
   function matchHost(host) {
     if (!host) return null;
     for (var i = 0; i < BLOCKLIST.length; i += 1) {
       var domain = BLOCKLIST[i][0];
       if (host === domain || host.slice(-domain.length - 1) === "." + domain) {
+        // Canlı listelerdeki `$third-party` kuralı yalnızca sayfadan farklı
+        // bir alan adına giden isteklerde uygulanır.
+        if (BLOCKLIST[i][2] && !isThirdPartyHost(host)) continue;
         return BLOCKLIST[i][1];
       }
     }
