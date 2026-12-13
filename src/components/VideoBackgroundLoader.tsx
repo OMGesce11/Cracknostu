@@ -32,9 +32,6 @@ export function VideoBackgroundLoader({ name = "", note = null }: VideoBackgroun
     >
       <div className="w-[min(340px,86vw)] rounded-2xl border border-white/50 bg-panel/60 px-5 py-4 text-center shadow-lift backdrop-blur-xl ring-1 ring-ink/10">
         <div className="flex items-center justify-center gap-2 text-[calc(13px*var(--cn-text))] font-semibold text-ink">
-          <span aria-hidden className="text-[calc(15px*var(--cn-text))]">
-            🎬
-          </span>
           <Film size={14} strokeWidth={1.5} className="text-accent" />
           <span>{VIDEO_LOADER_TITLE}</span>
         </div>

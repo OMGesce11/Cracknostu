@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** pl — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const pl: Messages = {
+  "tabStatus.ramLimit": "Maksymalna pamięć RAM na kartę",
+  "tabStatus.ramOff": "Wyłączone",
+  "tabStatus.ramSlept": "Przekroczono limit — uśpiono",
+  "app.homePage": "Strona główna",
   ...en,
-  "language.button": "🌐 25 języków",
+  "language.button": "25 języków",
   "language.search": "Szukaj języka…",
   "common.close": "Zamknij",
   "common.cancel": "Anuluj",
@@ -95,7 +99,7 @@ const pl: Messages = {
   "toolbar.cobrowse": "Sesja współdzielona",
   "home.defaultLayout": "Przywróć domyślne pozycje",
   "home.torWindow": "Okno Tor",
-  "home.torDownload": "⬇ Pobierz Tor",
+  "home.torDownload": "Pobierz Tor",
   "home.blur": "Rozmycie",
   "home.dim": "Przyciemnienie",
 };

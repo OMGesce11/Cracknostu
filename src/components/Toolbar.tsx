@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   Lock,
   MoreHorizontal,
+  Network,
   Paintbrush,
   Puzzle,
   RotateCw,
@@ -229,10 +230,10 @@ function TorToolbarButton({
         data-tor-active={active ? "true" : "false"}
         title={
           active
-            ? `🧅 ${t("toolbar.torActive")} — SOCKS5 127.0.0.1:${status?.port ?? 9050}`
+            ? `${t("toolbar.torActive")} — SOCKS5 127.0.0.1:${status?.port ?? 9050}`
             : missing
               ? t("home.torMissing")
-              : `🧅 ${t("toolbar.torInactive")} (127.0.0.1:9050/9150)`
+              : `${t("toolbar.torInactive")} (127.0.0.1:9050/9150)`
         }
         className={cn(
           "flex h-9 items-center gap-1.5 rounded-lg px-2 transition-colors active:scale-95",
@@ -242,9 +243,9 @@ function TorToolbarButton({
           open && !active && "bg-ink/8 text-ink",
         )}
       >
-        <span aria-hidden className="text-[calc(14px*var(--cn-text))] leading-none">🧅</span>
+        <Network size={15} strokeWidth={1.5} aria-hidden />
         {active && (
-          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold leading-none">${t("toolbar.torActive")}</span>
+          <span className="text-[calc(10.5px*var(--cn-text))] font-semibold leading-none">{t("toolbar.torActive")}</span>
         )}
         {starting && <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin text-violet-600" />}
       </button>
@@ -257,7 +258,7 @@ function TorToolbarButton({
           className="absolute right-0 top-11 z-[70] w-[272px] rounded-xl bg-panel/98 p-3 shadow-lift ring-1 ring-ink/12 backdrop-blur-sm"
         >
           <p className="flex items-center gap-1.5 text-[calc(11.5px*var(--cn-text))] font-semibold text-ink">
-            <span aria-hidden>🧅</span>
+            <Network size={13} strokeWidth={1.5} aria-hidden />
             {active ? t("toolbar.torActive") : starting ? t("common.loading") : t("toolbar.torInactive")}
           </p>
 
@@ -301,7 +302,7 @@ function TorToolbarButton({
                 {starting ? (
                   <LoaderCircle size={12} strokeWidth={1.8} className="animate-spin" />
                 ) : (
-                  <span aria-hidden>🧅</span>
+                  <Network size={13} strokeWidth={1.5} aria-hidden />
                 )}
                 {t("toolbar.torInactive")}
               </button>
@@ -558,7 +559,7 @@ export function Toolbar({
               className="mr-1 flex h-7 shrink-0 items-center gap-1 rounded-full bg-violet-600 px-2 text-[calc(10px*var(--cn-text))] font-semibold text-white shadow-sm"
               title={t("app.privateNote")}
             >
-              <span aria-hidden>🧅</span>
+              <Network size={13} strokeWidth={1.5} aria-hidden />
               {t("toolbar.newPrivate")}
             </span>
           )}
@@ -764,6 +765,7 @@ export function Toolbar({
 
           {menuOpen && (
             <MainMenu
+              openUp={layout.toolbar === "bottom"}
               onClose={() => setMenuOpen(false)}
               privateWindow={privateWindow}
               onNewTab={onNewTab}

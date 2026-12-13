@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** vi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const vi: Messages = {
+  "tabStatus.ramLimit": "RAM tối đa cho mỗi thẻ",
+  "tabStatus.ramOff": "Tắt",
+  "tabStatus.ramSlept": "Vượt giới hạn — đã tạm nghỉ",
+  "app.homePage": "Trang chủ",
   ...en,
-  "language.button": "🌐 25 ngôn ngữ",
+  "language.button": "25 ngôn ngữ",
   "language.search": "Tìm ngôn ngữ…",
   "common.close": "Đóng",
   "common.cancel": "Hủy",
@@ -95,7 +99,7 @@ const vi: Messages = {
   "toolbar.cobrowse": "Phiên chia sẻ",
   "home.defaultLayout": "Khôi phục vị trí mặc định",
   "home.torWindow": "Cửa sổ Tor",
-  "home.torDownload": "⬇ Tải Tor",
+  "home.torDownload": "Tải Tor",
   "home.blur": "Làm mờ",
   "home.dim": "Làm tối",
 };

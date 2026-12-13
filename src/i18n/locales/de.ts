@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** de — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const de: Messages = {
+  "tabStatus.ramLimit": "Maximaler RAM pro Tab",
+  "tabStatus.ramOff": "Aus",
+  "tabStatus.ramSlept": "Limit überschritten — pausiert",
+  "app.homePage": "Startseite",
   ...en,
-  "language.button": "🌐 25 Sprachen",
+  "language.button": "25 Sprachen",
   "language.search": "Sprache suchen…",
   "common.close": "Schließen",
   "common.cancel": "Abbrechen",
@@ -102,7 +106,7 @@ const de: Messages = {
   "home.torWindow": "Tor-Fenster",
   "home.torBody": "Dieses Fenster leitet den Datenverkehr über das Tor-Netzwerk und speichert keinen Verlauf. Cookies bleiben vollständig isoliert im Speicher.",
   "home.torMissing": "Tor-Dienst auf Port 9050/9150 nicht gefunden. Installiere Tor Browser und öffne ihn einmal.",
-  "home.torDownload": "⬇ Tor herunterladen",
+  "home.torDownload": "Tor herunterladen",
   "home.blur": "Unschärfe",
   "home.dim": "Abdunklung",
 };

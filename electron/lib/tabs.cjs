@@ -752,9 +752,11 @@ function createTabManager({
     if (sleeping.has(label)) return true;
     const entry = views.get(label);
     if (!entry) return true;
-    if (entry.mediaSuspended) return false; // dönüşte aynı medya kaldığı yerden sürer.
+    if (entry.visible || entry.mediaSuspended) return false; // görünür veya duraklatılmış medya korunur.
 
     const probe = await evalJson(label, SLEEP_PROBE, 1000);
+    // Ölçüm sürerken sekme görünür, değiştirilmiş veya kapatılmış olabilir.
+    if (views.get(label) !== entry || entry.visible || entry.mediaSuspended) return false;
     if (probe && probe.playing) return false;
 
     sleeping.set(label, {

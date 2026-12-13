@@ -267,7 +267,7 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
     "Tor: yoksa hemen altında ⬇ Tor İndir",
     toolbar.includes("data-tor-download") && toolbar.includes("⬇ Tor İndir"),
   );
-  check("Tor: Gizlilik kartı başlığı", torPanel.includes("🧅 Tor Ağını Başlat"));
+  check("Tor: Gizlilik kartı başlığı", torPanel.includes("Tor Ağını Başlat") && torPanel.includes("<Network"));
 }
 
 /* ---------------- sonuç ---------------- */

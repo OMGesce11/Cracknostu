@@ -43,6 +43,7 @@ type MainMenuProps = {
    * sayfaya bırakılır, menü tam genişlik olur.
    */
   sheet?: boolean;
+  openUp?: boolean;
   onReload?: () => void;
   onCopyAddress?: () => void;
   /** PDF motoru Çalışıyor mu? */
@@ -102,6 +103,7 @@ export function MainMenu({
   onQuit,
   mobile = false,
   sheet = false,
+  openUp = false,
   onReload,
   onCopyAddress,
   printing = false,
@@ -122,7 +124,7 @@ export function MainMenu({
         sheet
           ? // Alt sayfada: kendi çerçevesi yok, tam genişlik, kaydırılabilir.
             "static w-full bg-transparent shadow-none ring-0"
-          : "absolute right-0 top-[calc(100%+6px)] w-[302px]",
+          : cn("absolute right-0 w-[302px] max-h-[min(80vh,720px)] overflow-y-auto", openUp ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"),
       )}
     >
       {privateWindow && (
@@ -154,7 +156,7 @@ export function MainMenu({
       />
       <MenuRow
         icon={EyeOff}
-        label={`🧅 ${t("app.torWindow")}`}
+        label={t("app.torWindow")}
         hint="Alt+Shift+N"
         onClick={run(() => onNewTorWindow?.())}
       />

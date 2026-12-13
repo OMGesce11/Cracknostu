@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** nl — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const nl: Messages = {
+  "tabStatus.ramLimit": "Maximaal RAM per tabblad",
+  "tabStatus.ramOff": "Uit",
+  "tabStatus.ramSlept": "Limiet overschreden — in slaapstand",
+  "app.homePage": "Startpagina",
   ...en,
-  "language.button": "🌐 25 talen",
+  "language.button": "25 talen",
   "language.search": "Taal zoeken…",
   "common.close": "Sluiten",
   "common.cancel": "Annuleren",
@@ -95,7 +99,7 @@ const nl: Messages = {
   "toolbar.cobrowse": "Gedeelde sessie",
   "home.defaultLayout": "Standaardposities herstellen",
   "home.torWindow": "Tor-venster",
-  "home.torDownload": "⬇ Tor downloaden",
+  "home.torDownload": "Tor downloaden",
   "home.blur": "Vervaging",
   "home.dim": "Verduistering",
 };

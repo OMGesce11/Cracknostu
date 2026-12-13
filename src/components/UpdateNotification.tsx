@@ -1,4 +1,4 @@
-import { Download, FolderOpen, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { CircleCheck, Download, FolderOpen, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useEffect } from "react";
 import { useOverlayLayer } from "../lib/overlay";
 import type { UpdatesApi } from "../lib/updateClient";
@@ -96,7 +96,8 @@ export function UpdateNotification({ api, visible }: { api: UpdatesApi; visible:
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 id="update-notification-title" className="text-[15px] font-semibold leading-snug">
-            {complete ? "✓ Güncelleme İndirildi" : "🚀 Yeni Güncelleme Var!"}
+            {complete ? <CircleCheck size={15} className="mr-1 inline" aria-hidden /> : <Download size={15} className="mr-1 inline" aria-hidden />}
+            {complete ? "Güncelleme İndirildi" : "Yeni Güncelleme Var!"}
           </h2>
           <p className="mt-2 text-[12px] leading-relaxed text-inkmuted">
             Cracknostu'nun yeni sürümü yayınlandı. Şimdi indirmek ister misiniz?

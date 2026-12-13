@@ -613,7 +613,7 @@ export function ExtensionsPanel({
         <ShieldCheck size={11} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent/80" />
         <span>
           Chrome uzantıları (.crx) gerçek Chromium motorunda, sayfaların açıldığı oturumda
-          çalışır. Mağaza sayfasındaki <strong className="font-semibold text-ink">⚡
+          çalışır. Mağaza sayfasındaki <strong className="font-semibold text-ink">
           Cracknostu'ya İndir</strong> düğmesiyle kurulur; kurulduktan sonra açık sekmeyi
           yenile (Ctrl+R) yeterli.
         </span>

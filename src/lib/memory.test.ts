@@ -11,6 +11,8 @@ import {
   normalizeSleepAfter,
   shouldHibernate,
   sleepAfterLabel,
+  exceedsTabRamLimit,
+  normalizeTabRamLimit,
 } from "./memory.ts";
 
 const base = {
@@ -102,4 +104,20 @@ test("uyutulabilir adres: tek bir siteye özel değil, tüm alan adları", () =>
       url,
     );
   }
+});
+
+
+test("RAM sınırı: geçerli seçenekler ve görünür/etkin/medya koruması", () => {
+  const metric = { memoryMB: 513, audible: false, sleeping: false, visible: false };
+  assert.equal(normalizeTabRamLimit("512"), 512);
+  assert.equal(normalizeTabRamLimit(300), 0);
+  assert.equal(exceedsTabRamLimit(512, base, metric), true);
+  assert.equal(exceedsTabRamLimit(0, base, metric), false);
+  assert.equal(exceedsTabRamLimit(512, base, { ...metric, memoryMB: 512 }), false);
+  assert.equal(exceedsTabRamLimit(512, { ...base, visible: true }, metric), false);
+  assert.equal(exceedsTabRamLimit(512, { ...base, active: true }, metric), false);
+  assert.equal(exceedsTabRamLimit(512, { ...base, loading: true }, metric), false);
+  assert.equal(exceedsTabRamLimit(512, base, { ...metric, visible: true }), false);
+  assert.equal(exceedsTabRamLimit(512, base, { ...metric, audible: true }), false);
+  assert.equal(exceedsTabRamLimit(512, base, { ...metric, memoryMB: NaN }), false);
 });

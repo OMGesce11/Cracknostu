@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** ar — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ar: Messages = {
+  "tabStatus.ramLimit": "الحد الأقصى للذاكرة لكل علامة تبويب",
+  "tabStatus.ramOff": "إيقاف",
+  "tabStatus.ramSlept": "تجاوز الحد — تم تعليق علامة التبويب",
+  "app.homePage": "الرئيسية",
   ...en,
-  "language.button": "🌐 25 لغة",
+  "language.button": "25 لغة",
   "language.search": "ابحث عن لغة…",
   "common.close": "إغلاق",
   "common.cancel": "إلغاء",
@@ -102,7 +106,7 @@ const ar: Messages = {
   "home.torWindow": "نافذة Tor",
   "home.torBody": "توجّه هذه النافذة حركة المرور عبر شبكة Tor ولا تحفظ السجل. تبقى ملفات تعريف الارتباط معزولة تمامًا في الذاكرة.",
   "home.torMissing": "لم يتم العثور على خدمة Tor على المنفذين 9050/9150. ثبّت Tor Browser وافتحه مرة واحدة.",
-  "home.torDownload": "⬇ تنزيل Tor",
+  "home.torDownload": "تنزيل Tor",
   "home.blur": "الضبابية",
   "home.dim": "التعتيم",
 };

@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** hi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const hi: Messages = {
+  "tabStatus.ramLimit": "प्रति टैब अधिकतम RAM सीमा",
+  "tabStatus.ramOff": "बंद",
+  "tabStatus.ramSlept": "सीमा पार — स्लीप मोड में",
+  "app.homePage": "होम",
   ...en,
-  "language.button": "🌐 25 भाषाएँ",
+  "language.button": "25 भाषाएँ",
   "language.search": "भाषा खोजें…",
   "common.close": "बंद करें",
   "common.cancel": "रद्द करें",
@@ -95,7 +99,7 @@ const hi: Messages = {
   "toolbar.cobrowse": "साझा सत्र",
   "home.defaultLayout": "डिफ़ॉल्ट स्थिति पर लौटाएँ",
   "home.torWindow": "Tor विंडो",
-  "home.torDownload": "⬇ Tor डाउनलोड करें",
+  "home.torDownload": "Tor डाउनलोड करें",
   "home.blur": "धुंधलापन",
   "home.dim": "गहराई",
 };

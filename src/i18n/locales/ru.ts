@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** ru — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ru: Messages = {
+  "tabStatus.ramLimit": "Максимум RAM на вкладку",
+  "tabStatus.ramOff": "Выключено",
+  "tabStatus.ramSlept": "Лимит превышен — вкладка в спящем режиме",
+  "app.homePage": "Главная",
   ...en,
-  "language.button": "🌐 25 языков",
+  "language.button": "25 языков",
   "language.search": "Поиск языка…",
   "common.close": "Закрыть",
   "common.cancel": "Отмена",
@@ -102,7 +106,7 @@ const ru: Messages = {
   "home.torWindow": "Окно Tor",
   "home.torBody": "Это окно направляет трафик через сеть Tor и не сохраняет историю. Файлы cookie полностью изолированы в памяти.",
   "home.torMissing": "Служба Tor не найдена на портах 9050/9150. Установите Tor Browser и откройте его один раз.",
-  "home.torDownload": "⬇ Скачать Tor",
+  "home.torDownload": "Скачать Tor",
   "home.blur": "Размытие",
   "home.dim": "Затемнение",
 };

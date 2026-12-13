@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** el — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const el: Messages = {
+  "tabStatus.ramLimit": "Μέγιστη μνήμη RAM ανά καρτέλα",
+  "tabStatus.ramOff": "Απενεργοποίηση",
+  "tabStatus.ramSlept": "Υπέρβαση ορίου — σε αναστολή",
+  "app.homePage": "Αρχική",
   ...en,
-  "language.button": "🌐 25 γλώσσες",
+  "language.button": "25 γλώσσες",
   "language.search": "Αναζήτηση γλώσσας…",
   "common.close": "Κλείσιμο",
   "common.cancel": "Άκυρο",
@@ -95,7 +99,7 @@ const el: Messages = {
   "toolbar.cobrowse": "Κοινή συνεδρία",
   "home.defaultLayout": "Επαναφορά προεπιλεγμένων θέσεων",
   "home.torWindow": "Παράθυρο Tor",
-  "home.torDownload": "⬇ Λήψη Tor",
+  "home.torDownload": "Λήψη Tor",
   "home.blur": "Θόλωση",
   "home.dim": "Σκίαση",
 };

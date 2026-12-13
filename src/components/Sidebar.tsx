@@ -1,5 +1,6 @@
 import {
   House,
+  Activity,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -118,7 +119,7 @@ export function Sidebar({
             collapsed ? "w-8 justify-center" : "gap-1.5 px-2",
           )}
         >
-          <span aria-hidden className="text-[calc(13px*var(--cn-text))] leading-none">📊</span>
+          <Activity size={15} strokeWidth={1.5} aria-hidden />
           {!collapsed && (
             <span className="whitespace-nowrap text-[calc(10px*var(--cn-text))] font-medium">{t("app.tabStatus")}</span>
           )}

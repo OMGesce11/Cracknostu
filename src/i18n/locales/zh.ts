@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** zh — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const zh: Messages = {
+  "tabStatus.ramLimit": "每个标签页的最大内存",
+  "tabStatus.ramOff": "关闭",
+  "tabStatus.ramSlept": "已超出限制 — 已休眠",
+  "app.homePage": "主页",
   ...en,
-  "language.button": "🌐 25 种语言",
+  "language.button": "25 种语言",
   "language.search": "搜索语言…",
   "common.close": "关闭",
   "common.cancel": "取消",
@@ -102,7 +106,7 @@ const zh: Messages = {
   "home.torWindow": "Tor 窗口",
   "home.torBody": "此窗口通过 Tor 网络发送流量，不保存历史记录。Cookie 完全隔离在内存中。",
   "home.torMissing": "在 9050/9150 端口未找到 Tor 服务。请安装 Tor Browser 并打开一次。",
-  "home.torDownload": "⬇ 下载 Tor",
+  "home.torDownload": "下载 Tor",
   "home.blur": "模糊",
   "home.dim": "变暗",
 };

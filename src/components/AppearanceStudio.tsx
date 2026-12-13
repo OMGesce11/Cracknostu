@@ -1,4 +1,4 @@
-import { ImagePlus, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Upload, Wallpaper } from "lucide-react";
+import { Globe2, Hand, ImagePlus, MousePointer2, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Upload, Wallpaper } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ADVANCED_SPECS,
@@ -161,6 +161,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
       <div role="tablist" aria-label="Kişiselleştirme sekmeleri" className="grid grid-cols-2 gap-1">
         {APPEARANCE_TABS.map((item) => {
           const active = tab === item.id;
+          const TabIcon = { themes: Palette, type: Type, background: Wallpaper, ui: SlidersHorizontal }[item.id];
           return (
             <button
               key={item.id}
@@ -177,9 +178,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
               )}
             >
               <span className="flex w-full items-center gap-1">
-                <span aria-hidden className="text-[calc(11px*var(--cn-text))]">
-                  {item.icon}
-                </span>
+                <TabIcon size={12} strokeWidth={1.5} aria-hidden />
                 <span
                   className={cn(
                     "min-w-0 flex-1 truncate text-[calc(10.5px*var(--cn-text))] font-semibold",
@@ -662,9 +661,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
                         style={{ cursor: item.css }}
                       />
                     ) : (
-                      <span className="text-[15px] leading-none" aria-hidden>
-                        {item.id === "pointer" ? "☝" : "↖"}
-                      </span>
+                      item.id === "pointer" ? <Hand size={15} strokeWidth={1.5} aria-hidden /> : <MousePointer2 size={15} strokeWidth={1.5} aria-hidden />
                     )}
                   </span>
                   <span className="w-full truncate text-[calc(9px*var(--cn-text))] font-medium">{item.label}</span>
@@ -703,7 +700,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
               onClick={() => void exploreCursors()}
               className="flex items-center gap-1.5 rounded-lg bg-ink/6 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-ink/10"
             >
-              🌐 Ücretsiz İmleç Keşfet
+              <Globe2 size={12} strokeWidth={1.5} aria-hidden /> Ücretsiz İmleç Keşfet
             </button>
             <button
               type="button"
@@ -711,7 +708,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
               onClick={() => void exploreCursors("https://www.sweezy-cursors.com/")}
               className="rounded-lg bg-ink/6 px-2 py-1.5 text-[calc(10.5px*var(--cn-text))] font-medium text-ink transition-colors hover:bg-ink/10"
             >
-              ✨ Sweezy
+              <Sparkles size={12} strokeWidth={1.5} className="mr-1 inline" aria-hidden /> Sweezy
             </button>
             {appearance.cursorFile ? (
               <button

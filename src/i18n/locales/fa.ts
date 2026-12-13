@@ -3,8 +3,12 @@ import type { Messages } from "../types";
 
 /** fa — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const fa: Messages = {
+  "tabStatus.ramLimit": "حداکثر حافظه برای هر زبانه",
+  "tabStatus.ramOff": "خاموش",
+  "tabStatus.ramSlept": "از حد گذشت — به خواب رفت",
+  "app.homePage": "خانه",
   ...en,
-  "language.button": "🌐 ۲۵ زبان",
+  "language.button": "۲۵ زبان",
   "language.search": "جستجوی زبان…",
   "common.close": "بستن",
   "common.cancel": "لغو",
@@ -95,7 +99,7 @@ const fa: Messages = {
   "toolbar.cobrowse": "نشست مشترک",
   "home.defaultLayout": "بازنشانی موقعیت‌ها",
   "home.torWindow": "پنجره Tor",
-  "home.torDownload": "⬇ دانلود Tor",
+  "home.torDownload": "دانلود Tor",
   "home.blur": "تاری",
   "home.dim": "تیره‌سازی",
 };

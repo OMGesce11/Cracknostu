@@ -11,6 +11,9 @@ type TabStatusDialogProps = {
   activeId: string;
   onMetrics: (label: string) => Promise<TabMetrics[]>;
   onClose: () => void;
+  ramLimit: number;
+  ramSlept: Record<string, boolean>;
+  onRamLimit: (value: number) => void;
 };
 
 /**
@@ -20,7 +23,7 @@ type TabStatusDialogProps = {
  * `getProcessMemoryInfo`) alınır; RAM (MB), ses çalıyor/kapalı ve uyku durumu
  * tek listede görünür. Panel açıkken 2 saniyede bir tazelenir.
  */
-export function TabStatusDialog({ tabs, activeId, onMetrics, onClose }: TabStatusDialogProps) {
+export function TabStatusDialog({ tabs, activeId, onMetrics, onClose, ramLimit, ramSlept, onRamLimit }: TabStatusDialogProps) {
   const { t } = useI18n();
   useOverlayLayer("tab-status", true);
   const [metrics, setMetrics] = useState<Record<string, TabMetrics>>({});
@@ -79,7 +82,7 @@ export function TabStatusDialog({ tabs, activeId, onMetrics, onClose }: TabStatu
             <Activity size={15} strokeWidth={1.6} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-[calc(12.5px*var(--cn-text))] font-semibold text-ink">📊 {t("app.tabStatus")}</h2>
+            <h2 className="text-[calc(12.5px*var(--cn-text))] font-semibold text-ink">{t("app.tabStatus")}</h2>
             <p className="text-[calc(9.5px*var(--cn-text))] text-inkmuted">
               {tabs.length} sekme · toplam {Math.round(totalMB)} MB
               {updatedAt ? ` · ${new Date(updatedAt).toLocaleTimeString("tr-TR")}` : ""}
@@ -105,6 +108,14 @@ export function TabStatusDialog({ tabs, activeId, onMetrics, onClose }: TabStatu
           </button>
         </header>
 
+        <label className="flex items-center justify-between gap-3 border-b border-line/70 px-3 py-2 text-[calc(10.5px*var(--cn-text))] text-ink">
+          <span>{t("tabStatus.ramLimit")}</span>
+          <select value={ramLimit} onChange={(event) => onRamLimit(Number(event.target.value))} className="rounded-lg bg-surface px-2 py-1 text-ink ring-1 ring-ink/10">
+            <option value={0}>{t("tabStatus.ramOff")}</option>
+            <option value={256}>256 MB</option><option value={512}>512 MB</option>
+            <option value={1024}>1 GB</option><option value={2048}>2 GB</option>
+          </select>
+        </label>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
           {tabs.map((tab) => {
             const item = metrics[tab.label];
@@ -129,7 +140,7 @@ export function TabStatusDialog({ tabs, activeId, onMetrics, onClose }: TabStatu
                     {measuring
                       ? "Ölçülüyor…"
                       : sleeping
-                        ? "Uyuyor — bellekten boşaltıldı"
+                        ? (ramSlept[tab.label] ? t("tabStatus.ramSlept") : "Uyuyor — bellekten boşaltıldı")
                         : memory > 0
                           ? `${Math.round(memory)} MB RAM`
                           : "Bellek ölçülemedi"}
