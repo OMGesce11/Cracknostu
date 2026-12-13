@@ -244,6 +244,7 @@ const networkShield = createNetworkShield({
   loadPaused: () => util.readJson(shieldPausePath, {}),
   savePaused: (value) => util.writeJson(shieldPausePath, value),
   extensionRules: (details) => extensionRuleMatcher?.(details) ?? null,
+  onChange: queueShieldUpdate,
 });
 
 // Created only for the persistent shared tab session, never private/Tor sessions.
@@ -315,7 +316,7 @@ const updater = createUpdater({
   reveal: (file) => shell.showItemInFolder(file),
 });
 
-const tabBundleFor = (url) => {
+const tabBundleFor = (url, { ghosteryManaged = false } = {}) => {
   const vaultUrl = (() => {
     const id = vault.idForUrl(url);
     return id ? vault.pageUrl(id) : null;
@@ -323,7 +324,7 @@ const tabBundleFor = (url) => {
 
   if (isVaultUrl(url) || /^chrome-extension:/.test(url)) return { scripts: [], extensions: [] };
   const youtube = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(String(url || ""));
-  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube });
+  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube, ghosteryManaged });
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
   // İmleç galerileri: kartların yanına "⚡ Cracknostu İmleci Yap" eklenir.
   try {
@@ -1457,6 +1458,22 @@ function addListener(webContents, event, key, target) {
 
 function removeListener(webContents, event, key) {
   listeners.delete(`${webContents.id}:${key}:${event}`);
+}
+
+// High-volume request bursts coalesce to one UI refresh per tab every 100 ms.
+const shieldUpdateTimers = new Map();
+function queueShieldUpdate(id) {
+  if (!id || shieldUpdateTimers.has(id)) return;
+  const timer = setTimeout(() => {
+    shieldUpdateTimers.delete(id);
+    const contents = webContents.fromId?.(id);
+    if (!contents || contents.isDestroyed?.()) return;
+    const entry = entryForContents(contents);
+    const label = entry?.tabs?.labelOf(contents);
+    if (entry && label) emit("shield-changed", { label }, entry.label);
+  }, 100);
+  timer.unref?.();
+  shieldUpdateTimers.set(id, timer);
 }
 
 /** Bir olayı dinleyen arayüzlere gönderir (isteğe bağlı pencere etiketi). */
@@ -3125,7 +3142,9 @@ const COMMANDS = {
     const enabled = Boolean(args?.enabled);
     const entry = requireWindow(event);
     networkShield.setPaused(entry.tabs.webContentsOf(label), !enabled);
-    if (entry.session === sharedSessionRef) await sharedAdblock?.setEnabled(enabled);
+    // Enabling a site while the full preset is loading waits for its preload
+    // and IPC handlers before the caller reloads; other sites remain enabled.
+    if (enabled && entry.session === sharedSessionRef) await sharedAdblock?.start();
     await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${!enabled});`, 1200);
     return COMMANDS.shield_status(event, args);
   },
@@ -3737,7 +3756,7 @@ ipcMain.handle("cn:invoke", async (event, command, args) => {
 /** Sekme ön yüklemesi için belge başı betik paketi (senkron, hızlı). */
 ipcMain.on("cn:tab-bundle", (event, payload) => {
   try {
-    const bundle = tabBundleFor(String(payload?.url || ""));
+    const bundle = tabBundleFor(String(payload?.url || ""), { ghosteryManaged: Boolean(sharedSessionRef && event.sender?.session === sharedSessionRef && sharedAdblock?.isFullEnabled()) });
     event.returnValue = { scripts: bundle.scripts, extensions: bundle.extensions };
   } catch {
     event.returnValue = { scripts: [], extensions: [] };

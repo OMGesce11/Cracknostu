@@ -26,6 +26,9 @@
   // Başlangıç betiği sayfayı **asla** bozmaz: tüm gövde korunur.
   try {
   var PAUSE_KEY = "__cn_shield_paused__";
+  // Electron's shared Ghostery session supplies its own YouTube filters.
+  // Tauri and isolated sessions retain the existing local fallback.
+  var ghosteryManaged = false; /*__CN_GHOSTERY_MANAGED__*/
 
   function siteHost() {
     try {
@@ -139,7 +142,7 @@
    * YouTube'da ağ isteği kesilmez; DOM kozmetiği etkilenmez.
    */
   function blockedBy(value, network) {
-    if (paused) return false;
+    if (paused || (ghosteryManaged && isYoutubePage())) return false;
     var host = hostOf(value);
     // İçerik/medya API'leri ve akış dosyaları hiçbir zaman engellenmez.
     if (isProtected(host)) return false;
@@ -235,7 +238,7 @@
   ].join(",");
 
   function cosmeticOn() {
-    return !paused;
+    return !paused && !(ghosteryManaged && isYoutubePage());
   }
 
   function installCosmetic() {
@@ -297,7 +300,7 @@
 
   /* Only act inside an explicitly ad-showing YouTube player. Never seek
    * normal videos, live/unknown-duration streams, or a paused shield. */
-  if (isYoutubePage()) {
+  if (isYoutubePage() && !ghosteryManaged) {
     var adCheckTimer = 0;
     function skipYoutubeAd() {
       adCheckTimer = 0;

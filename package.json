@@ -60,7 +60,7 @@
     "test:mobile": "node scripts/test-mobile-layout.mjs",
     "test:split-unlimited": "node scripts/test-split-unlimited.mjs",
     "test:archive": "node scripts/test-archive.mjs",
-    "test:shield": "node scripts/test-shield.mjs && node scripts/test-shield-toggle.mjs",
+    "test:shield": "node scripts/test-shield.mjs && node scripts/test-shield-toggle.mjs && node scripts/test-shield-live.mjs",
     "test:pause": "node scripts/test-media-pause.mjs",
     "test:hardening": "node scripts/test-hardening.mjs",
     "test:bridge-ext": "node scripts/test-chrome-bridge.mjs",

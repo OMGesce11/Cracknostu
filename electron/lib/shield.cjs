@@ -12,30 +12,19 @@ function isYoutubePage(raw) {
   } catch { return false; }
 }
 
-/** Only explicit YouTube advertising and telemetry paths are blocked. */
-function youtubeAdCategory(raw) {
-  try {
-    const url = new URL(raw);
-    const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    if (!["http:", "https:"].includes(url.protocol)) return null;
-    if (isHost(host, "doubleclick.net")) return "reklam";
-    if (isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com") || host === "youtubei.googleapis.com") {
-      if (/^\/(?:pagead(?:\/|$)|api\/stats\/(?:ads|atr|qoe)(?:\/|$)|ptracking(?:\/|$)|get_midroll_info(?:\/|$)|youtubei\/v1\/(?:log_event|player\/ad_break)(?:\/|$))/.test(url.pathname)) return "reklam";
-    }
-  } catch { /* Invalid URLs are not classified as ads. */ }
-  return null;
-}
-
-/** Media/CDN and non-ad YouTube requests bypass the built-in and Ghostery lists.
- * Vault isolation and explicit user extension rules still take precedence. */
+/** Protect the media CDN and player configuration without exempting the
+ * rest of YouTube from the full filter engine. */
 function isYoutubePlaybackRequest(raw) {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:") return false;
     const host = url.hostname.toLowerCase().replace(/\.$/, "");
     if (isHost(host, "googlevideo.com") || isHost(host, "ytimg.com")) return true;
-    if (host === "youtubei.googleapis.com") return url.pathname === "/youtubei/v1/player";
-    return (isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com")) && !youtubeAdCategory(raw);
+    const playerHost = isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com") || host === "youtubei.googleapis.com";
+    if (!playerHost) return false;
+    if (/^\/youtubei\/v1\/player\/ad_break(?:\/|$)/.test(url.pathname)) return false;
+    return /^\/youtubei\/v1\/player(?:\/|$)/.test(url.pathname) ||
+      ((isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com")) && /^\/s\/player\//.test(url.pathname));
   } catch { return false; }
 }
 
@@ -69,7 +58,7 @@ function categoryForRequest(raw, type = "other", page = "") {
 }
 
 /** Oturum başına tek webRequest dinleyicisi; tüm frame/worker kaynakları kapsanır. */
-function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, extensionRules = null } = {}) {
+function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, extensionRules = null, onChange = () => {} } = {}) {
   const installed = new WeakSet();
   const paused = new Set(Object.entries(loadPaused()).filter(([, value]) => value).map(([host]) => host));
   const counters = new Map();
@@ -98,6 +87,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
     const host = site(raw);
     if (state.byHost.size < 128 || state.byHost.has(host)) state.byHost.set(host, (state.byHost.get(host) || 0) + 1);
     counters.set(id, state);
+    try { onChange(id); } catch { /* reporting must never affect filtering */ }
   }
   function observe(wc) {
     if (observed.has(wc)) return;
@@ -105,7 +95,11 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
     wc.on("did-start-navigation", (_event, url, inPlace, mainFrame) => {
       if (!mainFrame) return;
       hosts.set(wc.id, url);
-      if (!inPlace) counters.delete(wc.id);
+      if (!inPlace) {
+        counters.delete(wc.id);
+        seenRequests.delete(wc.id);
+        try { onChange(wc.id); } catch { /* ignore */ }
+      }
     });
     wc.once("destroyed", () => { counters.delete(wc.id); hosts.delete(wc.id); seenRequests.delete(wc.id); });
   }
@@ -135,14 +129,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
         return callback({ cancel: true });
       }
       if (extension?.redirectURL) return callback({ redirectURL: extension.redirectURL });
-      // Known advertising endpoints on YouTube remain blocked, independently
-      // of remote filter list availability. Media hosts are always exempt.
       const youtubeContext = [page, origin, details.referrer, details.initiator, details.url].some(isYoutubePage);
-      const youtubeAd = youtubeContext && details.resourceType !== "mainFrame" ? youtubeAdCategory(details.url) : null;
-      if (youtubeAd) {
-        record(details.webContentsId, details.url, youtubeAd, details.id);
-        return callback({ cancel: true }, true);
-      }
       if (isYoutubePlaybackRequest(details.url)) return callback({ cancel: false }, true);
       const category = categoryForRequest(details.url, details.resourceType, page);
       // Other third-party resources keep their existing Ghostery policy;
@@ -170,6 +157,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
     if (!host) return;
     if (value) paused.add(host); else paused.delete(host);
     savePaused(Object.fromEntries([...paused].map((key) => [key, true])));
+    try { onChange(wc?.id); } catch { /* ignore */ }
   }
   function snapshot(wc) {
     const state = counters.get(wc?.id);

@@ -81,8 +81,8 @@ check("ağ: youtube oynatma isteği geçer", (await decision("https://rr3---sn-a
 // Yerleşik kalkan YouTube kararını Ghostery'ye bırakır.
 const youtubeContents = { id: 11, getURL: () => "https://www.youtube.com/watch?v=abc", session: fakeSession };
 check(
-  "ağ: YouTube reklam uç noktası engellenir",
-  (await decision("https://ad.doubleclick.net/ddm/ad.js", "script", youtubeContents)).cancel === true,
+  "ağ: YouTube reklam kararı Ghostery’ye bırakılır",
+  (await decision("https://ad.doubleclick.net/ddm/ad.js", "script", youtubeContents)).cancel === false,
 );
 check(
   "kalkan: YouTube'da ağ katmanı serbest, DOM kozmetiği sürer",

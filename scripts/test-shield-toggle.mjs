@@ -16,6 +16,7 @@ const virtual = {
   `,
   bridge: `
     export const isTauriRuntime = true;
+    export const onEvent = () => () => {};
     export const reloadTabWebview = async label => { globalThis.__shieldTest.reloads.push(label); };
   `,
   shield: `
