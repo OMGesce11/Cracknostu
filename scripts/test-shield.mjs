@@ -78,6 +78,20 @@ check("ağ: reklam isteği iptal edilir", (await decision("https://ad.doubleclic
 check("ağ: normal istek geçer", (await decision("https://example.com/app.js")).cancel === false);
 check("ağ: youtube oynatma isteği geçer", (await decision("https://rr3---sn-abc.googlevideo.com/videoplayback?itag=137&source=youtube", "media")).cancel === false);
 
+// Anti-adblock: YouTube sayfasında reklam isteği iptal edilmemeli. Aksi hâlde
+// YouTube "Reklam engelleyiciler…" uyarısını açıyor; temizlik MAIN-world
+// `youtube_ads.js` betiğinde yapılır.
+const youtubeContents = { id: 11, getURL: () => "https://www.youtube.com/watch?v=abc", session: fakeSession };
+check(
+  "ağ: YouTube reklam isteği anti-adblock için iptal edilmez",
+  (await decision("https://ad.doubleclick.net/ddm/ad.js", "script", youtubeContents)).cancel === false,
+);
+check(
+  "kalkan: YouTube'da ağ katmanı serbest, DOM kozmetiği sürer",
+  fs.readFileSync(path.join(root, "src-tauri", "scripts", "shield_guard.js"), "utf8").includes("blockedBy(url, true)") &&
+  fs.readFileSync(path.join(root, "src-tauri", "scripts", "shield_guard.js"), "utf8").includes("isYoutubePage()"),
+);
+
 const pausedContents = { id: 9, getURL: () => "https://haber.test/", session: fakeSession };
 await decision("https://haber.test/", "mainFrame", pausedContents);
 shield.setPaused(pausedContents, true);

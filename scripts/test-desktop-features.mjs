@@ -181,8 +181,24 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   check("oynatıcı: DOM özniteliğiyle istek", ytScript.includes("data-cn-ytdlp-request"));
   check("reklam: atla düğmesi + reklam süresini bitir", adsScript.includes("ytp-ad-skip-button") && adsScript.includes("video.currentTime"));
   check("reklam: içerik videosuna dokunmaz", !adsScript.includes("setSuspended"));
-  check("kalkan: orta-reklam planlayıcısı engellenir", shield.includes("get_midroll_info"));
+  check("kalkan: orta-reklam planlayıcısı sınıflandırılır", shield.includes("get_midroll_info"));
   check("kalkan: ad_break uç noktası", shield.includes("ad_break"));
+  check(
+    "reklam: oynatıcı yanıtı MAIN world'de temizlenir",
+    ["adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams", "XMLHttpRequest", "JSON.parse"].every((token) => adsScript.includes(token)),
+  );
+  check(
+    "reklam: anti-adblock katmanı kaldırılır ve oynatıcı sürer",
+    adsScript.includes("ytd-enforcement-message-view-model") && adsScript.includes("playVideo"),
+  );
+  check(
+    "kalkan: YouTube'da ağ isteği kesilmez (anti-adblock)",
+    shield.includes("isYoutubePage(page)") && shield.includes("callback({ cancel: false })"),
+  );
+  check(
+    "enjeksiyon: Tauri de YouTube betiğini yükler",
+    read("src-tauri", "src", "browser.rs").includes("youtube_ads.js"),
+  );
 
   // Görünürlük sözleşmeleri: parçalar yalnız kod düzeyinde değil, arayüzde.
   const tabStrip = read("src", "components", "TabStrip.tsx");
@@ -243,7 +259,8 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
     main.includes("session: sharedTabSession()") &&
       main.includes('popup.loadURL(url)') &&
       main.includes('panel.loadURL(url)') &&
-      main.includes('popup.webContents.once("did-finish-load", showPopup)'),
+      main.includes('popup.webContents.once("did-finish-load", revealAfterMeasure)') &&
+      main.includes('backgroundColor: "#111622"'),
   );
   check(
     "imleç: galeri betiği + güvenli köprü",

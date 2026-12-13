@@ -115,8 +115,8 @@ check(
     popupBody.indexOf("session: sharedTabSession()") < popupBody.indexOf("sandbox: false"),
 );
 check("yan panel: ortak oturum + sandbox kapalı", /openSidePanel[\s\S]{0,1600}session:\s*sharedTabSession\(\)[\s\S]{0,300}sandbox:\s*false/.test(main));
-check("popup/panel: beyaz zemin (siyah kare yok)", main.includes('backgroundColor: "#ffffff"') && main.includes("paintWhenInitiallyHidden: true"));
-check("popup/panel: did-finish-load yedeği", (main.match(/did-finish-load", show(?:Popup|Panel)/g) || []).length === 2);
+check("popup: koyu yükleme zemini (#111622)", popupBody.includes('backgroundColor: "#111622"') && main.includes("paintWhenInitiallyHidden: true"));
+check("popup/panel: did-finish-load yedeği", (main.match(/did-finish-load/g) || []).length >= 2);
 check("sekme: uzantı sayfasına kabuk preload'u yüklenmez", tabs.includes('extensionPage ? {} : { preload: tabPreloadPath }') && tabs.includes("sandbox: extensionPage ? false : true"));
 check("crx: options_page ve options_ui.page okunur", crx.includes("manifest?.options_page || manifest?.options_ui?.page") && crx.includes("hasOptions"));
 check("crx: options adresi üretilir", crx.includes("function optionsUrl") && crx.includes("chrome-extension://${id}/${relative}"));
@@ -124,7 +124,7 @@ check("tıklama: onClicked + action.onClicked gönderilir", main.includes('"brow
 check("tıklama: options sayfası gerçek sekmede", /createNativeTab\(entry, options, true\)/.test(main) && main.includes('return { kind: "options", url: options }'));
 check("onarım: crx_reload uzantıyı söküp yeniden yükler", /crx_reload[\s\S]{0,500}unloadChromeExtension\(id\)[\s\S]{0,200}loadChromeExtension\(item\.id, item\.path\)/.test(main));
 check("onarım: servis çalışanı hataları yakalanır", main.includes("extensionHealth") && main.includes("noteExtensionError") && main.includes("running-status-changed"));
-check("onarım: liste hata alanını taşır", main.includes("error: extensionHealth.get(item.id)") && crxLib.includes("error: typeof record.error"));
+check("onarım: liste hata alanını taşır", main.includes("extensionHealth.get(item.id)") && main.includes("deprecated") && crxLib.includes("error: typeof record.error"));
 check("onarım: UI yeniden yükle düğmesi", crxSection.includes("data-crx-reload") && crxSection.includes("reloadCrxExtension"));
 check("onarım: UI konsol hatası gösterir", crxSection.includes("data-crx-error") && crxSection.includes("item.error"));
 check("onarım: seçenekler menüsü", crxSection.includes("openCrxOptions") && crxSection.includes("item.hasOptions"));

@@ -255,6 +255,21 @@
     }
   }
 
+  /**
+   * YouTube sayfası mı? YouTube reklam istekleri `cancel` edilince anti-adblock
+   * uyarısı açılıyor. Bu sayfada yalnızca **ağ katmanı** serbest bırakılır;
+   * yanıt `youtube_ads.js` içinde temizlenir. Diğer sitelerde engelleme sürer.
+   */
+  function isYoutubePage() {
+    var host = hostOf(location.href);
+    return (
+      host === "youtube.com" ||
+      host === "youtube-nocookie.com" ||
+      host.slice(-12) === ".youtube.com" ||
+      host.slice(-21) === ".youtube-nocookie.com"
+    );
+  }
+
   function heavyHost(value) {
     var host = hostOf(value);
     if (!host) return "";
@@ -313,7 +328,12 @@
     return false;
   }
 
-  /** İstek engellenmeli mi? Engellenirse sayaç artar. */
+  /** Ağ katmanı: YouTube'da reklam isteği kesilmez (anti-adblock). */
+  function shouldBlockNetwork(value) {
+    if (isYoutubePage()) return false;
+    return shouldBlock(value);
+  }
+
   function shouldBlock(value) {
     if (!settings.enabled || !settings.blockHeavy) return false;
     var raw = String(value || "");
@@ -516,7 +536,7 @@
       }
 
       // 1) Yalnızca reklam/izleyici istekleri ağa çıkmadan reddedilir.
-      if (url && shouldBlock(url)) return Promise.reject(blockedError(url));
+      if (url && shouldBlockNetwork(url)) return Promise.reject(blockedError(url));
 
       // 2) Önbellek yalnızca güvenli statiklerde ve **her zaman** ağa düşecek
       //    biçimde çalışır: bir aksaklık isteği asla bozmaz.
@@ -552,7 +572,7 @@
     try {
       window.XMLHttpRequest.prototype.open = function (method, url) {
         this.__cnTurboUrl = String(url || "");
-        this.__cnTurboBlocked = shouldBlock(this.__cnTurboUrl);
+        this.__cnTurboBlocked = shouldBlockNetwork(this.__cnTurboUrl);
         return openNative.apply(this, arguments);
       };
 
@@ -575,7 +595,7 @@
   if (navigator.sendBeacon) {
     var sendBeaconNative = navigator.sendBeacon.bind(navigator);
     navigator.sendBeacon = function (url, data) {
-      if (shouldBlock(url)) return false;
+      if (shouldBlockNetwork(url)) return false;
       return sendBeaconNative(url, data);
     };
   }

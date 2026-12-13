@@ -737,11 +737,6 @@ export function Toolbar({
           </div>
         )}
 
-        {/* Sabitlenmiş Chrome uzantıları: adres çubuğunun hemen sağı */}
-        <div className={cn("flex shrink-0 items-center", mobile && "hidden")}>
-          <PinnedExtensions />
-        </div>
-
         {/* Tarih: yüzen saatin üstünden kaldırıldı; araç çubuğunda,
             pencere başlığıyla çakışmayan sağ hizada bir etiket. */}
         {!mobile && <ToolbarDate className="mr-1" />}
@@ -1032,6 +1027,11 @@ export function Toolbar({
               onClose={() => setLayoutOpen(false)}
             />
           )}
+        </div>
+
+        {/* Sabitlenmiş Chrome uzantıları: yapboz düğmesinin hemen solunda */}
+        <div className={cn("flex shrink-0 items-center", mobile && "hidden")}>
+          <PinnedExtensions />
         </div>
 
         {/* Eklentiler (mobilde yok) */}

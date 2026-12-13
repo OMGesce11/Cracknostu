@@ -33,6 +33,7 @@ import {
   splitCrxByAccess,
   toggleCrxExtension,
   type CrxExtension,
+  type CrxPopupAnchor,
   type CrxProgress,
 } from "../lib/crx";
 import { cn } from "../lib/utils";
@@ -125,14 +126,14 @@ export function CrxSection({ onClose }: { onClose?: () => void }) {
 
   /**
    * Uzantıyı açar: Chrome sırası → `default_popup` → `side_panel` (sağdaki
-   * canlı yan panel) → `browserAction.onClicked` (uzantı kendi sekmesini
-   * açar). Hiçbiri yoksa kullanıcıya kısa bir açıklama gösterilir.
+   * canlı yan panel) → `browserAction.onClicked` → `options_page`. Son adım
+   * ana süreçte gerçek bir sekmede açılır; yanıltıcı hata metni gösterilmez.
    */
-  const open = useCallback((item: CrxExtension) => {
-    void clickCrxExtension(item.id).then((result) => {
-      if (result.kind === "none") setError(`${item.name} açılacak bir yüzey sunmuyor`);
-      else setError(null);
-    });
+  const open = useCallback((item: CrxExtension, anchor?: CrxPopupAnchor) => {
+    // Popup'sız uzantılarda `onClicked` + `options_page` akışı ana süreçte
+    // çözülür. Kullanıcıya "yüzey sunmuyor" gibi yanıltıcı bir hata
+    // göstermeyiz; gerçek kurulum hataları `apply`/`onCrxProgress` yolundan gelir.
+    void clickCrxExtension(item.id, anchor ?? null).then(() => setError(null));
   }, []);
 
   const openOptions = useCallback((item: CrxExtension) => {
@@ -334,7 +335,7 @@ type GroupProps = {
   menuFor: string | null;
   onMenu: (id: string | null) => void;
   onPin: (item: CrxExtension) => void;
-  onOpen: (item: CrxExtension) => void;
+  onOpen: (item: CrxExtension, anchor?: CrxPopupAnchor) => void;
   onOptions: (item: CrxExtension) => void;
   onReload: (item: CrxExtension) => void;
   onRemove: (item: CrxExtension) => void;
@@ -380,7 +381,15 @@ function CrxGroup({
               >
                 <button
                   type="button"
-                  onClick={() => onOpen(item)}
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onOpen(item, {
+                      x: rect.left,
+                      y: rect.top,
+                      width: rect.width,
+                      height: rect.height,
+                    });
+                  }}
                   title={
                     item.hasPopup
                       ? `${item.name} açılır penceresini aç`

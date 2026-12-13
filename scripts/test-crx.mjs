@@ -560,6 +560,31 @@ check("panel: Tam erişim başlığı", panel.includes('"Tam erişim"'));
 check("panel: Erişim isteği başlığı", panel.includes('"Erişim isteği"'));
 check("panel: Uzantıları yönet düğmesi", panel.includes("⚙ Uzantıları yönet"));
 check("panel: ⋮ menü (Kaldır/Seçenekler/Site erişimi)", panel.includes("Site erişimi") && panel.includes("Seçenekler") && panel.includes("Kaldır"));
+check("panel: popup'sız uzantıda yanıltıcı yüzey hatası yok", !panel.includes("açılacak bir yüzey sunmuyor"));
+
+// Popup görünümü: ikonun altında, içerik ölçüsünde, koyu yükleme zemini.
+const popupSource = fs.readFileSync(path.join(root, "electron", "main.cjs"), "utf8").replace(/\r\n/g, "\n");
+check("popup: ikonun sol kenarına hizalı", /wantedX\s*=\s*hasAnchor\s*\?\s*content\.x\s*\+\s*iconX/.test(popupSource));
+check(
+  "popup: 320×180–460×620 sınırları",
+  popupSource.includes("Math.min(460") &&
+    popupSource.includes("Math.max(320") &&
+    popupSource.includes("Math.min(620") &&
+    popupSource.includes("Math.max(180"),
+);
+check("popup: yükleme zemini koyu", popupSource.includes('backgroundColor: "#111622"'));
+check("popup: içerik ölçülüp sonra gösterilir", popupSource.includes("revealAfterMeasure") && popupSource.includes("did-finish-load"));
+check(
+  "popup'sız uzantı: 300 ms sonra options sekmesi",
+  popupSource.includes("util.delay(300)") &&
+    popupSource.includes("extensionOpenedSurface") &&
+    /const options\s*=\s*extensionOpenedSurface\s*\?\s*null\s*:\s*crxStore\.optionsUrl/.test(popupSource) &&
+    /createNativeTab\(entry, options, true\)/.test(popupSource),
+);
+check(
+  "uzantı hatası: deprecated konsol uyarısı filtrelenir",
+  popupSource.includes("isExtensionRuntimeError") && /deprecated/i.test(popupSource),
+);
 
 const extensionsPanel = fs.readFileSync(path.join(root, "src", "components", "ExtensionsPanel.tsx"), "utf8");
 check("panel başlığı: Uzantılar", extensionsPanel.includes(">Uzantılar<"));
@@ -572,6 +597,7 @@ const toolbar = fs.readFileSync(path.join(root, "src", "components", "Toolbar.ts
 const pinnedIndex = toolbar.indexOf("<PinnedExtensions />");
 const puzzleIndex = toolbar.indexOf("aria-label=\"Eklentiler\"");
 check("araç çubuğu: raptiye yapbozdan önce", pinnedIndex > 0 && pinnedIndex < puzzleIndex, `${pinnedIndex} < ${puzzleIndex}`);
+check("araç çubuğu: raptiyeli simgeler yapbozun hemen solunda", puzzleIndex - pinnedIndex < 500, `${pinnedIndex} → ${puzzleIndex}`);
 
 /* ------------------------------------------------------------------ */
 /* Rapor                                                               */

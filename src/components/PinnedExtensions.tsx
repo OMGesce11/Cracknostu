@@ -14,7 +14,7 @@ import { cn } from "../lib/utils";
 /**
  * Araç çubuğundaki sabitlenmiş uzantı simgeleri.
  *
- * Adres çubuğunun **hemen sağında**, yapboz (🧩) düğmesinin **solunda** durur.
+ * Araç çubuğunun sağ tarafında, yapboz (🧩) düğmesinin **hemen solunda** durur.
  * Tıklama Chrome sırasını izler: kendi açılır penceresi (`default_popup`),
  * sağdaki **canlı yan panel** (`side_panel.default_path`) veya
  * `browserAction.onClicked` (uzantı kendi sekmesini açar).

@@ -35,6 +35,22 @@
     }
   }
 
+  /**
+   * YouTube sayfası mı? Bu sayfada reklam isteklerini **ağ katmanında**
+   * durdurmak anti-adblock algılayıcısını tetikler; isteklerin geçmesine izin
+   * verilir, oynatıcı yanıtı `youtube_ads.js` tarafından temizlenir. DOM
+   * kozmetiği (reklam kutuları) aynen uygulanmaya devam eder.
+   */
+  function isYoutubePage() {
+    var host = siteHost();
+    return (
+      host === "youtube.com" ||
+      host === "youtube-nocookie.com" ||
+      host.slice(-12) === ".youtube.com" ||
+      host.slice(-21) === ".youtube-nocookie.com"
+    );
+  }
+
   function hostOf(value) {
     if (!value) return "";
     try {
@@ -105,8 +121,12 @@
     state.byHost[host] = (state.byHost[host] || 0) + 1;
   }
 
-  /** İstek engellenmeli mi? Engellenirse sayacı artırır. */
-  function blockedBy(value) {
+  /**
+   * İstek engellenmeli mi? Engellenirse sayacı artırır.
+   * `network` yalnızca fetch/XHR/beacon/WebSocket gibi ağ katmanı için true.
+   * YouTube'da ağ isteği kesilmez; DOM kozmetiği etkilenmez.
+   */
+  function blockedBy(value, network) {
     if (paused) return false;
     var host = hostOf(value);
     // İçerik/medya API'leri ve akış dosyaları hiçbir zaman engellenmez.
@@ -114,6 +134,7 @@
     if (isMediaUrl(value)) return false;
     var category = matchHost(host);
     if (!category) return false;
+    if (network && category !== "zararli" && isYoutubePage()) return false;
     record(host, category);
     return true;
   }
@@ -173,6 +194,7 @@
   var COSMETIC_SELECTORS = [
     "#masthead-ad",
     "#player-ads",
+    "ytd-enforcement-message-view-model",
     "#panels ytd-companion-slot-renderer",
     "ytd-display-ad-renderer",
     "ytd-promoted-sparkles-web-renderer",
@@ -212,7 +234,13 @@
         style = document.createElement("style");
         style.id = "cn-cosmetic-layer";
         style.setAttribute("data-cracknostu", "cosmetic");
-        style.textContent = COSMETIC_SELECTORS + "{display:none !important;}";
+        // `:has` ayrı kural: desteklemeyen motorlarda ana seçici listesi bozulmaz.
+        style.textContent =
+          COSMETIC_SELECTORS +
+          "{display:none !important;}" +
+          "tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)," +
+          "ytd-popup-container:has(ytd-enforcement-message-view-model)" +
+          "{display:none !important;}";
         (document.head || document.documentElement).appendChild(style);
       }
       style.disabled = !cosmeticOn();
@@ -261,7 +289,7 @@
     window.fetch = function (input) {
       try {
         var url = typeof input === "string" ? input : input && input.url;
-        if (url && blockedBy(url)) {
+        if (url && blockedBy(url, true)) {
           return Promise.reject(new TypeError("Cracknostu kalkanı engelledi: " + url));
         }
       } catch (error) {
@@ -276,7 +304,7 @@
     var nativeSend = window.XMLHttpRequest.prototype.send;
 
     window.XMLHttpRequest.prototype.open = function (method, url) {
-      if (url && blockedBy(url)) this.__cnBlocked = true;
+      if (url && blockedBy(url, true)) this.__cnBlocked = true;
       return nativeOpen.apply(this, arguments);
     };
 
@@ -296,7 +324,7 @@
   if (navigator.sendBeacon) {
     var nativeBeacon = navigator.sendBeacon.bind(navigator);
     navigator.sendBeacon = function (url, data) {
-      if (blockedBy(url)) return true;
+      if (blockedBy(url, true)) return true;
       return nativeBeacon(url, data);
     };
   }
@@ -304,7 +332,7 @@
   if (window.WebSocket) {
     var NativeWebSocket = window.WebSocket;
     var ShieldedWebSocket = function (url, protocols) {
-      if (blockedBy(url)) throw new DOMException("Cracknostu kalkanı engelledi", "SecurityError");
+      if (blockedBy(url, true)) throw new DOMException("Cracknostu kalkanı engelledi", "SecurityError");
       return protocols ? new NativeWebSocket(url, protocols) : new NativeWebSocket(url);
     };
     ShieldedWebSocket.prototype = NativeWebSocket.prototype;
@@ -314,7 +342,7 @@
   if (window.EventSource) {
     var NativeEventSource = window.EventSource;
     var ShieldedEventSource = function (url, config) {
-      if (blockedBy(url)) throw new DOMException("Cracknostu kalkanı engelledi", "SecurityError");
+      if (blockedBy(url, true)) throw new DOMException("Cracknostu kalkanı engelledi", "SecurityError");
       return new NativeEventSource(url, config);
     };
     ShieldedEventSource.prototype = NativeEventSource.prototype;

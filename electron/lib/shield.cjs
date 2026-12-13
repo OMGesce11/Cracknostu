@@ -5,6 +5,18 @@ const { isVaultUrl, idFromUrl } = require("./vault.cjs");
 
 const isHost = (host, suffix) => host === suffix || host.endsWith(`.${suffix}`);
 
+/**
+ * YouTube sayfası mı? Anti-adblock kararı için sayfanın kendisi aranır;
+ * reklam isteğinin alan adı değil. YouTube, reklam istekleri `cancel`
+ * edildiğinde bunu algılayıp "Reklam engelleyiciler…" uyarısını açıyor.
+ */
+function isYoutubePage(raw) {
+  try {
+    const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, "");
+    return isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com");
+  } catch { return false; }
+}
+
 /** Alan adı kadar tam yol da önemlidir: facebook.com'un kendisi engellenmez. */
 function categoryForRequest(raw, type = "other") {
   let url;
@@ -16,8 +28,8 @@ function categoryForRequest(raw, type = "other") {
   // Reklam alan adından gelen .mp4 dosyası içerik CDN'i gibi muaf tutulmaz.
   if (domain) return domain;
   if (isHost(host, "facebook.com") && /^\/tr\/?$/i.test(url.pathname)) return "izleyici";
-  // YouTube: reklam uç noktaları. Oynatıcı/akış uç noktaları **korunur**;
-  // yalnızca reklam istekleri ve orta-rule reklam planlayıcısı kesilir.
+  // YouTube: reklam uç noktaları sınıflandırılır. Ağ katmanı bu istekleri
+  // **iptal etmez** (anti-adblock); MAIN-world betiği yanıtı temizler.
   if (isHost(host, "youtube.com")) {
     if (/^\/(?:pagead\/|api\/stats\/(?:ads|atr)|ptracking(?:\/|$)|get_midroll_info|api\/stats\/qoe)/.test(url.pathname)) {
       return "reklam";
@@ -93,6 +105,13 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
         }
         if (extension?.redirectURL) return callback({ redirectURL: extension.redirectURL });
         const category = categoryForRequest(details.url, details.resourceType);
+        // YouTube'da reklam isteğini ağ katmanında kesmek anti-adblock
+        // algılayıcısını tetikliyor. İstek geçer; MAIN-world betiği
+        // (`youtube_ads.js`) oynatıcı yanıtındaki reklam alanlarını temizler.
+        // "Engellendi" sayacı da yanıltıcı olmasın diye bu istek sayılmaz.
+        const youtubeContext = isYoutubePage(page) || isYoutubePage(origin);
+        // Zararlı alan adları bu istisnanın dışında: YouTube'da da engellenir.
+        if (category && category !== "zararli" && youtubeContext) return callback({ cancel: false });
         if (category) record(details.webContentsId, details.url, category);
         callback({ cancel: Boolean(category) });
       } catch { callback({ cancel: false }); }

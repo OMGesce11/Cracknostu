@@ -386,10 +386,26 @@ function extensionIdFromContentUrl(raw) {
   }
 }
 
+/**
+ * Yalnız gerçek çalışma zamanı hataları panelde gösterilir. Chromium'un
+ * `ScriptProcessorNode is deprecated` gibi bilgilendirici konsol uyarıları
+ * kırmızı hata kutusuna dönüşmemelidir.
+ */
+function isExtensionRuntimeError(level, message) {
+  const text = String(message || "");
+  if (!text.trim() || /deprecated|is deprecated/i.test(text)) return false;
+  const numeric = Number(level);
+  const errorLevel = numeric >= 3 || String(level).toLowerCase() === "error";
+  if (errorLevel) return true;
+  // Bazı Electron sürümlerinde uncaught hatalar `error` seviyesi yerine
+  // konsol metni olarak gelir; bunları kaçırmayalım.
+  return /uncaught|unhandledrejection|unhandled promise/i.test(text);
+}
+
 function noteExtensionError(id, message) {
   if (!isValidExtensionId(id)) return;
   const text = String(message || "").trim().slice(0, 600);
-  if (!text) return;
+  if (!text || /deprecated/i.test(text)) return;
   const previous = extensionHealth.get(id);
   if (previous === text) return;
   extensionHealth.set(id, text);
@@ -400,7 +416,7 @@ function watchExtensionHealth(contents) {
   if (!contents || contents.__cnHealthWatched) return;
   contents.__cnHealthWatched = true;
   contents.on("console-message", (_event, level, message, line, sourceId) => {
-    if (!(Number(level) >= 2 || String(level) === "error")) return;
+    if (!isExtensionRuntimeError(level, message)) return;
     const id =
       extensionIdFromContentUrl(contents.getURL?.() || "") ||
       extensionIdFromContentUrl(sourceId || "");
@@ -516,7 +532,9 @@ function crxListUi() {
         /* simge yoksa harf gösterilir */
       }
     }
-    return { ...item, icon, error: extensionHealth.get(item.id) || null };
+    const health = extensionHealth.get(item.id) || null;
+    // Eski oturumdan kalan "deprecated" uyarısını da temizle.
+    return { ...item, icon, error: health && !/deprecated/i.test(health) ? health : null };
   });
 }
 
@@ -560,24 +578,32 @@ function openExtensionPopup(id, url, anchor = null) {
       ? owner.getContentBounds()
       : { x: 0, y: 0, width: 1200, height: 800 };
 
-  // İkon ölçüsü (CSS px, pencerenin içerik alanına göre) → ekran koordinatı.
+  // İkon dikdörtgeni arayüzden **içerik koordinatı** olarak gelir. Ekran
+  // koordinatına çevirirken yalnız içerik alanının başlangıcını ekleriz;
+  // böylece pencere çerçevesi/başlık çubuğu popup'ı sola kaydırmaz.
   const icon = anchor && typeof anchor === "object" ? anchor : null;
-  const iconX = Number.isFinite(Number(icon?.x)) ? Number(icon.x) : content.width - 420;
-  const iconY = Number.isFinite(Number(icon?.y)) ? Number(icon.y) : 8;
-  const iconW = Math.max(12, Number(icon?.width) || 28);
+  const hasAnchor = icon && Number.isFinite(Number(icon.x)) && Number.isFinite(Number(icon.y));
+  const iconX = hasAnchor ? Number(icon.x) : Math.max(8, content.width - 44);
+  const iconY = hasAnchor ? Number(icon.y) : 8;
   const iconH = Math.max(12, Number(icon?.height) || 28);
 
-  // Chrome davranışı: popup ikonun altında, sağ kenarı ikonla hizalı.
-  const width = Math.min(560, Math.max(240, Number(icon?.popupWidth) || 400));
-  const height = Math.min(640, Math.max(120, Number(icon?.popupHeight) || 560));
-  const wantedX = content.x + iconX + iconW - width;
+  // Brave/Chrome popup'ları içeriğe daralır. İlk çerçeve en az 320×180,
+  // en fazla 460×620 olur; `did-finish-load` sonrası gerçek içerik ölçülür.
+  const clampWidth = (value) => Math.round(Math.min(460, Math.max(320, Number(value) || 320)));
+  const clampHeight = (value) => Math.round(Math.min(620, Math.max(180, Number(value) || 240)));
+  const width = clampWidth(icon?.popupWidth || 320);
+  const height = clampHeight(icon?.popupHeight || 240);
+
+  // İkonun **sol kenarıyla hizalı**, hemen altında. Sağ kenara taşarsa sola
+  // yaslanır; böylece dar pencerede de ekran dışına çıkmaz.
+  const wantedX = hasAnchor ? content.x + iconX : content.x + content.width - width - 8;
   const wantedY = content.y + iconY + iconH + 6;
   const x = Math.round(Math.max(content.x + 8, Math.min(wantedX, content.x + content.width - width - 8)));
   const y = Math.round(Math.max(content.y + 8, Math.min(wantedY, content.y + content.height - height - 8)));
 
   const popup = new BrowserWindow({
     width,
-    height: Math.round(height),
+    height,
     x,
     y,
     show: false,
@@ -592,10 +618,8 @@ function openExtensionPopup(id, url, anchor = null) {
     hasShadow: true,
     roundedCorners: true,
     title: "Uzantı",
-    // Siyah kare görünümünü önler: uzantı sayfası yüklenene kadar koyu zemin
-    // yerine beyaz yüzey kullanılır, `ready-to-show` gelmezse did-finish-load
-    // yedeği pencereyi açar.
-    backgroundColor: "#ffffff",
+    // İçerik yüklenene kadar beyaz boş kare görünmesin: koyu yüzey.
+    backgroundColor: "#111622",
     paintWhenInitiallyHidden: true,
     webPreferences: {
       // Uzantı bu oturuma yüklendi: popup aynı bölümde açılmalı.
@@ -616,9 +640,42 @@ function openExtensionPopup(id, url, anchor = null) {
     popupShown = true;
     popup.show();
   };
-  // `ready-to-show` erken gelebilir; içerik yüklenmeden beyaz pencere
-  // göstermemek için yalnız `did-finish-load` sonrası görünür yapılır.
-  popup.webContents.once("did-finish-load", showPopup);
+
+  // İçeriğin ölçüsünü al ve **ancak ondan sonra** göster. Ölçüm takılırsa
+  // 800 ms sonra ilk boyutla açılır; kullanıcı hiçbir zaman beyaz, dev bir
+  // pencere görmez.
+  const revealAfterMeasure = async () => {
+    if (popup.isDestroyed()) return;
+    try {
+      const measured = await Promise.race([
+        popup.webContents.executeJavaScript(
+          "JSON.stringify({ w: Math.ceil(document.documentElement.scrollWidth), h: Math.ceil(document.documentElement.scrollHeight) })",
+          true,
+        ),
+        new Promise((resolve) => setTimeout(() => resolve(""), 800)),
+      ]);
+      if (!popup.isDestroyed() && measured && String(measured).trim()) {
+        const size = JSON.parse(String(measured));
+        if (size && Number.isFinite(Number(size.w)) && Number.isFinite(Number(size.h))) {
+          const nextWidth = clampWidth(size.w || width);
+          const nextHeight = clampHeight(size.h || height);
+          // Popup ikonun altında kalır; genişlik değişince sağ taşmayı kırp.
+          const nextX = Math.round(
+            Math.max(content.x + 8, Math.min(x, content.x + content.width - nextWidth - 8)),
+          );
+          const nextY = Math.round(
+            Math.max(content.y + 8, Math.min(y, content.y + content.height - nextHeight - 8)),
+          );
+          popup.setBounds({ x: nextX, y: nextY, width: nextWidth, height: nextHeight });
+        }
+      }
+    } catch {
+      /* ölçüm başarısız: ilk boyut korunur, yine de gösterilir */
+    }
+    showPopup();
+  };
+  popup.webContents.once("did-finish-load", revealAfterMeasure);
+
   // Yükleme yarışı (uzantı henüz kayıtlı değilken tıklama) beyaz pencere
   // bırakmasın: yalnız ana çerçeve hatasında bir kez doğrudan URL'yi yeniden
   // dene. Hata sayfası da görünür kalır; sonsuz döngü yok.
@@ -644,29 +701,6 @@ function openExtensionPopup(id, url, anchor = null) {
   });
 
   popup.loadURL(url).catch(() => {});
-
-  // İçerik ölçüsüne göre boyut (Chrome popup'ları içeriğe daralır).
-  popup.webContents.once("did-finish-load", () => {
-    if (popup.isDestroyed()) return;
-    popup.webContents
-      .executeJavaScript(
-        "JSON.stringify({ w: Math.ceil(document.documentElement.scrollWidth), h: Math.ceil(document.documentElement.scrollHeight) })",
-        true,
-      )
-      .then((raw) => {
-        try {
-          const size = JSON.parse(String(raw));
-          if (popup.isDestroyed() || !size) return;
-          const nextWidth = Math.min(560, Math.max(240, size.w || width));
-          const nextHeight = Math.min(640, Math.max(120, size.h || height));
-          const bounds = popup.getBounds();
-          popup.setBounds({ x: bounds.x + bounds.width - nextWidth, y: bounds.y, width: Math.round(nextWidth), height: Math.round(nextHeight) });
-        } catch {
-          /* ölçüm başarısız: varsayılan boyut korunur */
-        }
-      })
-      .catch(() => {});
-  });
 
   extensionPopups.set(id, popup);
   loadedExtensions.set(`popup:${id}`, url);
@@ -877,6 +911,18 @@ async function clickExtensionAction(id, anchor = null) {
 
   // `browserAction.onClicked` / `action.onClicked`: uzantının servis
   // çalışanına gerçek olay gider. `default_popup` yoksa Chrome da bunu yapar.
+  // Önce sekme/pencere sayısını alırız; 300 ms içinde uzantı kendisi bir
+  // sekme açtıysa options sayfasını **zorla** açmayız.
+  const tabCount = () => {
+    let total = 0;
+    for (const entry of windows.values()) {
+      if (entry.win.isDestroyed()) continue;
+      total += entry.tabs?.labels?.().length || 0;
+    }
+    return total;
+  };
+  const beforeTabs = tabCount();
+  const beforeWindows = windows.size;
   let clickedHandler = false;
   const ctx = chromeBridge?.bridge?.ctx;
   try {
@@ -898,7 +944,7 @@ async function clickExtensionAction(id, anchor = null) {
         await new Promise((resolve) => setTimeout(resolve, 60));
         clickedHandler = actionListenerRegistered(ctx, id);
       } catch {
-        /* worker yoksa options/yan panel yolu denenir */
+        /* worker yoksa options yolu denenir */
       }
     }
     if (routerAvailable(ctx) && tab) {
@@ -909,10 +955,16 @@ async function clickExtensionAction(id, anchor = null) {
     console.warn("Uzantı tıklaması iletilemedi:", error?.message || error);
   }
 
-  // `options_page` / `options_ui.page` varsa gerçek bir sekmede aç
-  // (Enhancer for YouTube gibi popup'sız uzantıların ayar arayüzü).
-  // Uzantı onClicked'i kendisi işliyorsa Chrome gibi ayrıca açmayız.
-  const options = clickedHandler ? null : crxStore.optionsUrl(id);
+  // Chrome davranışı: onClicked uzantıya kendi sekmesini/penceresini açma
+  // fırsatı verir. 300 ms bekle; uzantı bir yüzey açtıysa options'a dokunma.
+  await util.delay(300);
+  const afterTabs = tabCount();
+  const afterWindows = windows.size;
+  const extensionOpenedSurface = afterTabs > beforeTabs || afterWindows > beforeWindows;
+
+  // `default_popup` yoksa ve uzantı kendisi bir sekme açmadıysa
+  // `options_page` / `options_ui.page`yi gerçek bir Cracknostu sekmesinde aç.
+  const options = extensionOpenedSurface ? null : crxStore.optionsUrl(id);
   if (options) {
     const entry = activeWindowEntry();
     if (entry) {
@@ -3677,7 +3729,7 @@ app.whenReady().then(async () => {
       if (!worker || !id) return;
       try {
         worker.on("console-message", (_event, level, message, line, sourceId) => {
-          if (!(Number(level) >= 2 || String(level) === "error")) return;
+          if (!isExtensionRuntimeError(level, message)) return;
           noteExtensionError(
             id,
             `${message}${line ? ` (satır ${line})` : ""}${sourceId ? ` · ${sourceId}` : ""}`,

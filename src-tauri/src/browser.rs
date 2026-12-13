@@ -239,6 +239,10 @@ fn create_tab_webview(
         .initialization_script(turbo_script)
         // Akıllı Kurtarma: 10 sn zaman aşımı / 5xx durumunda üç seçenekli ekran.
         .initialization_script(recovery_script)
+        // YouTube reklamları: sayfanın ana dünyasında, kendi betiklerinden önce
+        // oynatıcı yanıtındaki reklam alanları silinir; anti-adblock katmanı ve
+        // reklam kutuları kaldırılır. Betik diğer sitelerde hiçbir şey yapmaz.
+        .initialization_script(include_str!("../scripts/youtube_ads.js"))
         // Gezinme kararı: bilinmeyen şemalar ve zararlı alan adları engellenir.
         // Adres çubuğu da bu yerleşik olaydan beslenir: geçerli bir http(s)
         // adresi ve reklam/izleme alan adı değilse yazılır (`address_for`).
