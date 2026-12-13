@@ -140,9 +140,8 @@ ${code}
       turbo(config),
       recovery(config),
     ];
-    // YouTube: oynatıcı içi reklam atlama + yt-dlp indirme düğmesi. Diğer
-    // sitelere gereksiz DOM işi yüklenmez; betikler yalnızca burada eklenir.
-    if (youtube) bundle.push(read("youtube_ads.js"), read("youtube_download.js"));
+    // YouTube indirme düğmesi; oynatıcı yanıtlarına müdahale edilmez.
+    if (youtube) bundle.push(read("youtube_download.js"));
     return bundle;
   }
 

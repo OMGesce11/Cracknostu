@@ -162,7 +162,6 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   const contextMenu = read("src", "components", "TabContextMenu.tsx");
   const app = read("src", "App.tsx");
   const ytScript = read("src-tauri", "scripts", "youtube_download.js");
-  const adsScript = read("src-tauri", "scripts", "youtube_ads.js");
 
   check("main: sekme ölçümü komutu", main.includes("tab_metrics"));
   check("main: sürükle-bırak komutu", main.includes("window_tab_drop") && main.includes("attach-tab"));
@@ -174,31 +173,15 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   check("ön yükleme: yt-dlp köprüsü yalnız YouTube", preload.includes("YT_HOSTS") && preload.includes("cn:ytdlp-download"));
   check("ön yükleme: uzak sayfaya IPC yüzeyi yok", !preload.includes("contextBridge") && !preload.includes("exposeInMainWorld"));
   check("ön yükleme: kalite listesi doğrulanır", preload.includes('["1080", "720", "audio"]'));
-  check("enjeksiyon: YouTube betikleri ayrı", scripts.includes("youtube_ads.js") && scripts.includes("youtube_download.js"));
+  check("enjeksiyon: yalnız YouTube indirme betiği", !scripts.includes("youtube_ads.js") && scripts.includes("youtube_download.js"));
   check("enjeksiyon: yalnız YouTube'da eklenir", scripts.includes("if (youtube) bundle.push("));
   check("oynatıcı: indir düğmesi kontrol şeridine", ytScript.includes("ytp-right-controls") && ytScript.includes("cn-dl-btn"));
   check("oynatıcı: üç kalite menüsü", ytScript.includes("1080p MP4") && ytScript.includes("720p MP4") && ytScript.includes("En İyi Ses MP3"));
   check("oynatıcı: DOM özniteliğiyle istek", ytScript.includes("data-cn-ytdlp-request"));
-  check("reklam: atla düğmesi + reklam süresini bitir", adsScript.includes("ytp-ad-skip-button") && adsScript.includes("video.currentTime"));
-  check("reklam: içerik videosuna dokunmaz", !adsScript.includes("setSuspended"));
   check("kalkan: orta-reklam planlayıcısı sınıflandırılır", shield.includes("get_midroll_info"));
   check("kalkan: ad_break uç noktası", shield.includes("ad_break"));
-  check(
-    "reklam: oynatıcı yanıtı MAIN world'de temizlenir",
-    ["adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams", "XMLHttpRequest", "JSON.parse"].every((token) => adsScript.includes(token)),
-  );
-  check(
-    "reklam: anti-adblock katmanı kaldırılır ve oynatıcı sürer",
-    adsScript.includes("ytd-enforcement-message-view-model") && adsScript.includes("playVideo"),
-  );
-  check(
-    "kalkan: YouTube'da ağ isteği kesilmez (anti-adblock)",
-    shield.includes("isYoutubePage(page)") && shield.includes("callback({ cancel: false })"),
-  );
-  check(
-    "enjeksiyon: Tauri de YouTube betiğini yükler",
-    read("src-tauri", "src", "browser.rs").includes("youtube_ads.js"),
-  );
+  check("enjeksiyon: Tauri oynatıcı yamasını yüklemez", !read("src-tauri", "src", "browser.rs").includes("youtube_ads.js"));
+  check("reklam: Ghostery ortak oturuma bağlanır", main.includes("createAdblock({ session: mainSession"));
 
   // Görünürlük sözleşmeleri: parçalar yalnız kod düzeyinde değil, arayüzde.
   const tabStrip = read("src", "components", "TabStrip.tsx");

@@ -38,8 +38,7 @@
   /**
    * YouTube sayfası mı? Bu sayfada reklam isteklerini **ağ katmanında**
    * durdurmak anti-adblock algılayıcısını tetikler; isteklerin geçmesine izin
-   * verilir, oynatıcı yanıtı `youtube_ads.js` tarafından temizlenir. DOM
-   * kozmetiği (reklam kutuları) aynen uygulanmaya devam eder.
+   * verilir. DOM kozmetiği (reklam kutuları) uygulanmaya devam eder.
    */
   function isYoutubePage() {
     var host = siteHost();
