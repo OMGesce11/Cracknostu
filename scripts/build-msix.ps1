@@ -68,7 +68,9 @@ $msix = Join-Path $root (Join-Path $Output "Cracknostu-$Version-x64.msix")
 $makeappxOutput = (& $makeappx.FullName pack /d $stagePath /p $msix /o 2>&1 | Out-String)
 Write-Host $makeappxOutput
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "::error file=scripts/build-msix.ps1,line=$($MyInvocation.ScriptLineNumber)::MakeAppx: $($makeappxOutput.Trim())"
+  foreach ($line in ($makeappxOutput -split "`r?`n")) {
+    if ($line.Trim()) { Write-Host "::error file=scripts/build-msix.ps1::MakeAppx: $($line.Trim())" }
+  }
   throw "MakeAppx başarısız (kod $LASTEXITCODE)"
 }
 
