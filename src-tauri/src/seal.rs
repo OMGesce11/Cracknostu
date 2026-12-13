@@ -755,7 +755,7 @@ fn derive_key(password: &str, salt: &[u8]) -> Zeroizing<[u8; 32]> {
     let params = Params::new(SCRYPT_LOG_N, SCRYPT_R, SCRYPT_P, 32)
         .expect("scrypt parametreleri sabit ve geçerli");
     let mut out = Zeroizing::new([0u8; 32]);
-    scrypt(password.as_bytes(), salt, params, &mut out[..])
+    scrypt(password.as_bytes(), salt, &params, &mut out[..])
         .expect("scrypt çıktı uzunluğu 32 bayt");
     out
 }
