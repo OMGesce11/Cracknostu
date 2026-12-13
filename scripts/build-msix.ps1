@@ -65,8 +65,12 @@ if (-not $makeappx) { throw "makeappx.exe bulunamadı; Windows 10/11 SDK'yı kur
 
 New-Item -ItemType Directory -Path (Join-Path $root $Output) -Force | Out-Null
 $msix = Join-Path $root (Join-Path $Output "Cracknostu-$Version-x64.msix")
-& $makeappx.FullName pack /d $stagePath /p $msix /o
-if ($LASTEXITCODE -ne 0) { throw "MakeAppx başarısız (kod $LASTEXITCODE)" }
+$makeappxOutput = (& $makeappx.FullName pack /d $stagePath /p $msix /o 2>&1 | Out-String)
+Write-Host $makeappxOutput
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "::error file=scripts/build-msix.ps1,line=$($MyInvocation.ScriptLineNumber)::MakeAppx: $($makeappxOutput.Trim())"
+  throw "MakeAppx başarısız (kod $LASTEXITCODE)"
+}
 
 # Sertifika verilmişse imzala; verilmemişse imzasız .msix bırakılır.
 if ($env:WINDOWS_CERTIFICATE_BASE64) {
