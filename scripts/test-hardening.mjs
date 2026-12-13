@@ -141,6 +141,8 @@ check("mağaza: Flathub manifest + metainfo + desktop", exists("packaging", "fla
 check("mağaza: fastlane tr/en metadata + changelog", ["tr-TR", "en-US"].every((locale) => ["title.txt", "short_description.txt", "full_description.txt", "changelogs/1.txt"].every((file) => exists("fastlane", "metadata", "android", locale, ...file.split("/")))));
 const workflow = read(".github", "workflows", "build.yml");
 check("mağaza: MSIX betiği + CI adımı + artifact", exists("scripts", "build-msix.ps1") && exists("packaging", "msix", "AppxManifest.xml") && workflow.includes("build-msix.ps1") && workflow.includes("release/*.msix"));
+const msixManifest = read("packaging", "msix", "AppxManifest.xml");
+check("mağaza: MSIX win32App + EntryPoint yok", msixManifest.includes('uap10:RuntimeBehavior="win32App"') && !msixManifest.includes("EntryPoint="));
 check("mağaza: 5 dakikalık gönderim rehberi", exists("STORE_SUBMISSION.md") && read("STORE_SUBMISSION.md").includes("Microsoft Store") && read("STORE_SUBMISSION.md").includes("Flathub"));
 
 let failed = 0;
