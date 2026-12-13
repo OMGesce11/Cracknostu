@@ -129,6 +129,12 @@ check("turbo.js: 1,5 MB kaynak sınırı", /1500000/.test(turboJs));
 check("turbo.js: fetch sarmalayıcısı", /window\.fetch = function/.test(turboJs));
 check("turbo.js: XHR sarmalayıcısı", /XMLHttpRequest/.test(turboJs));
 check("turbo.js: sendBeacon engeli", /sendBeacon/.test(turboJs));
+check(
+  "turbo.js: YouTube'da ağ isteği anti-adblock için kesilmez",
+  /function shouldBlockNetwork\(value\)/.test(turboJs) &&
+    /function isYoutubePage\(\)/.test(turboJs) &&
+    /shouldBlockNetwork\(url\)/.test(turboJs),
+);
 check("turbo.js: ağır alan adı listesi", /doubleclick\.net/.test(turboJs) && /googletagmanager\.com/.test(turboJs));
 check("turbo.js: metin modu", /function textMode\(\)/.test(turboJs) && /data-cn-text-mode/.test(turboJs));
 check("turbo.js: sayfa sayaç yüzeyi", /window\.__cnTurbo = \{/.test(turboJs));
