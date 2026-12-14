@@ -73,4 +73,10 @@ site/
   yazı boyutları, padding ve gap değerleri önceki ölçeğin **%84'üdür** (%16 daha
   kompakt). Mobil `clamp` değerleri de aynı oranda küçülür; font ailesi,
   metinler, demo iç arayüzleri, animasyonlar ve yerleşim sırası değişmez.
-- Yerel stil ve üç betiğin cache anahtarı birlikte **`?v=13`** olmalıdır.
+- Yerel stil ve betiklerin cache anahtarı birlikte **`?v=17`** olmalıdır.
+
+- **10–13**: sekme/RAM, medya, imleç ve kalkan vitrinleri 25 dilde çevrilir;
+  düğmeler yalnızca site içi simülasyonu değiştirir. 10 ve 13 adresleri örnektir,
+  uygulamada ayrı sayfa değildir. ZIP dönüştürme ve topluluk yayını henüz yoktur.
+- Yeni CSS animasyonları ekran dışında ve gizli sekmede durur, azaltılmış hareket
+  tercihine uyar; stüdyo görseli fare/dokunma veya yön tuşlarıyla taşınabilir.

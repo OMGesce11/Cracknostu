@@ -63,7 +63,7 @@ test("tipografi: başlık, gövde, kod ve denetimlerde tek yerel Press Start 2P 
   }
   assert.match(await readFile(site("assets/fonts/PRESS-START-2P-LICENSE.txt"), "utf8"), /SIL OPEN FONT LICENSE/);
   assert.match(css, /button,\s*input,\s*select,\s*textarea \{\s*font: inherit;/);
-  assert.equal((html.match(/class="browser-url"/g) || []).length, 10, "01–10 aynı adres sınıfını kullanmalı");
+  assert.equal((html.match(/class="browser-url"/g) || []).length, 13, "01–13 aynı adres sınıfını kullanmalı");
   assert.doesNotMatch(html, /browser-addr/);
 });
 
@@ -168,16 +168,16 @@ test("kimlik: site istemcisinde oda/PeerJS kodu kalmadı", () => {
   assert.match(cobrowse, /exportRecoveryKey/);
 });
 
-test("vitrin: özellik satırları 01–10 bir kez ve doğru sırada görünür", () => {
+test("vitrin: özellik satırları 01–13 bir kez ve doğru sırada görünür", () => {
   const indexes = [...html.matchAll(/<p class="feature-index">(\d{2})/g)].map((match) => match[1]);
-  assert.deepEqual(indexes, ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
+  assert.deepEqual(indexes, ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13"]);
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v15 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=16"\s*\/>/);
-  for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=16" defer></script>`), `${file} v16 bağlantısı eksik`);
+test("cache: yerel stil ve betikler v17 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=17"\s*\/>/);
+  for (const file of ["i18n.js", "scenes.js", "app.js", "showcase.js", "cobrowse.js"]) {
+    assert.ok(html.includes(`<script src="${file}?v=17" defer></script>`), `${file} v17 bağlantısı eksik`);
   }
 });
 
@@ -310,7 +310,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=16" defer><\/script>\s*<script src="app\.js\?v=16" defer><\/script>\s*<script src="cobrowse\.js\?v=16" defer>/,
+    /<script src="scenes\.js\?v=17" defer><\/script>\s*<script src="app\.js\?v=17" defer><\/script>\s*<script src="showcase\.js\?v=17" defer><\/script>\s*<script src="cobrowse\.js\?v=17" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
@@ -429,16 +429,18 @@ test("vitrin: 08–10 satırları yt-dlp, Tor ve RAM kartını canlı gösterir"
     "⬇ Tor İndir",
     "127.0.0.1:9050",
     'data-demo="ramtabs"',
-    "Yüksek bellek kullanımı: 412 MB",
-    "🔊 Bu sekmede ses çalınıyor",
-    "Ctrl+Shift+B",
+    'data-ram-toggle',
+    'data-ram-limit',
+    'data-demo="media"',
+    'data-demo="cursors"',
+    'data-demo="shield"',
   ]) {
     assert.ok(html.includes(token), `yeni vitrin ayrıntısı eksik: ${token}`);
   }
   assert.match(css, /\.demo-ytdl \{[\s\S]*?flex-direction: column/);
   assert.match(css, /\.ytdl-download \{[\s\S]*?animation: ytdl-press/);
   assert.match(css, /\.torx-switch \{[\s\S]*?background: #7c3aed/);
-  assert.match(css, /\.ramx-card \{[\s\S]*?animation: ramx-card/);
+  assert.match(css, /\.ram-panel \{/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ytdl-download/);
 });
 

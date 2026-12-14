@@ -44,7 +44,7 @@
       crossorigin
     />
 
-    <link rel="stylesheet" href="style.css?v=16" />
+    <link rel="stylesheet" href="style.css?v=17" />
   </head>
 
   <body id="top">
@@ -342,14 +342,9 @@
       <section class="features" id="ozellikler" aria-labelledby="features-title">
         <div class="container">
           <header class="section-head" data-reveal>
-            <p class="eyebrow" data-i18n="site.features.eyebrow">10 süper güç</p>
+            <p class="eyebrow" data-i18n="site.features.eyebrow">13 süper güç</p>
             <h2 id="features-title" data-i18n="site.features.title">Tarayıcı değil, senin alanın.</h2>
-            <p class="section-lead">
-              Cracknostu'nun her parçası tek bir soruyla yazıldı: bu, kullanıcıya ne kazandırıyor?
-              İşte seni bekleyen on güç — canlı web stüdyosu, gerçek Chrome uzantıları,
-              çevrimdışı kasa, bölünmüş ekran, P2P dosya aktarımı, ortak tarayıcı,
-              gizli dil şifrelemesi, oynatıcı içi indirme, Tor ağı ve gerçek sekme RAM ölçümü.
-            </p>
+            <p class="section-lead" data-i18n="show.lead">Keşfet, kişiselleştir ve kontrolü elinde tut: Cracknostu&#x27;nun 13 özelliği.</p>
           </header>
 
           <!-- 1. satır: Sol yazı / Sağ video -->
@@ -399,13 +394,13 @@
                   ></video>
 
                   <!-- Yedek: canlı mini simülasyon -->
-                  <div class="demo-fallback demo-studio" aria-hidden="true">
+                  <div class="demo-fallback demo-studio">
                     <div class="studio-page">
                       <div class="studio-nav"><b></b><b></b><b></b></div>
                       <h4 class="studio-title" data-studio-title>Yazıyı değiştir</h4>
                       <p class="studio-sub" data-studio-sub>tıkla · yaz · kaydet</p>
                       <div class="studio-canvas">
-                        <div class="studio-photo" data-studio-photo>
+                        <div class="studio-photo" data-studio-photo tabindex="0" role="button" aria-label="Görseli sürükle veya ok tuşlarıyla taşı">
                           <span class="studio-photo-hole"></span>
                         </div>
                         <div class="studio-tools">
@@ -462,8 +457,8 @@
                       <span class="extensions-count">3 ETKİN</span>
                     </div>
                     <div class="extension-list">
-                      <div class="extension-row"><span class="extension-icon extension-icon--shield" aria-hidden="true"><svg class="ico"><use href="#i-shield" /></svg></span><span class="extension-copy"><strong>uBlock Origin</strong><small>Gizlilik koruması</small></span><span class="extension-toggle is-on"><i></i></span></div>
-                      <div class="extension-row"><span class="extension-icon extension-icon--moon" aria-hidden="true"><svg class="ico"><use href="#i-moon" /></svg></span><span class="extension-copy"><strong>Dark Reader</strong><small>Her yerde gece modu</small></span><span class="extension-toggle is-on"><i></i></span></div>
+                      <div class="extension-row"><span class="extension-icon extension-icon--shield" aria-hidden="true"><svg class="ico"><use href="#i-shield" /></svg></span><span class="extension-copy"><strong>uBlock Origin</strong><small>Gizlilik koruması</small></span><button type="button" class="extension-toggle is-on" aria-pressed="true" aria-label="uBlock Origin demo"><i></i></button></div>
+                      <div class="extension-row"><span class="extension-icon extension-icon--moon" aria-hidden="true"><svg class="ico"><use href="#i-moon" /></svg></span><span class="extension-copy"><strong>Dark Reader</strong><small>Her yerde gece modu</small></span><button type="button" class="extension-toggle is-on" aria-pressed="true" aria-label="Dark Reader demo"><i></i></button></div>
                       <div class="extension-row"><span class="extension-icon extension-icon--color" aria-hidden="true"><svg class="ico"><use href="#i-palette" /></svg></span><span class="extension-copy"><strong>Renk seçici</strong><small>Hızlı erişim araç çubuğunda</small></span><span class="extension-pin" aria-hidden="true"><svg class="ico"><use href="#i-pin" /></svg></span></div>
                     </div>
                     <div class="extension-theme">
@@ -927,14 +922,14 @@
                       <span class="ytdl-time">12:04</span>
                       <span class="ytdl-tools">
                         <span class="ytdl-gear" aria-hidden="true">⚙</span>
-                        <span class="ytdl-download">⬇ İndir</span>
+                        <button type="button" class="ytdl-download" aria-expanded="true">⬇ İndir</button>
                         <span class="ytdl-full" aria-hidden="true">⛶</span>
                       </span>
                     </div>
-                    <div class="ytdl-picks" aria-hidden="true">
-                      <span class="ytdl-pick">1080p MP4</span>
-                      <span class="ytdl-pick">720p MP4</span>
-                      <span class="ytdl-pick">En İyi Ses MP3</span>
+                    <div class="ytdl-picks" role="group" aria-label="Demo kalitesi">
+                      <button type="button" class="ytdl-pick" aria-pressed="false">1080p MP4</button>
+                      <button type="button" class="ytdl-pick" aria-pressed="false">720p MP4</button>
+                      <button type="button" class="ytdl-pick" aria-pressed="false">En İyi Ses MP3</button>
                     </div>
                     <div class="ytdl-progress">
                       <span>İndiriliyor</span>
@@ -989,7 +984,7 @@
                       <div class="torx-head">
                         <span class="torx-onion" aria-hidden="true">🧅</span>
                         <span class="torx-title">Tor Ağı Aktif</span>
-                        <span class="torx-switch" aria-hidden="true"><i></i></span>
+                        <button type="button" class="torx-switch" aria-label="Tor demo" aria-pressed="true"><i></i></button>
                       </div>
                       <div class="torx-route">
                         <span class="torx-node">BU CİHAZ</span>
@@ -1018,74 +1013,25 @@
             </figure>
           </article>
 
-          <!-- 10. satır: Sol vitrin / Sağ yazı — RAM kartı & yer imleri -->
-          <article class="feature feature--reverse">
-            <div class="feature-copy" data-reveal>
-              <p class="feature-index">10 · Akıllı sekme RAM kartı &amp; yer imleri</p>
-              <h3 data-i18n="site.feature.ram">Sekmenin Gerçek Yükünü Gör, Pencereye Ayır</h3>
-              <p>
-                Sekme üzerine gelince Chrome/Brave tarzı kart açılır: tam başlık, alan adı, ses
-                durumu ve o sekmenin <strong>gerçek</strong> RAM tüketimi
-                (<code>412 MB</code> gibi). Sekmeyi sürükleyip başka pencereye bırakırsan oraya
-                eklenir; pencere dışına bırakırsan bağımsız pencere olur. Adres çubuğunun altındaki
-                kompakt yer imleri çubuğu <code>Ctrl+Shift+B</code> ile açılır.
-              </p>
-              <ul class="feature-list">
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>
-                  Ölçüm süreçten gelir: <code>app.getAppMetrics</code> + süreç belleği.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-file" /></svg>
-                  Sürükle-bırak: hedef pencereye ekle veya yeni pencere aç.
-                </li>
-                <li>
-                  <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>
-                  Yer imleri şifreli kasada; ☆ ile ekle, sağ tıkla düzenle/sil.
-                </li>
-              </ul>
-            </div>
+<article class="feature feature--reverse">
+<div class="feature-copy" data-reveal><p class="feature-index">10</p><h3 data-i18n="show.ramtabs.title">Canlı Sekme Durumu ve RAM Sınırı</h3><p data-i18n="show.ramtabs.copy">Sol alttaki Sekme Durumu düğmesi tüm sekmelerin anlık RAM ve ses durumunu açar.</p><ul class="feature-list"><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.ramtabs.one">Her sekmeye özel MB sınırı belirle; aşılırsa uygun sekme otomatik uyur.</span></li><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.ramtabs.two">Süreç paylaşımı ve aktif medya uyku kararını etkiler.</span></li></ul></div>
+<figure class="feature-media" data-reveal><div class="browser" data-demo="ramtabs"><div class="browser-bar"><span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="browser-url">cracknostu://sekmeler</span><span class="browser-tag" data-i18n="show.demo">Demo</span></div><div class="browser-body showcase-body"><div class="showcase ram-demo"><div class="show-tabs"><span>Cracknostu</span><span>YouTube</span><span>GitHub</span></div><div class="ram-panel" data-ram-panel hidden><strong data-i18n="show.ramtabs.title">Canlı Sekme Durumu ve RAM Sınırı</strong><div class="ram-row"><span>YouTube</span><b>128 MB</b><span data-i18n="show.sound">Ses açık</span></div><div class="ram-row"><span>GitHub</span><b>412 MB</b><span data-ram-target-status data-i18n="show.silent">Sessiz</span></div><label class="ram-limit"><span>GitHub · <span data-i18n="show.limit">RAM sınırı</span></span><select data-ram-limit><option value="0">—</option><option value="256">256 MB</option><option value="512">512 MB</option></select></label><div class="demo-note" data-ram-state data-i18n="show.ramtabs.one"></div></div><button class="show-button ram-open" type="button" data-ram-toggle aria-expanded="false" data-i18n="show.status">Sekme Durumu</button></div></div></div><figcaption data-i18n="show.ramtabs.title">Canlı Sekme Durumu ve RAM Sınırı</figcaption><small class="demo-address-note" data-i18n="show.addressNote">Demo adresi; uygulamada ayrı bir sayfa değil.</small></figure>
+</article>
 
-            <figure class="feature-media" data-reveal>
-              <div class="browser" data-demo="ramtabs">
-                <div class="browser-bar">
-                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="browser-url">cracknostu://sekmeler</span>
-                  <span class="browser-tag">RAM · yer imleri</span>
-                </div>
-                <div class="browser-body">
-                  <div class="demo-fallback demo-ram">
-                    <div class="ramx-tabs" aria-hidden="true">
-                      <span class="ramx-tab ramx-tab--active">Cracknostu</span>
-                      <span class="ramx-tab">YouTube</span>
-                      <span class="ramx-tab">GitHub</span>
-                      <span class="ramx-tab ramx-tab--plus">+</span>
-                    </div>
-                    <div class="ramx-card">
-                      <span class="ramx-title">Gece yolculuğu — 4K remaster</span>
-                      <span class="ramx-host">youtube.com · PID 4120</span>
-                      <span class="ramx-audio"><i aria-hidden="true"></i>🔊 Bu sekmede ses çalınıyor</span>
-                      <span class="ramx-mem">Yüksek bellek kullanımı: 412 MB</span>
-                      <span class="ramx-bar" aria-hidden="true"><i></i></span>
-                      <span class="ramx-hint">Sürükle → yeni pencere · sağ tık → seçenekler</span>
-                    </div>
-                    <div class="ramx-split" aria-hidden="true">
-                      <span class="ramx-window">SEKME</span>
-                      <i></i>
-                      <span class="ramx-window ramx-window--new">YENİ PENCERE</span>
-                    </div>
-                    <div class="ramx-bookmarks" aria-hidden="true">
-                      <span class="ramx-bm">★ Kitaplık</span>
-                      <span class="ramx-bm">GitHub</span>
-                      <span class="ramx-bm">Kasam</span>
-                      <span class="ramx-bm-key">Ctrl+Shift+B</span>
-                    </div>
-                  </div>
-                </div>
-                <figcaption>Canlı RAM kartı · Pencere ayırma &amp; yer imleri</figcaption>
-              </div>
-            </figure>
-          </article>
+          <article class="feature">
+<div class="feature-copy" data-reveal><p class="feature-index">11</p><h3 data-i18n="show.media.title">Düşük RAM Medya Oynatıcı ve Dönüştürücü</h3><p data-i18n="show.media.copy">Yerel parçaları koyu temalı oynatıcıda aç; yalnız seçili dosya akışa alınır.</p><ul class="feature-list"><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.media.one">Tek parça ve liste döngüsü; MP4 → MP3/WAV için ffmpeg gerekir.</span></li><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.media.two">PNG/WEBP/ICO, JSON ↔ CSV ve metinden PDF desteklenir; ZIP dönüştürme henüz yok.</span></li></ul></div>
+<figure class="feature-media" data-reveal><div class="browser" data-demo="media"><div class="browser-bar"><span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="browser-url">cracknostu://media</span><span class="browser-tag" data-i18n="show.demo">Demo</span></div><div class="browser-body showcase-body"><div class="showcase media-demo"><div class="player-screen"><img src="assets/logo-mark.png" alt="Cracknostu"/><span>night-drive.mp3</span><div class="wave" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i><i style="--n:9"></i><i style="--n:10"></i><i style="--n:11"></i><i style="--n:12"></i><i style="--n:13"></i><i style="--n:14"></i><i style="--n:15"></i><i style="--n:16"></i><i style="--n:17"></i></div></div><div class="player-progress"><span>01:24</span><div><i></i></div><span>03:40</span></div><div class="show-actions"><button type="button" class="show-button" data-media-play aria-pressed="true" data-i18n-aria="show.pause" aria-label="Duraklat">Ⅱ</button><button type="button" class="show-button" data-media-loop data-i18n="show.loop">Döngü</button><button type="button" class="show-button" data-media-convert data-i18n="show.convert">Dönüştür</button></div><div class="demo-note" data-media-detail>MP4 → MP3 / WAV · PNG / WEBP / ICO · JSON ↔ CSV · PDF</div></div></div></div><figcaption data-i18n="show.media.title">Düşük RAM Medya Oynatıcı ve Dönüştürücü</figcaption></figure>
+</article>
+
+          <article class="feature feature--reverse">
+<div class="feature-copy" data-reveal><p class="feature-index">12</p><h3 data-i18n="show.cursors.title">İmleç Mağazası ve Rol Eşleştirici</h3><p data-i18n="show.cursors.copy">30&#x27;dan fazla hazır paketle beş imleç rolünü özelleştir.</p><ul class="feature-list"><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.cursors.one">.zip, .ani ve .cur dosyalarını yükle; her rolü ayrı eşleştir.</span></li><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.cursors.two">Topluluk yayın ve katkı altyapısı henüz hazır değil.</span></li></ul></div>
+<figure class="feature-media" data-reveal><div class="browser" data-demo="cursors"><div class="browser-bar"><span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="browser-url">cracknostu://cursors</span><span class="browser-tag" data-i18n="show.demo">Demo</span></div><div class="browser-body showcase-body"><div class="showcase cursor-demo"><strong data-i18n="show.cursors.title">İmleç Mağazası ve Rol Eşleştirici</strong><div class="cursor-preview"><span class="cursor-arrow" aria-hidden="true">➤</span><span data-cursor-label data-i18n="show.arrow">Normal ok</span></div><div class="role-strip" role="group" data-i18n-aria="show.role"><button type="button" class="show-button" data-role="arrow" aria-pressed="true" data-i18n="show.arrow">Normal ok</button><button type="button" class="show-button" data-role="link" aria-pressed="false" data-i18n="show.link">Bağlantı</button><button type="button" class="show-button" data-role="text" aria-pressed="false" data-i18n="show.text">Yazı</button><button type="button" class="show-button" data-role="wait" aria-pressed="false" data-i18n="show.wait">Yükleniyor</button><button type="button" class="show-button" data-role="blocked" aria-pressed="false" data-i18n="show.blocked">Yasak</button></div><div class="demo-note">.ZIP · .ANI · .CUR</div></div></div></div><figcaption data-i18n="show.cursors.title">İmleç Mağazası ve Rol Eşleştirici</figcaption></figure>
+</article>
+
+          <article class="feature">
+<div class="feature-copy" data-reveal><p class="feature-index">13</p><h3 data-i18n="show.shield.title">Kalkan ve Canlı Medya / İndirme Merkezi</h3><p data-i18n="show.shield.copy">Ghostery ve uBlock listeleriyle koruma, medya ve indirmeler bir arada.</p><ul class="feature-list"><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.shield.one">Canlı medya kartından 10 saniye sar ve desteklenen videoda PiP aç.</span></li><li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="show.shield.two">Son indirmeleri araç çubuğu panelinden takip et.</span></li></ul></div>
+<figure class="feature-media" data-reveal><div class="browser" data-demo="shield"><div class="browser-bar"><span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="browser-url">cracknostu://medya-ve-kalkan</span><span class="browser-tag" data-i18n="show.demo">Demo</span></div><div class="browser-body showcase-body"><div class="showcase shield-demo"><div class="shield-head"><span class="shield-symbol"><svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg></span><strong data-i18n="show.shield.title">Kalkan ve Canlı Medya / İndirme Merkezi</strong><button type="button" class="show-button" data-shield aria-pressed="true" data-i18n-aria="show.shield.title" aria-label="Kalkan">✓</button></div><div class="shield-center"><div class="mini-media"><strong data-i18n="show.mediactl">Medya Kontrol</strong><span>night-drive.mp3</span><div class="show-actions"><button type="button" class="show-button" data-seek="-10" aria-label="−10 s">−10</button><span data-shield-time>01:24</span><button type="button" class="show-button" data-seek="10" aria-label="+10 s">+10</button><button type="button" class="show-button" data-pip aria-pressed="false" data-i18n-aria="show.pip">PiP</button></div></div><div class="mini-downloads"><strong data-i18n="show.downloads">Son İndirmeler</strong><span>document.pdf <b>100%</b></span><span>photo.png <b>100%</b></span></div></div></div></div></div><figcaption data-i18n="show.shield.title">Kalkan ve Canlı Medya / İndirme Merkezi</figcaption><small class="demo-address-note" data-i18n="show.addressNote">Demo adresi; uygulamada ayrı bir sayfa değil.</small></figure>
+</article>
 
         </div>
       </section>
@@ -1290,9 +1236,10 @@
       </div>
     </div>
 
-    <script src="i18n.js?v=16" defer></script>
-    <script src="scenes.js?v=16" defer></script>
-    <script src="app.js?v=16" defer></script>
-    <script src="cobrowse.js?v=16" defer></script>
+    <script src="i18n.js?v=17" defer></script>
+    <script src="scenes.js?v=17" defer></script>
+    <script src="app.js?v=17" defer></script>
+    <script src="showcase.js?v=17" defer></script>
+    <script src="cobrowse.js?v=17" defer></script>
   </body>
 </html>
