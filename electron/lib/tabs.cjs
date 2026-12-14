@@ -27,10 +27,11 @@ const tabMetrics = require("./tabmetrics.cjs");
 /** Uykuya alınmadan önce oynatma durumunu ve kaydırma konumunu okur. */
 const SLEEP_PROBE = `JSON.stringify({
   playing: (function () {
+    if (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing') return true;
     var media = document.querySelectorAll('video, audio');
     for (var i = 0; i < media.length; i += 1) {
       var item = media[i];
-      if (!item.paused && !item.ended && item.readyState > 0) return true;
+      if (!item.paused && !item.ended) return true;
     }
     return false;
   })(),
@@ -456,6 +457,7 @@ function createTabManager({
       },
     });
 
+    view.webContents.setBackgroundThrottling?.(false);
     // Tor penceresinde her sekme proxy dışı UDP/WebRTC sızdırmaz.
     if (torWindow) hardenWebRTC(view.webContents);
 
@@ -612,6 +614,7 @@ function createTabManager({
     overlay(Boolean(request?.overlay));
 
     if (suspend) for (const entry of views.values()) suspendMedia(entry, true);
+    else for (const entry of views.values()) if (entry.mediaSuspended) suspendMedia(entry, false);
     if (!visible) {
       for (const entry of views.values()) show(entry, false);
       return;
@@ -752,12 +755,25 @@ function createTabManager({
     if (sleeping.has(label)) return true;
     const entry = views.get(label);
     if (!entry) return true;
-    if (entry.visible || entry.mediaSuspended) return false; // görünür veya duraklatılmış medya korunur.
+    if (entry.visible || entry.mediaSuspended || entry.view.webContents.isCurrentlyAudible?.()) return false;
 
     const probe = await evalJson(label, SLEEP_PROBE, 1000);
     // Ölçüm sürerken sekme görünür, değiştirilmiş veya kapatılmış olabilir.
-    if (views.get(label) !== entry || entry.visible || entry.mediaSuspended) return false;
-    if (probe && probe.playing) return false;
+    if (views.get(label) !== entry || entry.visible || entry.mediaSuspended || entry.view.webContents.isCurrentlyAudible?.()) return false;
+    if (!probe || probe.playing !== false) return false;
+    // A child frame may play video even when the top document has none.
+    const frames = entry.view.webContents.mainFrame?.framesInSubtree;
+    if (Array.isArray(frames) && frames.length > 1) {
+      const probes = await Promise.race([
+        Promise.all(frames.map(async (frame) => {
+          try { return JSON.parse(await frame.executeJavaScript(SLEEP_PROBE, true)); }
+          catch { return null; }
+        })),
+        delay(1000).then(() => null),
+      ]);
+      if (!probes || probes.some((item) => !item || item.playing !== false)) return false;
+    }
+    if (views.get(label) !== entry || entry.visible || entry.mediaSuspended || entry.view.webContents.isCurrentlyAudible?.()) return false;
 
     sleeping.set(label, {
       url: entry.url,

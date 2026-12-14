@@ -1805,7 +1805,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
-      backgroundThrottling: true,
+      backgroundThrottling: false,
     },
   });
   shellView.setBackgroundColor("#00000000");

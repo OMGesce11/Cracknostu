@@ -538,12 +538,21 @@ pub async fn tab_sync(
     let ui_label = webview.label().to_string();
     let window = webview.window();
 
+    // Resume all previously suspended tabs, including background tabs that
+    // are not in the visible pane list.
+    if !request.suspend_media {
+        for label in state.owned_webviews(&ui_label) {
+            if let Some(child) = app.get_webview(&label) {
+                let _ = child.eval("window.__cnMediaPause && window.__cnMediaPause.setSuspended(false)");
+            }
+        }
+    }
     if !request.visible {
         let all: Vec<String> = state.owned_webviews(&ui_label);
         for label in &all {
             if let Some(child) = app.get_webview(label) {
-                // Gizlemek videoyu durdurmaz: oynatıcı arka planda ses/güç
-                // tüketmeye devam eder. Kabuk ekranı gerçek bir moladır.
+                // Ask for a media pause only when explicitly requested; simply
+                // switching to a shell screen must not pause playback.
                 if request.suspend_media {
                     let _ = child.eval(
                         "window.__cnMediaPause && window.__cnMediaPause.setSuspended(true)",
@@ -685,10 +694,11 @@ pub async fn tab_close(
 /// Uykuya alınan sekmede oynatma sürüyor mu ve kaydırma konumu ne?
 const SLEEP_PROBE: &str = "JSON.stringify({ \
     playing: (function () { \
+        if (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing') return true; \
         var media = document.querySelectorAll('video, audio'); \
         for (var i = 0; i < media.length; i += 1) { \
             var item = media[i]; \
-            if (!item.paused && !item.ended && item.readyState > 0) return true; \
+            if (!item.paused && !item.ended) return true; \
         } \
         return false; \
     })(), \
@@ -732,19 +742,16 @@ pub async fn tab_hibernate(
     )
     .await;
 
-    let mut offset = 0.0_f64;
-    if let Ok(raw) = probe {
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&jsbridge::plain(&raw)) {
-            if value
-                .get("playing")
-                .and_then(|item| item.as_bool())
-                .unwrap_or(false)
-            {
-                return Ok(false);
-            }
-            offset = value.get("y").and_then(|item| item.as_f64()).unwrap_or(0.0);
-        }
+    // An unreadable playback state must not destroy a potentially playing tab.
+    let raw = match probe { Ok(raw) => raw, Err(_) => return Ok(false) };
+    let value = match serde_json::from_str::<serde_json::Value>(&jsbridge::plain(&raw)) {
+        Ok(value) => value, Err(_) => return Ok(false),
+    };
+    match value.get("playing").and_then(|item| item.as_bool()) {
+        Some(false) => {},
+        _ => return Ok(false),
     }
+    let offset = value.get("y").and_then(|item| item.as_f64()).unwrap_or(0.0);
 
     state.set_sleep_offset(&label, if offset.is_finite() { offset.max(0.0) } else { 0.0 });
     close_child_webview(&app, &label)?;
