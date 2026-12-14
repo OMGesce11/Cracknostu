@@ -4,7 +4,8 @@ import { callCommand, isTauriRuntime } from "../lib/bridge";
 import { useOverlayLayer } from "../lib/overlay";
 import { cn } from "../lib/utils";
 
-type Media = { id: string; title: string; source: string; playing: boolean; pip: boolean };
+type Capabilities = { play: boolean; pause: boolean; back: boolean; forward: boolean; pip: boolean };
+type Media = { id: string; title: string; source: string; playing: boolean; pip: boolean; capabilities: Capabilities };
 export function MediaControlsPopover({ openUp }: { openUp: boolean }) {
   const [items, setItems] = useState<Media[]>([]);
   const [localItems, setLocalItems] = useState<Media[]>([]);
@@ -25,7 +26,8 @@ export function MediaControlsPopover({ openUp }: { openUp: boolean }) {
         const playing = !element.paused && !element.ended && element.readyState > 1;
         if (!playing && !(localPaused.current === id && element.paused)) return;
         refs.set(id, element);
-        next.push({ id, title: element.dataset.mediaTitle || "Yerel medya", source: "Yerel dosya", playing, pip: element instanceof HTMLVideoElement && document.pictureInPictureEnabled && !element.disablePictureInPicture });
+        const pip = element instanceof HTMLVideoElement && document.pictureInPictureEnabled && !element.disablePictureInPicture;
+        next.push({ id, title: element.dataset.mediaTitle || "Yerel medya", source: "Yerel dosya", playing, pip, capabilities: { play: true, pause: true, back: true, forward: true, pip } });
       });
       localRefs.current = refs;
       if (localPaused.current && !refs.has(localPaused.current)) localPaused.current = null;
@@ -78,8 +80,8 @@ export function MediaControlsPopover({ openUp }: { openUp: boolean }) {
     {open && <section role="dialog" aria-label="Medya Kontrol" className={cn("absolute right-0 z-50 w-80 max-w-[90vw] rounded-xl bg-panel p-3 shadow-lift ring-1 ring-ink/10", openUp ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]")}>
       <h2 className="mb-2 text-sm font-semibold">Medya Kontrol</h2>
       <div className="max-h-80 overflow-y-auto">{allItems.map((m) => <div key={m.id} className="border-b border-ink/5 py-2 last:border-0"><p className="truncate text-xs font-medium" title={m.title}>{m.title}</p><p className="truncate text-[11px] text-inkmuted">{m.source}</p><div className="mt-2 flex items-center justify-center gap-3">
-        {([{ id: "back", label: "10 saniye geri", Icon: Rewind }, { id: "toggle", label: m.playing ? "Duraklat" : "Oynat", Icon: m.playing ? Pause : Play }, { id: "forward", label: "10 saniye ileri", Icon: FastForward }, { id: "pip", label: "Resim içinde resim", Icon: PictureInPicture2 }] as const).map(({ id, label, Icon }) => <button key={id} type="button" aria-label={label} title={label} disabled={id === "pip" && !m.pip} onClick={() => action(m.id, id)} className="rounded-lg p-2 text-inkmuted hover:bg-ink/8 hover:text-ink disabled:opacity-30"><Icon size={16} strokeWidth={1.5} /></button>)}
-      </div></div>)}</div>{error && <p role="alert" className="mt-2 text-xs text-rose-600">{error}</p>}
+        {([{ id: "back", label: "10 saniye geri", Icon: Rewind }, { id: "toggle", label: m.playing ? "Duraklat" : "Oynat", Icon: m.playing ? Pause : Play }, { id: "forward", label: "10 saniye ileri", Icon: FastForward }, { id: "pip", label: "Resim içinde resim", Icon: PictureInPicture2 }] as const).map(({ id, label, Icon }) => <button key={id} type="button" aria-label={label} title={label} disabled={id === "toggle" ? !m.capabilities?.[m.playing ? "pause" : "play"] : !m.capabilities?.[id]} onClick={() => action(m.id, id)} className="rounded-lg p-2 text-inkmuted hover:bg-ink/8 hover:text-ink disabled:opacity-30"><Icon size={16} strokeWidth={1.5} /></button>)}
+      </div>{!Object.values(m.capabilities || {}).some(Boolean) && <p className="text-center text-[10px] text-inkmuted">Bu sekme ses üretiyor; kontrol desteği bildirmiyor.</p>}</div>)}</div>{error && <p role="alert" className="mt-2 text-xs text-rose-600">{error}</p>}
     </section>}
   </div>;
 }

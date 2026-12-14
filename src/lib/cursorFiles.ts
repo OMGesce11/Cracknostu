@@ -40,7 +40,12 @@ export function decodeAni(bytes: Uint8Array): CursorFrames {
   if (!frames.length) throw new Error("ANI içinde imleç karesi yok.");
   const order = sequence.length ? sequence : frames.map((_, i) => i);
   if (order.some((i) => i >= frames.length)) throw new Error("ANI kare sırası geçersiz.");
-  return { frames: order.map((i) => frames[i]), delays: order.map((_, i) => Math.min(10000, Math.max(40, Math.round((rates[i] || defaultRate) * 1000 / 60)))) };
+  const delays = order.map((_, i) => {
+    const delay = Math.round((rates[i] || defaultRate) * 1000 / 60);
+    if (delay < 17 || delay > 2_147_483_647) throw new Error("ANI kare süresi desteklenmiyor.");
+    return delay;
+  });
+  return { frames: order.map((i) => frames[i]), delays };
 }
 function safeSvg(bytes: Uint8Array): Uint8Array {
   const text = new TextDecoder().decode(bytes);

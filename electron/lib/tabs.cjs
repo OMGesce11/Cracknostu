@@ -910,6 +910,7 @@ function createTabManager({
     frame,
     createBackground,
     activeWebContents: () => webContentsOf(activeLabel),
+    activeVisibleWebContents: () => { const entry = views.get(activeLabel); return entry?.visible ? entry.view.webContents : null; },
     labelOf: (contents) => [...views.values()].find((entry) => entry.view.webContents === contents)?.label || null,
     relayout,
     close,

@@ -2,7 +2,7 @@ import bundled from "../data/cursor-store.json";
 import { useSyncExternalStore } from "react";
 
 export { CURSOR_ROLES, CURSOR_ROLE_LABELS, normalizeCursorRoles, validCursorData } from "./cursorRoles";
-export type { CursorRole, CursorRoles } from "./cursorRoles";
+export type { CursorRole, CursorRoles, CursorAnimations } from "./cursorRoles";
 import { normalizeCursorRoles, type CursorRoles } from "./cursorRoles";
 export type CursorPackage = { id: string; name: string; category: string; roles: CursorRoles };
 export function validateCatalog(value: unknown): CursorPackage[] {

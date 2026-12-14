@@ -27,3 +27,20 @@ export function cursorRoleRules(input: CursorRoles): string {
     return `${SELECTORS[role]} { cursor: ${css} !important; }`;
   }).filter(Boolean).join("\n");
 }
+export type CursorAnimation = { frames: string[]; delays: number[] };
+export type CursorAnimations = Partial<Record<CursorRole, CursorAnimation>>;
+/** Bounded persistent animation data; its first frame must match the selected role. */
+export function normalizeCursorAnimations(value: unknown, roles: CursorRoles): CursorAnimations {
+  const out: CursorAnimations = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  let total = Object.values(roles).reduce((n, data) => n + data.length, 0);
+  for (const role of CURSOR_ROLES) {
+    const item = (value as Record<string, unknown>)[role] as Partial<CursorAnimation> | undefined;
+    if (!item || !Array.isArray(item.frames) || !Array.isArray(item.delays) || item.frames.length < 2 || item.frames.length > 128 || item.frames.length !== item.delays.length || item.frames[0] !== roles[role]) continue;
+    if (!item.frames.every(validCursorData) || !item.delays.every((delay) => Number.isInteger(delay) && delay >= 17 && delay <= 2_147_483_647)) continue;
+    const size = item.frames.reduce((sum, data) => sum + data.length, 0);
+    if (total + size > 1_500_000) continue;
+    total += size; out[role] = { frames: [...item.frames], delays: [...item.delays] };
+  }
+  return out;
+}

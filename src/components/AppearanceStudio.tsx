@@ -70,11 +70,11 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
    */
   const applyCursorEverywhere = (patch: Partial<AppearanceSettings>) => {
     const clearsRoles = "cursorStyle" in patch || "cursorFile" in patch || "cursorUrl" in patch;
-    const updated = clearsRoles ? { ...patch, cursorRoles: {} } : patch;
+    const updated = clearsRoles ? { ...patch, cursorRoles: {}, cursorAnimations: {} } : patch;
     const next = { ...appearance, ...updated };
     onChange(updated);
     const css = cursorCss(next);
-    void applyPageCursor(css === "auto" ? null : css, next.cursorRoles).catch(() => {
+    void applyPageCursor(css === "auto" ? null : css, next.cursorRoles, next.cursorAnimations).catch(() => {
       /* web sekmesi yoksa veya masaüstü değilse sessizce geç */
     });
   };
@@ -615,7 +615,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
           />
 
           <SubTitle icon={Sparkles} text={`İmleç (${CURSOR_OPTIONS.length})`} />
-          <CursorStorePanel onApply={(roles) => onChange({ cursorRoles: roles, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: "default" })} />
+          <CursorStorePanel onApply={(roles, animations) => onChange({ cursorRoles: roles, cursorAnimations: animations || {}, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: "default" })} />
           <div data-cursor-test className="flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/5 p-2" aria-label="İmleç test alanı">
             <span className="rounded-md bg-surface px-2 py-1 text-[11px]">Normal Alan</span>
             <button type="button" className="rounded-md bg-surface px-2 py-1 text-[11px]">Buton / Link</button>

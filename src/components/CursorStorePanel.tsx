@@ -2,7 +2,7 @@ import { PackageOpen, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { callCommand, isTauriRuntime } from "../lib/bridge";
 import { cursorBase64, cursorFile, type CursorFrames } from "../lib/cursorFiles";
-import { CURSOR_ROLES, CURSOR_ROLE_LABELS, useCursorCatalog, validCursorData, type CursorRole, type CursorRoles } from "../lib/cursorStore";
+import { CURSOR_ROLES, CURSOR_ROLE_LABELS, useCursorCatalog, validCursorData, type CursorRole, type CursorRoles, type CursorAnimations } from "../lib/cursorStore";
 
 type Card = CursorFrames & { id: string; name: string; role: CursorRole | "none" };
 function Preview({ card }: { card: CursorFrames }) {
@@ -15,7 +15,7 @@ function Preview({ card }: { card: CursorFrames }) {
   }, [card]);
   return <img alt="" src={card.frames[frame]} className="h-10 w-10 object-contain" />;
 }
-export function CursorStorePanel({ onApply }: { onApply: (roles: CursorRoles) => void }) {
+export function CursorStorePanel({ onApply }: { onApply: (roles: CursorRoles, animations?: CursorAnimations) => void }) {
   const catalog = useCursorCatalog();
   const [category, setCategory] = useState("Tümü"); const [cards, setCards] = useState<Card[]>([]); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const categories = ["Tümü", ...new Set(catalog.map((item) => item.category))];
@@ -42,14 +42,16 @@ export function CursorStorePanel({ onApply }: { onApply: (roles: CursorRoles) =>
   }
   function save() {
     const roles: CursorRoles = {};
+    const animations: CursorAnimations = {};
     for (const card of cards) {
       if (card.role === "none") continue;
       if (roles[card.role]) { setMessage(`“${CURSOR_ROLE_LABELS[card.role]}” için yalnızca bir imleç seçin.`); return; }
       roles[card.role] = card.frames[0];
+      if (card.frames.length > 1) animations[card.role] = { frames: card.frames, delays: card.delays };
     }
     if (!Object.keys(roles).length) { setMessage("Önce en az bir görev seçin."); return; }
-    if (Object.values(roles).reduce((total, value) => total + value.length, 0) > 1_500_000) { setMessage("Seçilen imleçler birlikte çok büyük; daha küçük dosyalar seçin."); return; }
-    onApply(roles); setMessage("İmleç görevleri uygulandı. ANI önizlemesi animasyonludur; imleç olarak ilk kare kullanılır.");
+    if (Object.values(roles).reduce((total, value) => total + value.length, 0) + Object.values(animations).reduce((total, item) => total + item.frames.reduce((sum, frame) => sum + frame.length, 0), 0) > 1_500_000) { setMessage("Seçilen imleçler birlikte çok büyük; daha küçük dosyalar seçin."); return; }
+    onApply(roles, animations); setMessage("İmleç görevleri kaydedildi; ANI kareleri etkin sayfada oynatılır.");
   }
   return <section data-cursor-store className="space-y-3 rounded-xl bg-ink/5 p-3">
     <h4 className="flex items-center gap-1.5 text-xs font-semibold"><PackageOpen size={14} strokeWidth={1.5} /> İmleç paketleri</h4>

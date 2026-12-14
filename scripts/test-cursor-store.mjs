@@ -39,6 +39,7 @@ const rate = Buffer.alloc(8); rate.writeUInt32LE(3,0); rate.writeUInt32LE(6,4); 
 const inner = Buffer.concat([chunk("anih",anih),chunk("rate",rate),chunk("seq ",seq),chunk("LIST",Buffer.concat([Buffer.from("fram"),chunk("icon",cur)]))]);
 const ani = Buffer.alloc(12 + inner.length); ani.write("RIFF"); ani.writeUInt32LE(ani.length-8,4); ani.write("ACON",8); inner.copy(ani,12);
 const anim = decodeAni(ani); assert.equal(anim.frames.length,2); assert.deepEqual(anim.delays,[50,100]);
+const timingAni = Buffer.from(ani); const rateOffset = timingAni.indexOf(Buffer.from("rate")); timingAni.writeUInt32LE(1, rateOffset + 8); timingAni.writeUInt32LE(1200, rateOffset + 12); assert.deepEqual(decodeAni(timingAni).delays, [17, 20000]);
 assert.throws(() => decodeAni(Buffer.from("RIFFbad")));
 const zip = new AdmZip(); zip.addFile("../x.cur",cur); zip.addFile("folder/anim.ani",ani); zip.addFile("ignore.txt",Buffer.from("x"));
 const unpacked = unpackCursorZip(zip.toBuffer().toString("base64")); assert.deepEqual(unpacked.map(x=>x.name).sort(),["anim.ani","x.cur"]); const unpackedAni = unpacked.find(x => x.name === "anim.ani"); assert.equal(cursorFile(unpackedAni.name,unpackedAni.base64).frames.length,2);

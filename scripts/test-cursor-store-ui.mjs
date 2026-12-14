@@ -9,10 +9,10 @@ globalThis.window=dom.window; globalThis.document=dom.window.document; globalThi
 const React=require("react"), {act}=React, {createRoot}=require("react-dom/client");
 const bundle=await build({entryPoints:["src/components/CursorStorePanel.tsx"],bundle:true,write:false,platform:"node",format:"cjs",jsx:"automatic",external:["react","react-dom","react/jsx-runtime"],logLevel:"silent"});
 const cache=path.resolve("node_modules/.cache-cursor-ui-test.cjs");fs.writeFileSync(cache,bundle.outputFiles[0].text);
-const {CursorStorePanel}=require(cache); let applied=null;
+const {CursorStorePanel}=require(cache); let applied=null, animated=null;
 const root=createRoot(document.getElementById("root"));
 try {
-  await act(async()=>root.render(React.createElement(CursorStorePanel,{onApply:(roles)=>{applied=roles}})));
+  await act(async()=>root.render(React.createElement(CursorStorePanel,{onApply:(roles, animations)=>{applied=roles; animated=animations}})));
   const buttons=[...document.querySelectorAll("button")]; assert.equal(buttons.filter((x)=>x.textContent.includes("Oyun & Pixel-Art") && x.querySelector("img")).length,6);
   await act(async()=>buttons.find((x)=>x.textContent.includes("Piksel Şövalye")).click());
   assert.equal(Object.keys(applied).length,5);
@@ -23,5 +23,16 @@ try {
   await act(async()=>select.dispatchEvent(new window.Event("change",{bubbles:true})));
   await act(async()=>[...document.querySelectorAll("button")].find((x)=>x.textContent.includes("Rolleri kaydet")).click());
   assert.deepEqual(Object.keys(applied),["pointer"]); assert.match(applied.pointer,/^data:image\/png;base64,/);
-  console.log("✓ İmleç arayüzü: kategori, çoklu rol paketi, dosya kartı ve görev seçimi");
+  const cur = Buffer.alloc(22 + bytes.length); cur.writeUInt16LE(2,2); cur.writeUInt16LE(1,4); cur[6]=1; cur[7]=1; cur.writeUInt32LE(bytes.length,14); cur.writeUInt32LE(22,18); bytes.copy(cur,22);
+  const chunk = (name, data) => { const b = Buffer.alloc(8 + data.length + (data.length & 1)); b.write(name,0,"ascii"); b.writeUInt32LE(data.length,4); data.copy(b,8); return b; };
+  const head = Buffer.alloc(36); head.writeUInt32LE(36,0); head.writeUInt32LE(2,4); head.writeUInt32LE(6,28);
+  const data = Buffer.concat([chunk("anih",head),chunk("LIST",Buffer.concat([Buffer.from("fram"),chunk("icon",cur),chunk("icon",cur)]))]);
+  const ani = Buffer.alloc(12 + data.length); ani.write("RIFF"); ani.writeUInt32LE(ani.length-8,4); ani.write("ACON",8); data.copy(ani,12);
+  Object.defineProperty(input,"files",{configurable:true,value:[{name:"spin.ani",size:ani.length,arrayBuffer:async()=>ani}]});
+  await act(async()=>input.dispatchEvent(new window.Event("change",{bubbles:true})));
+  const aniSelect=document.querySelector('select[aria-label="spin.ani Bu ne yapacak?"]'); assert.ok(aniSelect); aniSelect.value="wait";
+  await act(async()=>aniSelect.dispatchEvent(new window.Event("change",{bubbles:true})));
+  await act(async()=>[...document.querySelectorAll("button")].find((x)=>x.textContent.includes("Rolleri kaydet")).click());
+  assert.equal(animated.wait.frames.length,2); assert.deepEqual(animated.wait.delays,[100,100]); assert.equal(applied.wait,animated.wait.frames[0]);
+  console.log("✓ İmleç arayüzü: kategori, çoklu rol paketi, ANI kareleri ve görev seçimi");
 } finally {await act(async()=>root.unmount());dom.window.close();}

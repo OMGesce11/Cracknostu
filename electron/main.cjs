@@ -82,6 +82,7 @@ const { createRecentDownloads } = require("./lib/recent-downloads.cjs");
 const { createMediaControls } = require("./lib/media-controls.cjs");
 const { createConverter } = require("./lib/converter.cjs");
 const { cursorRoleRules } = require("./lib/cursor-roles.cjs");
+const { createCursorAnimator } = require("./lib/cursor-animator.cjs");
 const { unpackCursorZip } = require("./lib/cursor-archive.cjs");
 const { createAdblock } = require("./lib/adblock.cjs");
 const { createFilterUpdates } = require("./lib/filter-updates.cjs");
@@ -330,6 +331,7 @@ const tabBundleFor = (url, { ghosteryManaged = false } = {}) => {
   if (isVaultUrl(url) || /^chrome-extension:/.test(url)) return { scripts: [], extensions: [] };
   const youtube = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(String(url || ""));
   const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube, ghosteryManaged });
+  bundle.unshift(scripts.readPage("media_session.js"));
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
   // İmleç galerileri: kartların yanına "⚡ Cracknostu İmleci Yap" eklenir.
   try {
@@ -1499,6 +1501,16 @@ function emit(event, payload, targetLabel = null) {
   }
 }
 
+const cursorAnimator = createCursorAnimator({
+  keys: pageCursorKeys,
+  getTarget: () => {
+    for (const entry of windows.values()) {
+      if (entry.private || entry.win.isDestroyed() || !entry.win.isFocused() || entry.win.isMinimized?.() || !entry.win.isVisible()) continue;
+      return entry.tabs?.activeVisibleWebContents?.() || null;
+    }
+    return null;
+  },
+});
 const mediaControls = createMediaControls();
 const converter = createConverter({ app, BrowserWindow, dialog, shell, notify: (entry, payload) => emit("convert-progress", payload, entry.label) });
 let downloadUpdateTimer = null;
@@ -1881,6 +1893,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
         attachYouTubeDownloader(contents);
       },
       onTabSelected: (contents, tabLabel) => {
+        cursorAnimator.sync();
         if (privateMode || tabLabel.startsWith("ai-")) return;
         try {
           chromeBridge?.bridge.selectTab(contents, win);
@@ -1889,6 +1902,8 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
         }
       },
       onTabClosed: (contents, tabLabel) => {
+        cursorAnimator.sync();
+        pageCursorKeys.delete(contents.id);
         if (!privateMode) {
           try {
             chromeBridge?.bridge.removeTab(contents, win);
@@ -1952,7 +1967,8 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
     closeExtensionPopups();
     for (const id of sidePanels.keys()) placeSidePanel(id);
   });
-  win.on("blur", () => hideTabCard());
+  win.on("blur", () => { hideTabCard(); cursorAnimator.sync(); });
+  for (const event of ["focus", "show", "hide", "minimize", "restore"]) win.on(event, () => cursorAnimator.sync());
   win.on("minimize", () => {
     hideTabCard();
     closeExtensionPopups();
@@ -1979,6 +1995,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
       if (listener.webContents === win.webContents) listeners.delete(id);
     }
     windows.delete(finalLabel);
+    cursorAnimator.sync();
     if (!win.webContents.isDestroyed()) win.webContents.close();
     if (privateMode) {
       // Tor/özel pencere kapanınca tüm izler silinir; Tor penceresinde proxy
@@ -2864,6 +2881,7 @@ const COMMANDS = {
   },
   tab_sync: async (event, args) => {
     requireTabs(event).sync(args?.request || {});
+    cursorAnimator.sync();
     return null;
   },
   tab_close: async (event, args) => {
@@ -2993,30 +3011,16 @@ const COMMANDS = {
     const rule = cursorRoleRules(args?.roles) || (css
       ? `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${css} !important; }`
       : null);
+    const version = cursorAnimator.configure(args?.roles, args?.animations);
     let applied = 0;
     for (const entry of windows.values()) {
-      if (entry.private) continue; // özel pencere imleç stilini paylaşmaz
+      if (entry.private) continue;
       for (const label of entry.tabs.labels()) {
         const page = entry.tabs.webContentsOf(label);
-        if (!page || page.isDestroyed()) continue;
-        const previous = pageCursorKeys.get(page.id);
-        try {
-          if (!rule) {
-            if (previous) {
-              pageCursorKeys.delete(page.id);
-              await page.removeInsertedCSS(previous).catch(() => {});
-            }
-            continue;
-          }
-          const key = await page.insertCSS(rule, { cssOrigin: "user" });
-          if (previous) await page.removeInsertedCSS(previous).catch(() => {});
-          pageCursorKeys.set(page.id, key);
-          applied += 1;
-        } catch {
-          /* sayfa kapanmış veya CSS reddedilmiş: diğer sekmelere devam */
-        }
+        if (page && !page.isDestroyed() && await cursorAnimator.applyStatic(page, rule, version)) applied++;
       }
     }
+    cursorAnimator.finish(version);
     return applied;
   },
   /**

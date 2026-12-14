@@ -503,7 +503,7 @@ function decryptFails(seal, collection, code) {
   );
   check(
     "imleç: web sayfalarına CSP'siz insertCSS",
-    mainSrc.includes("page.insertCSS(rule") && mainSrc.includes('cssOrigin: "user"') && mainSrc.includes("removeInsertedCSS"),
+    mainSrc.includes("cursorAnimator.applyStatic") && read("electron", "lib", "cursor-animator.cjs").includes("page.insertCSS(rule") && read("electron", "lib", "cursor-animator.cjs").includes('cssOrigin: "user"') && read("electron", "lib", "cursor-animator.cjs").includes("removeInsertedCSS"),
   );
 
   for (const name of [

@@ -287,7 +287,7 @@ export default function App() {
     () =>
       onCursorDownload((item) => {
         if (!item.auto) return;
-        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name, cursorRoles: {} });
+        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name, cursorRoles: {}, cursorAnimations: {} });
       }),
     [updateAppearance],
   );
@@ -434,7 +434,7 @@ export default function App() {
    */
   useEffect(() => {
     const css = cursorCss(appearance);
-    void applyPageCursor(css === "auto" ? null : css, appearance.cursorRoles).catch(() => {
+    void applyPageCursor(css === "auto" ? null : css, appearance.cursorRoles, appearance.cursorAnimations).catch(() => {
       /* masaüstü dışında sessizce geç */
     });
   }, [
@@ -443,6 +443,7 @@ export default function App() {
     appearance.cursorFile,
     appearance.cursorUrl,
     appearance.cursorRoles,
+    appearance.cursorAnimations,
     browser.tabs.map((tab) => `${tab.label}:${tab.url ?? ""}`).join("|"),
     activeUrl,
   ]);

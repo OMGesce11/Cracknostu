@@ -86,7 +86,7 @@ export function UniversalConverter({ file, onBusyChange }: { file: File | null; 
     finally { setBusy(false); }
   };
   return <div className="space-y-3">
-    <p className="text-sm text-inkmuted">Dosyalar yalnızca cihazınızda işlenir ve İndirilenler klasörüne kaydedilir. JSON/CSV için düz kayıtlar desteklenir; güvenilmeyen CSV formüllerine dikkat edin.</p>
+    <p className="text-sm text-inkmuted">Dosyalar yalnızca cihazınızda işlenir ve İndirilenler klasörüne kaydedilir. İç içe JSON, tipleri koruyan yol tabanlı CSV ile dönüştürülür; güvenilmeyen CSV formüllerine dikkat edin.</p>
     {!desktop && <p className="text-sm text-inkmuted">Dönüştürme ve İndirilenler klasörüne kayıt Electron masaüstü uygulamasında kullanılabilir.</p>}
     <div className="flex flex-wrap items-center gap-2"><button type="button" className={button} disabled={!desktop || busy} onClick={() => void chooseMedia()}><FolderOpen size={15} strokeWidth={1.5} /> Ses/video seç</button>{media && <span className="break-all text-sm">{media.name}</span>}</div>
     {media && available === false && <div className="space-y-2 rounded-lg bg-ink/5 p-3 text-sm"><p>ffmpeg bulunamadı. Mevcut ffmpeg dosyasını seçin veya resmî indirme sayfasını açın.</p><div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => void callCommand<boolean>("converter_choose_ffmpeg").then(setAvailable).catch((e) => setError(String(e)))}>ffmpeg yolu seç</button><button type="button" className={button} onClick={() => void callCommand("converter_open_ffmpeg").catch((e) => setError(String(e)))}>ffmpeg indir</button></div></div>}

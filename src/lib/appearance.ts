@@ -1,4 +1,4 @@
-import { cursorRoleRules, normalizeCursorRoles, type CursorRoles } from "./cursorRoles.ts";
+import { cursorRoleRules, normalizeCursorRoles, normalizeCursorAnimations, type CursorRoles, type CursorAnimations } from "./cursorRoles.ts";
 /**
  * Arayüz kişiselleştirme merkezi (Ayarlar → Görünüm).
  *
@@ -203,6 +203,7 @@ export type AppearanceCursor = {
   cursorName: string;
   /** Role-specific embedded cursor images, empty for legacy single cursor mode. */
   cursorRoles: CursorRoles;
+  cursorAnimations: CursorAnimations;
 };
 
 /**
@@ -917,6 +918,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   cursorFile: "",
   cursorName: "",
   cursorRoles: {},
+  cursorAnimations: {},
   ...ADVANCED_DEFAULTS,
 };
 
@@ -1118,6 +1120,7 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
     cursorFile: isCursorDataUrl(raw.cursorFile) ? String(raw.cursorFile) : "",
     cursorName: text(raw.cursorName, base.cursorName, 120),
     cursorRoles: normalizeCursorRoles(raw.cursorRoles),
+    cursorAnimations: normalizeCursorAnimations(raw.cursorAnimations, normalizeCursorRoles(raw.cursorRoles)),
   };
 }
 
