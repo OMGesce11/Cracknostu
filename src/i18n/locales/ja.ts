@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** ja — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ja: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "全体の制限",
   "app.mediaPlayer": "メディアプレーヤー",
   "tabStatus.ramLimit": "タブごとの最大RAM",
   "tabStatus.ramOff": "オフ",
   "tabStatus.ramSlept": "上限超過 — スリープ中",
   "app.homePage": "ホーム",
-  ...en,
   "language.button": "25 言語",
   "language.search": "言語を検索…",
   "common.close": "閉じる",

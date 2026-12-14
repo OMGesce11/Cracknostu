@@ -194,6 +194,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [language, meta.dir]);
 
+  useEffect(() => {
+    const syncLanguage = (event: StorageEvent) => {
+      if (event.key !== LANGUAGE_STORAGE_KEY) return;
+      const code = normalizeLanguage(event.newValue);
+      if (code) setLanguageState(code);
+    };
+    window.addEventListener("storage", syncLanguage);
+    return () => window.removeEventListener("storage", syncLanguage);
+  }, []);
+
   const setLanguage = useCallback((code: LanguageCode) => {
     if (CODE_SET.has(code)) setLanguageState(code);
   }, []);

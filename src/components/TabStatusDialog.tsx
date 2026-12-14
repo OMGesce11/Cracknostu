@@ -14,6 +14,8 @@ type TabStatusDialogProps = {
   ramLimit: number;
   ramSlept: Record<string, boolean>;
   onRamLimit: (value: number) => void;
+  ramOverrides: Record<string, number>;
+  onRamOverride: (id: string, value: number | null) => void;
 };
 
 /**
@@ -23,7 +25,7 @@ type TabStatusDialogProps = {
  * `getProcessMemoryInfo`) alınır; RAM (MB), ses çalıyor/kapalı ve uyku durumu
  * tek listede görünür. Panel açıkken 2 saniyede bir tazelenir.
  */
-export function TabStatusDialog({ tabs, activeId, onMetrics, onClose, ramLimit, ramSlept, onRamLimit }: TabStatusDialogProps) {
+export function TabStatusDialog({ tabs, activeId, onMetrics, onClose, ramLimit, ramSlept, onRamLimit, ramOverrides, onRamOverride }: TabStatusDialogProps) {
   const { t } = useI18n();
   useOverlayLayer("tab-status", true);
   const [metrics, setMetrics] = useState<Record<string, TabMetrics>>({});
@@ -146,6 +148,17 @@ export function TabStatusDialog({ tabs, activeId, onMetrics, onClose, ramLimit, 
                           : "Bellek ölçülemedi"}
                   </p>
                 </div>
+                <select
+                  aria-label={`${tab.title || t("app.newTab")} — ${t("tabStatus.ramLimit")}`}
+                  value={ramOverrides[tab.id] ?? "global"}
+                  onChange={(event) => onRamOverride(tab.id, event.target.value === "global" ? null : Number(event.target.value))}
+                  className="max-w-[112px] rounded-lg bg-surface px-1 py-1 text-[10px] text-ink ring-1 ring-ink/10"
+                >
+                  <option value="global">{t("tabStatus.ramGlobal")}</option>
+                  <option value={0}>{t("tabStatus.ramOff")}</option>
+                  <option value={256}>256 MB</option><option value={512}>512 MB</option>
+                  <option value={1024}>1 GB</option><option value={2048}>2 GB</option>
+                </select>
                 <span
                   title={item?.muted ? "Ses kapalı" : item?.audible ? "Ses çalıyor" : "Ses yok"}
                   className={cn(

@@ -79,14 +79,15 @@ export function createUpdateClient(options: {
           candidate, noticeOpen: show, progress: null, downloaded: null, checkedAt: now(),
           message: result.platform === "unsupported"
             ? "Bu işletim sistemi/mimari için otomatik paket sunulmuyor."
-            : candidate ? candidate.sameVersion ? "Aynı sürümün daha yeni paketi yayınlandı." : "Yeni sürüm indirilmeye hazır."
-            : "Cracknostu güncel.",
+            : candidate ? candidate.sameVersion ? `Aynı sürümün daha yeni paketi yayınlandı: v${candidate.version.replace(/^[vV]/, "")}` : `Yeni sürüm bulundu: v${candidate.version.replace(/^[vV]/, "")}`
+            : `Cracknostu güncel (v${options.installed.version.replace(/^[vV]/, "")})`,
         });
-      } catch {
-        // Açılışta ağ/rate-limit hatası sessiz kalır. Hakkında'da yeniden denenebilir.
+      } catch (error) {
+        // Açılışta ağ/rate-limit hatası bildirim açmaz; ayrıntı Hakkında'da görünür.
+        const detail = error instanceof Error ? error.message : typeof error === "string" ? error : String(error);
         publish({
           status: "error", noticeOpen: false,
-          message: "Güncellemeler denetlenemedi. İnternet bağlantınızı kontrol edip biraz sonra tekrar deneyin.",
+          message: `Güncellemeler denetlenemedi: ${detail}`,
         });
       } finally { checking = null; manualRequested = false; }
     });

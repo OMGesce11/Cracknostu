@@ -1,5 +1,6 @@
 import { Check, Globe2, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import { cn } from "../lib/utils";
 
@@ -21,11 +22,13 @@ export function LanguagePicker({ compact = false, className }: LanguagePickerPro
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: 16, top: 16, width: 240 });
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node) && !panelRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -41,6 +44,24 @@ export function LanguagePicker({ compact = false, className }: LanguagePickerPro
       window.removeEventListener("keydown", onKeyDown, true);
       window.clearTimeout(timer);
     };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const reposition = () => {
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(330, Math.max(0, window.innerWidth - 32));
+      const left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16));
+      const height = panelRef.current?.offsetHeight || 330;
+      const top = rect.bottom + 8 + height > window.innerHeight - 16
+        ? Math.max(16, rect.top - height - 8) : rect.bottom + 8;
+      setPosition({ left, top, width });
+    };
+    reposition();
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    return () => { window.removeEventListener("resize", reposition); window.removeEventListener("scroll", reposition, true); };
   }, [open]);
 
   useEffect(() => {
@@ -80,14 +101,16 @@ export function LanguagePicker({ compact = false, className }: LanguagePickerPro
         <span className="text-[calc(9px*var(--cn-text))] text-inkmuted">{language.toUpperCase()}</span>
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
+          ref={panelRef}
+          style={{ position: "fixed", left: position.left, top: position.top, width: position.width, maxHeight: "calc(100dvh - 32px)" }}
           role="dialog"
           aria-label={t("settings.languageTitle")}
           data-language-panel
           className={cn(
-            "absolute right-0 top-[calc(100%+8px)] z-[70] w-[min(330px,calc(100vw-24px))]",
-            "overflow-hidden rounded-xl border border-ink/12 bg-panel p-2 shadow-lift animate-pop",
+            "z-[110] min-w-[min(240px,calc(100vw-32px))]",
+            "overflow-y-auto rounded-xl border border-ink/12 bg-panel p-2 shadow-lift animate-pop",
           )}
         >
           <div className="mb-1.5 flex items-center gap-1.5 rounded-lg bg-ink/5 px-2 py-1.5">
@@ -153,7 +176,7 @@ export function LanguagePicker({ compact = false, className }: LanguagePickerPro
               </p>
             )}
           </div>
-        </div>
+        </div>, document.body
       )}
     </div>
   );

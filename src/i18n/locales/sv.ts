@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** sv — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const sv: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Global gräns",
   "app.mediaPlayer": "Mediespelare",
   "tabStatus.ramLimit": "Maximalt RAM per flik",
   "tabStatus.ramOff": "Av",
   "tabStatus.ramSlept": "Gränsen överskreds — försatt i vila",
   "app.homePage": "Hem",
-  ...en,
   "language.button": "25 språk",
   "language.search": "Sök språk…",
   "common.close": "Stäng",

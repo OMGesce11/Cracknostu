@@ -615,7 +615,10 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
           />
 
           <SubTitle icon={Sparkles} text={`İmleç (${CURSOR_OPTIONS.length})`} />
-          <CursorStorePanel onApply={(roles, animations) => onChange({ cursorRoles: roles, cursorAnimations: animations || {}, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: "default" })} />
+          <CursorStorePanel
+            onApply={(roles, animations) => onChange({ cursorRoles: roles, cursorAnimations: animations || {}, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: "default" })}
+            onApplySingle={(cursor, name) => onChange({ cursorRoles: {}, cursorAnimations: cursor.frames.length > 1 ? { default: cursor } : {}, cursorFile: cursor.frames[0], cursorUrl: "", cursorName: name, cursorStyle: "default" })}
+          />
           <div data-cursor-test className="flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/5 p-2" aria-label="İmleç test alanı">
             <span className="rounded-md bg-surface px-2 py-1 text-[11px]">Normal Alan</span>
             <button type="button" className="rounded-md bg-surface px-2 py-1 text-[11px]">Buton / Link</button>

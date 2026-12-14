@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** th — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const th: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "ขีดจำกัดทั่วไป",
   "app.mediaPlayer": "เครื่องเล่นสื่อ",
   "tabStatus.ramLimit": "RAM สูงสุดต่อแท็บ",
   "tabStatus.ramOff": "ปิด",
   "tabStatus.ramSlept": "เกินขีดจำกัด — พักแท็บแล้ว",
   "app.homePage": "หน้าแรก",
-  ...en,
   "language.button": "25 ภาษา",
   "language.search": "ค้นหาภาษา…",
   "common.close": "ปิด",

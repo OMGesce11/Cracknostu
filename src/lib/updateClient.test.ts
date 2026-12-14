@@ -74,6 +74,7 @@ test("açılışın ağ/rate-limit hatası bildirim açmaz", async () => {
   const { client } = setup({ check: async () => { throw new Error("403 / offline"); } });
   await client.check(false);
   assert.equal(client.getSnapshot().status, "error"); assert.equal(client.getSnapshot().noticeOpen, false);
+  assert.match(client.getSnapshot().message, /403 \/ offline/);
 });
 test("eşzamanlı fırlatılan taşıyıcı hatasından sonra yeniden kontrol edilebilir", async () => {
   let checks = 0;
@@ -191,4 +192,18 @@ test("abonelik temizlenir; snapshot değişim olmadan aynı referanstır", async
   assert.equal(client.getSnapshot(), client.getSnapshot());
   const unsubscribe = client.subscribe(() => updates++); await client.check(); assert.ok(updates > 0);
   unsubscribe(); const old = updates; client.dismiss(); assert.equal(updates, old);
+});
+
+
+test("manuel kontrolde bulunan ve mevcut sürüm açıkça gösterilir", async () => {
+  const { client } = setup(); await client.check(true);
+  assert.equal(client.getSnapshot().message, "Yeni sürüm bulundu: v1.1.0");
+  const current = checkResult(); current.release.tag_name = "v1.0.0";
+  current.release.assets[0].name = "Cracknostu-1.0.0-setup.exe";
+  current.release.assets[0].browser_download_url = "https://github.com/OMGesce11/Cracknostu/releases/download/v1.0.0/Cracknostu-1.0.0-setup.exe";
+  // Unknown build time avoids treating a republished same-version package as newer.
+  const opts = setup({ check: async () => current }).options;
+  opts.installed.builtAt = "";
+  const stable = createUpdateClient(opts); await stable.check(true);
+  assert.equal(stable.getSnapshot().message, "Cracknostu güncel (v1.0.0)");
 });

@@ -101,6 +101,11 @@ export function normalizeTabRamLimit(value: unknown): number {
   return (TAB_RAM_LIMITS as readonly number[]).includes(number) ? number : 0;
 }
 
+/** Sekme ayarı açıkça 0 ise genel sınırı da devre dışı bırakır. */
+export function effectiveTabRamLimit(globalLimit: number, overrides: Record<string, number>, id: string): number {
+  return normalizeTabRamLimit(overrides[id] ?? globalLimit);
+}
+
 /** Etkin/görünür/oynayan sekmeler hiçbir zaman zorla uyutulmaz. */
 export function exceedsTabRamLimit(
   limit: number,

@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** zh — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const zh: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "全局限制",
   "app.mediaPlayer": "媒体播放器",
   "tabStatus.ramLimit": "每个标签页的最大内存",
   "tabStatus.ramOff": "关闭",
   "tabStatus.ramSlept": "已超出限制 — 已休眠",
   "app.homePage": "主页",
-  ...en,
   "language.button": "25 种语言",
   "language.search": "搜索语言…",
   "common.close": "关闭",

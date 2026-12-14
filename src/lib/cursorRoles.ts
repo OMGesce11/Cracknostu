@@ -3,7 +3,7 @@ export type CursorRole = typeof CURSOR_ROLES[number];
 export type CursorRoles = Partial<Record<CursorRole, string>>;
 export const CURSOR_ROLE_LABELS: Record<CursorRole, string> = { default: "Normal Ok", pointer: "Link & Buton", text: "Yazı Yazma", wait: "Yükleniyor", "not-allowed": "Yasak Alan" };
 const DATA = /^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i;
-export function validCursorData(value: unknown): value is string { return typeof value === "string" && value.length <= 800_000 && DATA.test(value); }
+export function validCursorData(value: unknown): value is string { return typeof value === "string" && value.length <= 800_064 && DATA.test(value); }
 export function normalizeCursorRoles(value: unknown): CursorRoles {
   const result: CursorRoles = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return result;

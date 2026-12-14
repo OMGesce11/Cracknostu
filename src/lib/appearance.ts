@@ -1002,6 +1002,11 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
     allowed.includes(value as T) ? (value as T) : fallback;
   const text = (value: unknown, fallback: string, maxLength: number): string =>
     typeof value === "string" ? value.slice(0, maxLength) : fallback;
+  const cursorFile = isCursorDataUrl(raw.cursorFile) ? String(raw.cursorFile) : "";
+  const cursorRoles = normalizeCursorRoles(raw.cursorRoles);
+  // A single uploaded cursor uses the existing global cursorFile representation;
+  // its optional default animation is anchored to that same file.
+  const animationRoles = !Object.keys(cursorRoles).length && cursorFile ? { default: cursorFile } : cursorRoles;
 
   return {
     ...normalizeAdvanced(raw),
@@ -1117,10 +1122,10 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
       : base.cursorStyle,
     cursorSize: pickNumber(raw.cursorSize, base.cursorSize, RANGES.cursorSize),
     cursorUrl: text(raw.cursorUrl, base.cursorUrl, 2048),
-    cursorFile: isCursorDataUrl(raw.cursorFile) ? String(raw.cursorFile) : "",
+    cursorFile,
     cursorName: text(raw.cursorName, base.cursorName, 120),
-    cursorRoles: normalizeCursorRoles(raw.cursorRoles),
-    cursorAnimations: normalizeCursorAnimations(raw.cursorAnimations, normalizeCursorRoles(raw.cursorRoles)),
+    cursorRoles,
+    cursorAnimations: normalizeCursorAnimations(raw.cursorAnimations, animationRoles),
   };
 }
 

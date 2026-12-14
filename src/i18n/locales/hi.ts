@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** hi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const hi: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "सामान्य सीमा",
   "app.mediaPlayer": "मीडिया प्लेयर",
   "tabStatus.ramLimit": "प्रति टैब अधिकतम RAM सीमा",
   "tabStatus.ramOff": "बंद",
   "tabStatus.ramSlept": "सीमा पार — स्लीप मोड में",
   "app.homePage": "होम",
-  ...en,
   "language.button": "25 भाषाएँ",
   "language.search": "भाषा खोजें…",
   "common.close": "बंद करें",

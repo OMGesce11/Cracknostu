@@ -11,7 +11,7 @@ function cursorRoleRules(input) {
   const roles = {};
   for (const role of Object.keys(selectors)) {
     const value = input[role];
-    if (typeof value === "string" && value.length <= 800000 && /^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(value)) roles[role] = value;
+    if (typeof value === "string" && value.length <= 800064 && /^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i.test(value)) roles[role] = value;
   }
   if (!Object.keys(roles).length) return "";
   return Object.keys(selectors).map((role) => {

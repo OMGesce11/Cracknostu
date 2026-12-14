@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const { createCursorAnimator, normalizeAnimations } = createRequire(import.meta.url)("../electron/lib/cursor-animator.cjs");
+const { createCursorAnimator, normalizeAnimations, extractGlobalCursor } = createRequire(import.meta.url)("../electron/lib/cursor-animator.cjs");
 const first = "data:image/png;base64,AAAA", second = "data:image/png;base64,AQAB", third = "data:image/png;base64,AgAC";
 const roles = { default: first }, animation = { default: { frames: [first, second, third], delays: [50, 100, 200] } };
 assert.deepEqual(normalizeAnimations(animation, roles).animations.default.delays, [50,100,200]);
@@ -22,4 +22,14 @@ const nextVersion = animator.configure({}, {}); await animator.applyStatic(b, nu
 let resolveInsert; const late = { id: 9, isDestroyed: () => false, insertCSS: () => new Promise((resolve) => { resolveInsert = resolve; }), removeInsertedCSS: async (key) => { removed.push(key); } };
 const race = animator.configure(roles, animation); const pending = animator.applyStatic(late, "old", race); await new Promise((resolve) => setImmediate(resolve));
 animator.configure({}, {}); resolveInsert("late-key"); await pending; assert.equal(keys.has(9), false); assert.ok(removed.includes("late-key"));
+assert.equal(extractGlobalCursor(`url("${first}") 2 2, auto`, {}), first);
+assert.equal(extractGlobalCursor(`url("${first}") 2 2, auto`, { pointer: first }), "");
+assert.equal(extractGlobalCursor('url("https://evil.test/x") 2 2, auto', {}), "");
+const globalVersion = animator.configure({}, animation, first); target = a;
+await animator.applyStatic(a, "global-static", globalVersion); animator.finish(globalVersion);
+await advance(50);
+assert.match(rendered.at(-1)[1], /AQAB/);
+assert.match(rendered.at(-1)[1], /html, body, \*, a, button, input, textarea, select/);
+assert.doesNotMatch(rendered.at(-1)[1], /cursor: pointer/);
+target = null; animator.sync(); assert.equal(tasks.size, 0);
 console.log("✓ ANI oynatıcı: kare süreleri, sekme/pencere arka planı, iptal ve geciken CSS yarışı");

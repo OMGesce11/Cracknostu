@@ -4,35 +4,75 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { JSDOM } from "jsdom";
 import { build } from "esbuild";
-const require=createRequire(import.meta.url), dom=new JSDOM('<div id="root"></div>',{url:"https://cracknostu.test",pretendToBeVisual:true});
-globalThis.window=dom.window; globalThis.document=dom.window.document; globalThis.HTMLElement=dom.window.HTMLElement; globalThis.DOMParser=dom.window.DOMParser; globalThis.XMLSerializer=dom.window.XMLSerializer; globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-const React=require("react"), {act}=React, {createRoot}=require("react-dom/client");
-const bundle=await build({entryPoints:["src/components/CursorStorePanel.tsx"],bundle:true,write:false,platform:"node",format:"cjs",jsx:"automatic",external:["react","react-dom","react/jsx-runtime"],logLevel:"silent"});
-const cache=path.resolve("node_modules/.cache-cursor-ui-test.cjs");fs.writeFileSync(cache,bundle.outputFiles[0].text);
-const {CursorStorePanel}=require(cache); let applied=null, animated=null;
-const root=createRoot(document.getElementById("root"));
+const require = createRequire(import.meta.url);
+const AdmZip = require("adm-zip");
+const { unpackCursorZip } = require("../electron/lib/cursor-archive.cjs");
+const dom = new JSDOM('<div id="root"></div>', { url: "https://cracknostu.test", pretendToBeVisual: true });
+globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.HTMLElement = dom.window.HTMLElement; globalThis.DOMParser = dom.window.DOMParser; globalThis.XMLSerializer = dom.window.XMLSerializer; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+window.cracknostuShell = { kind: "electron" };
+window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+  if (command === "cursor_unpack_zip") return unpackCursorZip(args.base64);
+  throw new Error(`Beklenmeyen komut: ${command}`);
+} };
+const React = require("react"), { act } = React, { createRoot } = require("react-dom/client");
+const bundle = await build({ entryPoints: ["src/components/CursorStorePanel.tsx"], bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent" });
+const cache = path.resolve("node_modules/.cache-cursor-ui-test.cjs"); fs.writeFileSync(cache, bundle.outputFiles[0].text);
+const { CursorStorePanel } = require(cache); let applied = null, animated = null, single = null, singleCount = 0, roleCount = 0;
+const root = createRoot(document.getElementById("root"));
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XioAAAAASUVORK5CYII=", "base64");
+const cur = Buffer.alloc(22 + png.length); cur.writeUInt16LE(2, 2); cur.writeUInt16LE(1, 4); cur[6] = 1; cur[7] = 1; cur.writeUInt32LE(png.length, 14); cur.writeUInt32LE(22, 18); png.copy(cur, 22);
+const chunk = (name, data) => { const out = Buffer.alloc(8 + data.length + (data.length & 1)); out.write(name, 0, "ascii"); out.writeUInt32LE(data.length, 4); data.copy(out, 8); return out; };
+const header = Buffer.alloc(36); header.writeUInt32LE(36, 0); header.writeUInt32LE(2, 4); header.writeUInt32LE(6, 28);
+const chunks = Buffer.concat([chunk("anih", header), chunk("LIST", Buffer.concat([Buffer.from("fram"), chunk("icon", cur), chunk("icon", cur)]))]);
+const ani = Buffer.alloc(12 + chunks.length); ani.write("RIFF"); ani.writeUInt32LE(ani.length - 8, 4); ani.write("ACON", 8); chunks.copy(ani, 12);
+const gif = Buffer.from("R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=", "base64");
+const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M1 1L8 8"/></svg>');
+function zip(entries) { const archive = new AdmZip(); for (const [name, data] of entries) archive.addFile(name, data); return archive.toBuffer(); }
+function file(name, bytes) { return { name, size: bytes.length, arrayBuffer: async () => bytes }; }
+async function upload(name, bytes) {
+  const input = document.querySelector('input[aria-label="İmleç paketi yükle"]');
+  Object.defineProperty(input, "files", { configurable: true, value: [file(name, bytes)] });
+  await act(async () => input.dispatchEvent(new window.Event("change", { bubbles: true })));
+}
+function selectors() { return [...document.querySelectorAll('select[aria-label$="Bu ne yapacak?"]')]; }
 try {
-  await act(async()=>root.render(React.createElement(CursorStorePanel,{onApply:(roles, animations)=>{applied=roles; animated=animations}})));
-  const buttons=[...document.querySelectorAll("button")]; assert.equal(buttons.filter((x)=>x.textContent.includes("Oyun & Pixel-Art") && x.querySelector("img")).length,6);
-  await act(async()=>buttons.find((x)=>x.textContent.includes("Piksel Şövalye")).click());
-  assert.equal(Object.keys(applied).length,5);
-  const bytes=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XioAAAAASUVORK5CYII=","base64");
-  const input=document.querySelector('input[type=file]'); Object.defineProperty(input,"files",{configurable:true,value:[{name:"dot.png",size:bytes.length,arrayBuffer:async()=>bytes}]});
-  await act(async()=>input.dispatchEvent(new window.Event("change",{bubbles:true})));
-  const select=document.querySelector('select[aria-label="dot.png Bu ne yapacak?"]'); assert.ok(select); select.value="pointer";
-  await act(async()=>select.dispatchEvent(new window.Event("change",{bubbles:true})));
-  await act(async()=>[...document.querySelectorAll("button")].find((x)=>x.textContent.includes("Rolleri kaydet")).click());
-  assert.deepEqual(Object.keys(applied),["pointer"]); assert.match(applied.pointer,/^data:image\/png;base64,/);
-  const cur = Buffer.alloc(22 + bytes.length); cur.writeUInt16LE(2,2); cur.writeUInt16LE(1,4); cur[6]=1; cur[7]=1; cur.writeUInt32LE(bytes.length,14); cur.writeUInt32LE(22,18); bytes.copy(cur,22);
-  const chunk = (name, data) => { const b = Buffer.alloc(8 + data.length + (data.length & 1)); b.write(name,0,"ascii"); b.writeUInt32LE(data.length,4); data.copy(b,8); return b; };
-  const head = Buffer.alloc(36); head.writeUInt32LE(36,0); head.writeUInt32LE(2,4); head.writeUInt32LE(6,28);
-  const data = Buffer.concat([chunk("anih",head),chunk("LIST",Buffer.concat([Buffer.from("fram"),chunk("icon",cur),chunk("icon",cur)]))]);
-  const ani = Buffer.alloc(12 + data.length); ani.write("RIFF"); ani.writeUInt32LE(ani.length-8,4); ani.write("ACON",8); data.copy(ani,12);
-  Object.defineProperty(input,"files",{configurable:true,value:[{name:"spin.ani",size:ani.length,arrayBuffer:async()=>ani}]});
-  await act(async()=>input.dispatchEvent(new window.Event("change",{bubbles:true})));
-  const aniSelect=document.querySelector('select[aria-label="spin.ani Bu ne yapacak?"]'); assert.ok(aniSelect); aniSelect.value="wait";
-  await act(async()=>aniSelect.dispatchEvent(new window.Event("change",{bubbles:true})));
-  await act(async()=>[...document.querySelectorAll("button")].find((x)=>x.textContent.includes("Rolleri kaydet")).click());
-  assert.equal(animated.wait.frames.length,2); assert.deepEqual(animated.wait.delays,[100,100]); assert.equal(applied.wait,animated.wait.frames[0]);
-  console.log("✓ İmleç arayüzü: kategori, çoklu rol paketi, ANI kareleri ve görev seçimi");
-} finally {await act(async()=>root.unmount());dom.window.close();}
+  await act(async () => root.render(React.createElement(CursorStorePanel, {
+    onApply: (roles, animations) => { roleCount++; applied = roles; animated = animations; },
+    onApplySingle: (cursor, name) => { singleCount++; single = { ...cursor, name }; },
+  })));
+  const buttons = [...document.querySelectorAll("button")];
+  assert.equal(buttons.filter((button) => button.textContent.includes("Oyun & Pixel-Art") && button.querySelector("img")).length, 6);
+  await act(async () => buttons.find((button) => button.textContent.includes("Piksel Şövalye")).click());
+  assert.equal(Object.keys(applied).length, 5);
+  const initialRoles = roleCount;
+  for (const [name, bytes] of [["dot.png", png], ["line.svg", svg], ["arrow.cur", cur], ["wait.ani", ani], ["move.gif", gif], ["one.zip", zip([["folder/arrow.cur", cur], ["readme.txt", Buffer.from("info")]])]]) {
+    const before = singleCount; await upload(name, bytes);
+    assert.equal(singleCount, before + 1, `${name} otomatik uygulanmalı`);
+    assert.equal(roleCount, initialRoles, `${name} için rol seçilmemeli`);
+    assert.equal(selectors().length, 0, `${name} için rol seçici görünmemeli`);
+    assert.match(document.querySelector('[role="status"]').textContent, /tüm imleç durumlarına uygulandı/);
+  }
+  await upload("wait.ani", ani);
+  assert.equal(single.frames.length, 2); assert.deepEqual(single.delays, [100, 100]);
+  // Accepted 600 KB files must still be applied once, not silently truncated across roles.
+  const largePng = Buffer.alloc(600_000); png.copy(largePng); await upload("large.png", largePng);
+  assert.equal(single.frames[0].length > 800_000, true); assert.equal(selectors().length, 0);
+  let previousSingle = singleCount;
+  await upload("two.zip", zip([["arrow.cur", cur], ["wait.ani", ani]]));
+  assert.equal(singleCount, previousSingle); assert.equal(selectors().length, 2);
+  const pointer = document.querySelector('select[aria-label="arrow.cur Bu ne yapacak?"]'); pointer.value = "pointer";
+  await act(async () => pointer.dispatchEvent(new window.Event("change", { bubbles: true })));
+  const wait = document.querySelector('select[aria-label="wait.ani Bu ne yapacak?"]'); wait.value = "wait";
+  await act(async () => wait.dispatchEvent(new window.Event("change", { bubbles: true })));
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent.includes("Rolleri kaydet")).click());
+  assert.deepEqual(Object.keys(applied).sort(), ["pointer", "wait"]); assert.equal(animated.wait.frames.length, 2); assert.equal(applied.wait, animated.wait.frames[0]);
+  await upload("dot.png", png);
+  assert.equal(singleCount, previousSingle + 1); assert.equal(selectors().length, 0);
+  previousSingle = singleCount;
+  // A ZIP containing two cursor files still requires role selection if one is corrupt.
+  await upload("bad-member.zip", zip([["good.png", png], ["bad.png", Buffer.from("invalid")]]));
+  assert.equal(singleCount, previousSingle); assert.equal(selectors().length, 1); assert.match(document.querySelector('[role="status"]').textContent, /1 dosya bozuk/);
+  await upload("broken.png", Buffer.from("invalid"));
+  assert.equal(singleCount, previousSingle); assert.equal(selectors().length, 0); assert.match(document.querySelector('[role="status"]').textContent, /okunabilen bir imleç bulunamadı/);
+  console.log("✓ Tek imleç otomatik uygulanır; yalnız çoklu ZIP rol seçtirir, ANI ve hatalar korunur");
+} finally { await act(async () => root.unmount()); dom.window.close(); }
