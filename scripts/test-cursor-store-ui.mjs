@@ -15,7 +15,7 @@ window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
   throw new Error(`Beklenmeyen komut: ${command}`);
 } };
 const React = require("react"), { act } = React, { createRoot } = require("react-dom/client");
-const bundle = await build({ entryPoints: ["src/components/CursorStorePanel.tsx"], bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent" });
+const bundle = await build({ entryPoints: ["src/components/CursorStorePanel.tsx"], bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", loader: { ".png": "dataurl" }, external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent" });
 const cache = path.resolve("node_modules/.cache-cursor-ui-test.cjs"); fs.writeFileSync(cache, bundle.outputFiles[0].text);
 const { CursorStorePanel } = require(cache); let applied = null, animated = null, single = null, singleCount = 0, roleCount = 0;
 const root = createRoot(document.getElementById("root"));
@@ -40,9 +40,15 @@ try {
     onApply: (roles, animations) => { roleCount++; applied = roles; animated = animations; },
     onApplySingle: (cursor, name) => { singleCount++; single = { ...cursor, name }; },
   })));
-  const buttons = [...document.querySelectorAll("button")];
-  assert.equal(buttons.filter((button) => button.textContent.includes("Oyun & Pixel-Art") && button.querySelector("img")).length, 6);
-  await act(async () => buttons.find((button) => button.textContent.includes("Piksel Şövalye")).click());
+  const articles = [...document.querySelectorAll("article")];
+  assert.ok(articles.length >= 40);
+  assert.equal(articles.filter((item) => item.textContent.includes("Oyun & Pixel-Art")).length, 9);
+  const neon = [...document.querySelectorAll("button")].find((button) => button.textContent === "Neon & Siberpunk");
+  await act(async () => neon.click());
+  assert.equal(document.querySelectorAll("article").length, 9);
+  const all = [...document.querySelectorAll("button")].find((button) => button.textContent === "Tümü");
+  await act(async () => all.click());
+  await act(async () => [...document.querySelectorAll("article")].find((item) => item.textContent.includes("Piksel Şövalye")).querySelector("button").click());
   assert.equal(Object.keys(applied).length, 5);
   const initialRoles = roleCount;
   for (const [name, bytes] of [["dot.png", png], ["line.svg", svg], ["arrow.cur", cur], ["wait.ani", ani], ["move.gif", gif], ["one.zip", zip([["folder/arrow.cur", cur], ["readme.txt", Buffer.from("info")]])]]) {

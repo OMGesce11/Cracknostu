@@ -715,11 +715,12 @@ if (["win32", "linux"].includes(process.platform) && process.arch === "x64") {
   const sha256 = createHash("sha256").update(content).digest("hex");
   const name = process.platform === "win32" ? "Cracknostu-1.0.0-setup.exe" : "Cracknostu-1.0.0-x86_64.AppImage";
   const assetUrl = `https://github.com/OMGesce11/Cracknostu/releases/download/latest/${name}`;
-  const originalFetch = fakeElectron.net.fetch;
+  const originalFetch = globalThis.fetch;
   const originalReveal = fakeElectron.shell.showItemInFolder;
   const requested = [];
   const revealed = [];
-  fakeElectron.net.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.redirect, "manual");
     requested.push(url);
     if (url === assetUrl) return new Response(content);
     return Response.json({ id: 1, tag_name: "latest", published_at: "2026-12-10T00:00:00Z", draft: false, prerelease: false,
@@ -753,7 +754,7 @@ if (["win32", "linux"].includes(process.platform) && process.arch === "x64") {
   check("güncelleme: native ilerleme olayı IPC'den ulaştı", sends.some(([channel, message]) => channel === "cn:event" && message?.event === "update-progress" && message.payload?.phase === "verifying"));
   const opened = await updateInvoke("update_open", { path: "/etc/passwd" });
   check("güncelleme: yalnız bellekte tutulan doğrulanmış dosya gösterilir", opened === "revealed" && revealed[0] === saved.path);
-  fakeElectron.net.fetch = originalFetch;
+  globalThis.fetch = originalFetch;
   fakeElectron.shell.showItemInFolder = originalReveal;
 }
 

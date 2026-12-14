@@ -30,6 +30,7 @@ type PreferencesDialogProps = {
   onAppearance: (patch: Partial<AppearanceSettings>) => void;
   onResetAppearance: () => void;
   onMergeWindows: () => void;
+  onOpenCursorStore: () => void;
   onClose: () => void;
   /* Gizlilik ve güvenlik */
   seal: SealStatus | null;
@@ -87,6 +88,7 @@ export function PreferencesDialog({
   onAppearance,
   onResetAppearance,
   onMergeWindows,
+  onOpenCursorStore,
   onClose,
   seal,
   onSealRefresh,
@@ -242,6 +244,7 @@ export function PreferencesDialog({
               onAppearance={onAppearance}
               onResetAppearance={onResetAppearance}
               onMergeWindows={onMergeWindows}
+              onOpenCursorStore={onOpenCursorStore}
             />
           )}
 

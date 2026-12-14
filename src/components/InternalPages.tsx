@@ -44,6 +44,7 @@ import { SEARCH_ENGINES, type SearchEngineId } from "../lib/smartUrl";
 import { sealClear, sealList, type SealedRecord } from "../lib/seal";
 import { cn } from "../lib/utils";
 import { AppearancePanel } from "./AppearancePanel";
+import { CursorStorePanel } from "./CursorStorePanel";
 import { CrxSection } from "./CrxSection";
 import { PerformancePanel } from "./PerformancePanel";
 import { SecurePanel } from "./SecurePanel";
@@ -642,6 +643,7 @@ export function SettingsPage(props: InternalPageProps) {
                     onAppearance={onAppearance}
                     onResetAppearance={onResetAppearance}
                     onMergeWindows={onMergeWindows}
+                    onOpenCursorStore={() => props.onOpenInternal("cursors")}
                   />
                 </SettingCard>
               </div>
@@ -1533,6 +1535,12 @@ export function VaultInternalPage(props: InternalPageProps) {
 export function InternalPages(props: InternalPageProps) {
   const page = internalPage(props.page);
   switch (props.page) {
+    case "cursors":
+      return <div className="h-full overflow-y-auto"><CursorStorePanel
+        onApplyGallery={(id) => props.onAppearance({ cursorRoles: {}, cursorAnimations: {}, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: id as AppearanceSettings["cursorStyle"] })}
+        onApply={(roles, animations) => props.onAppearance({ cursorRoles: roles, cursorAnimations: animations || {}, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: "default" })}
+        onApplySingle={(cursor, name) => props.onAppearance({ cursorRoles: {}, cursorAnimations: cursor.frames.length > 1 ? { default: cursor } : {}, cursorFile: cursor.frames[0], cursorUrl: "", cursorName: name, cursorStyle: "default" })}
+      /></div>;
     case "media":
       return <MediaPlayerPage />;
     case "newtab":

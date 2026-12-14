@@ -33,6 +33,7 @@ async function imageConvert(file: File, format: string): Promise<Uint8Array> {
 }
 const button = "inline-flex items-center gap-1.5 rounded-lg bg-ink/8 px-3 py-2 text-sm hover:bg-ink/12 disabled:opacity-40";
 export function UniversalConverter({ file, onBusyChange }: { file: File | null; onBusyChange: (busy: boolean) => void }) {
+  const [bitrate, setBitrate] = useState(192);
   const [format, setFormat] = useState(""); const [media, setMedia] = useState<MediaFile | null>(null);
   const [available, setAvailable] = useState<boolean | null>(null); const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null); const [saved, setSaved] = useState<Saved | null>(null); const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export function UniversalConverter({ file, onBusyChange }: { file: File | null; 
     const request = revision.current; setBusy(true); setProgress(null); setSaved(null); setError("");
     try {
       let result: Saved;
-      if (media) result = await callCommand<Saved>("converter_transcode", { id: media.id, ext: format });
+      if (media) result = await callCommand<Saved>("converter_transcode", { id: media.id, ext: format, bitrate });
       else {
         if (!file) return;
         let bytes: Uint8Array;
@@ -92,6 +93,7 @@ export function UniversalConverter({ file, onBusyChange }: { file: File | null; 
     {media && available === false && <div className="space-y-2 rounded-lg bg-ink/5 p-3 text-sm"><p>ffmpeg bulunamadı. Mevcut ffmpeg dosyasını seçin veya resmî indirme sayfasını açın.</p><div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => void callCommand<boolean>("converter_choose_ffmpeg").then(setAvailable).catch((e) => setError(String(e)))}>ffmpeg yolu seç</button><button type="button" className={button} onClick={() => void callCommand("converter_open_ffmpeg").catch((e) => setError(String(e)))}>ffmpeg indir</button></div></div>}
     {(file || media) && !formats.length && <p className="text-sm text-inkmuted">Bu dosya dönüştürülemiyor. Ses ve video için “Ses/video seç” düğmesini kullanın.</p>}
     {formats.length > 0 && <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Hedef biçim <select aria-label="Hedef biçim" value={format} disabled={busy} onChange={(event) => setFormat(event.target.value)} className="ml-2 rounded-lg bg-ink/8 p-2">{formats.map((value) => <option value={value} key={value}>{value.toUpperCase()}</option>)}</select></label><button type="button" disabled={!desktop || busy || Boolean(media && !available)} onClick={() => void convert()} className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm text-surface disabled:opacity-40"><ArrowLeftRight size={15} strokeWidth={1.5} /> Dönüştür</button></div>}
+    {media && ["mp3", "ogg", "aac", "m4a", "opus", "wma"].includes(format) && <label className="block text-sm">Ses bit hızı <select aria-label="Ses bit hızı" disabled={busy} value={bitrate} onChange={(event) => setBitrate(Number(event.target.value))} className="ml-2 rounded-lg bg-ink/8 p-2"><option value={128}>128k</option><option value={192}>192k</option><option value={320}>320k</option></select></label>}
     {busy && <div aria-live="polite" className="text-sm text-inkmuted">{progress === null ? "Dönüştürülüyor…" : <><progress max={100} value={progress} /> %{progress}</>}</div>}
     {saved && <p className="flex items-center gap-2 break-all text-sm text-accent"><FileDown size={15} strokeWidth={1.5} /> İndirilenler: {saved.name}</p>}
     {error && <p role="alert" className="break-words text-sm text-rose-600">{error}</p>}

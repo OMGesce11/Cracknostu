@@ -2850,6 +2850,7 @@ export default function App() {
             onNewTab={() => handleNewTab()}
             onOpenVault={() => setVaultOpen(true)}
             onOpenMedia={() => openInternal("media")}
+            onOpenCursors={() => openInternal("cursors")}
             mediaActive={internalId === "media" && !vaultOpen}
             onOpenPreferences={(target) => openInternal("settings", target)}
             onOpenTabStatus={() => setTabStatusOpen(true)}
@@ -3122,6 +3123,7 @@ export default function App() {
           onAppearance={updateAppearance}
           onResetAppearance={resetAppearance}
           onMergeWindows={() => void handleMergeWindows()}
+          onOpenCursorStore={() => openInternal("cursors")}
           onClose={() => setSection(null)}
           seal={seal}
           onSealRefresh={async () => {

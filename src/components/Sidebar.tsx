@@ -1,5 +1,6 @@
 import {
   House,
+  MousePointer2,
   Film,
   Activity,
   PanelLeftClose,
@@ -24,6 +25,7 @@ type SidebarProps = {
   onNewTab: () => void;
   onOpenVault: () => void;
   onOpenMedia: () => void;
+  onOpenCursors: () => void;
   mediaActive: boolean;
   onOpenPreferences: (section: PreferenceSection) => void;
   onOpenTabStatus: () => void;
@@ -44,6 +46,7 @@ export function Sidebar({
   onNewTab,
   onOpenVault,
   onOpenMedia,
+  onOpenCursors,
   mediaActive,
   onOpenPreferences,
   onOpenTabStatus,
@@ -110,6 +113,7 @@ export function Sidebar({
           onClick={onOpenVault}
           badge={vaultCount > 0 ? vaultCount : undefined}
         />
+        <NavItem icon={MousePointer2} label="İmleç Mağazasını Aç" collapsed={collapsed} onClick={onOpenCursors} />
         <NavItem icon={Film} label={t("app.mediaPlayer")} active={mediaActive} collapsed={collapsed} onClick={onOpenMedia} />
       </nav>
 

@@ -26,6 +26,7 @@
 export type InternalPageId =
   | "media"
   | "settings"
+  | "cursors"
   | "extensions"
   | "history"
   | "downloads"
@@ -113,6 +114,7 @@ export const INTERNAL_PAGES: InternalPage[] = [
     keywords: ["sürüm", "version", "about", "hakkında", "chromium", "motor"],
     aliases: ["version", "surum", "about", "gpu", "chrome"],
   },
+  { id: "cursors", url: "cracknostu://cursors", title: "İmleç Mağazası", description: "İmleç paketleri", keywords: ["imleç", "cursor", "mağaza"], aliases: ["cursors", "cursor"] },
 ];
 
 const BY_ID = new Map(INTERNAL_PAGES.map((page) => [page.id, page]));

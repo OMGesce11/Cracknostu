@@ -32,7 +32,7 @@ export function refreshCursorCatalog(): void {
       const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
       while (true) { const { value, done } = await reader.read(); if (done) break; size += value.length; if (size > 3_000_000) { await reader.cancel(); return; } chunks.push(value); }
       const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-      const next = validateCatalog(JSON.parse(new TextDecoder().decode(bytes))); if (next.length < 30) return;
+      const next = validateCatalog(JSON.parse(new TextDecoder().decode(bytes))); if (next.length < catalog.length) return;
       catalog = next; for (const listener of listeners) listener();
     } catch { /* offline catalog remains available */ } finally { clearTimeout(timer); }
   })();

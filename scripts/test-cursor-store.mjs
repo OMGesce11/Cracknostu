@@ -17,7 +17,7 @@ const { cursorFile, decodeAni } = await bundle("src/lib/cursorFiles.ts", "cursor
 const { validateCatalog } = await bundle("src/lib/cursorStore.ts", "cursor-store");
 const { cursorRoleRules, normalizeCursorRoles } = await bundle("src/lib/cursorRoles.ts", "cursor-roles");
 const catalog = JSON.parse(fs.readFileSync("src/data/cursor-store.json", "utf8"));
-assert.equal(validateCatalog(catalog).length, 30);
+assert.ok(validateCatalog(catalog).length >= 40);
 assert.equal(new Set(catalog.packages.map((x) => x.category)).size, 5);
 for (const item of catalog.packages) assert.equal(Object.keys(item.roles).length, 5);
 const roles = catalog.packages[0].roles;
@@ -44,5 +44,5 @@ assert.throws(() => decodeAni(Buffer.from("RIFFbad")));
 const zip = new AdmZip(); zip.addFile("../x.cur",cur); zip.addFile("folder/anim.ani",ani); zip.addFile("ignore.txt",Buffer.from("x"));
 const unpacked = unpackCursorZip(zip.toBuffer().toString("base64")); assert.deepEqual(unpacked.map(x=>x.name).sort(),["anim.ani","x.cur"]); const unpackedAni = unpacked.find(x => x.name === "anim.ani"); assert.equal(cursorFile(unpackedAni.name,unpackedAni.base64).frames.length,2);
 const bomb = new AdmZip(); bomb.addFile("big.png",Buffer.alloc(600001)); assert.throws(() => unpackCursorZip(bomb.toBuffer().toString("base64")), /büyük/);
-console.log("✓ İmleç mağazası: 30 paket, 5 rol, güvenli CSS/SVG/ZIP, CUR ve ANI kareleri/süreleri");
+console.log("✓ İmleç mağazası: 40+ paket, 5 rol, güvenli CSS/SVG/ZIP, CUR ve ANI kareleri/süreleri");
 dom.window.close();

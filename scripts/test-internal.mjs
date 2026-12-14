@@ -64,13 +64,13 @@ const asyncNoop = async () => null;
 /* --------------------------- adres çözümleme --------------------------- */
 
 check(
-  "internal: sekiz sayfa tanımlı",
-  lib.INTERNAL_PAGES.length === 8,
+  "internal: dokuz sayfa tanımlı",
+  lib.INTERNAL_PAGES.length === 9,
   lib.INTERNAL_PAGES.map((page) => page.id).join(","),
 );
 check(
   "internal: kimlikler",
-  ["settings", "extensions", "history", "downloads", "vault", "newtab", "version", "media"].every((id) =>
+  ["settings", "extensions", "history", "downloads", "vault", "newtab", "version", "media", "cursors"].every((id) =>
     lib.INTERNAL_PAGES.some((page) => page.id === id),
   ),
 );
@@ -81,7 +81,7 @@ check(
 check("internal: kanonik adres", lib.internalUrl("history") === "cracknostu://history");
 check(
   "internal: cracknostu:// eşleşir",
-  ["settings", "extensions", "history", "downloads", "vault", "newtab", "version", "media"].every(
+  ["settings", "extensions", "history", "downloads", "vault", "newtab", "version", "media", "cursors"].every(
     (id) => lib.pageForUrl(`cracknostu://${id}`)?.id === id,
   ),
 );

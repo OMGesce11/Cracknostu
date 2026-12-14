@@ -5,8 +5,13 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 
-const FORMATS = new Set(["png", "jpg", "webp", "bmp", "ico", "json", "csv", "html", "pdf", "mp3", "wav", "mp4"]);
-const COMBINATIONS = { mp4: ["mp3", "wav"], wav: ["mp3"], mkv: ["mp4"], avi: ["mp4"], mov: ["mp4"] };
+const AUDIO = ["mp3", "wav", "ogg", "flac", "aac", "m4a", "opus", "wma", "aiff"];
+const VIDEO = ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "3gp", "gif"];
+const FORMATS = new Set(["png", "jpg", "webp", "bmp", "ico", "json", "csv", "html", "pdf", ...AUDIO, ...VIDEO]);
+const COMBINATIONS = Object.fromEntries([
+  ...AUDIO.map((ext) => [ext, AUDIO.filter((format) => format !== ext)]),
+  ...VIDEO.map((ext) => [ext, [...VIDEO.filter((format) => format !== ext), ...AUDIO]]),
+]);
 function safeStem(input) {
   let stem = path.basename(String(input || "file")).replace(/\.[^.]*$/, "").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/[. ]+$/g, "").trim().slice(0, 100);
   if (!stem || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem)) stem = "dosya";
@@ -50,7 +55,7 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
     return null;
   }
   async function chooseInput(entry) {
-    const picked = await dialog.showOpenDialog(entry.win, { title: "Dönüştürülecek medya dosyasını seç", properties: ["openFile"], filters: [{ name: "Medya", extensions: ["mp4", "wav", "mkv", "avi", "mov"] }] });
+    const picked = await dialog.showOpenDialog(entry.win, { title: "Dönüştürülecek medya dosyasını seç", properties: ["openFile"], filters: [{ name: "Medya", extensions: [...AUDIO, ...VIDEO] }] });
     if (picked.canceled || !picked.filePaths[0]) return null;
     const input = picked.filePaths[0], ext = path.extname(input).slice(1).toLowerCase();
     if (!COMBINATIONS[ext] || !(await fsp.stat(input)).isFile()) throw new Error("Desteklenmeyen medya dosyası");
@@ -76,14 +81,15 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
       return await writeUnique(downloads(), name, "pdf", await window.webContents.printToPDF({ printBackground: true }));
     } finally { if (!window.isDestroyed()) window.destroy(); }
   }
-  async function transcode(entry, id, ext) {
+  async function transcode(entry, id, ext, bitrate = 192) {
     const selected = selections.get(entry);
     if (!selected || selected.id !== id || !COMBINATIONS[selected.ext]?.includes(ext)) throw new Error("Önce geçerli bir medya dosyası seçin");
+    if (![128, 192, 320].includes(bitrate)) throw new Error("Desteklenmeyen ses bit hızı");
     const binary = await findFfmpeg(entry);
     if (!binary) throw new Error("ffmpeg bulunamadı; ffmpeg dosyasını seçin veya indirme sayfasını açın.");
     await fsp.mkdir(downloads(), { recursive: true });
     const temp = path.join(downloads(), `.cracknostu-${randomUUID()}.${ext}`);
-    const args = ["-hide_banner", "-nostdin", "-n", "-protocol_whitelist", "file,pipe", "-i", selected.input, "-map_metadata", "-1", "-progress", "pipe:1", "-nostats", temp];
+    const args = ["-hide_banner", "-nostdin", "-n", "-protocol_whitelist", "file,pipe", "-i", selected.input, "-map_metadata", "-1", ...(["mp3", "ogg", "aac", "m4a", "opus", "wma"].includes(ext) ? ["-b:a", `${bitrate}k`] : []), ...(AUDIO.includes(ext) ? ["-vn"] : []), "-progress", "pipe:1", "-nostats", temp];
     let duration = 0, stderr = "", pendingOut = "", pendingErr = "", last = -1;
     const publish = (percent) => { if (percent !== null && Math.floor(percent) !== last) { last = Math.floor(percent); notify(entry, { id, percent: last }); } };
     try {
