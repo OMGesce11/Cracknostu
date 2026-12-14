@@ -7,7 +7,7 @@ const { randomUUID } = require("node:crypto");
 
 const AUDIO = ["mp3", "wav", "ogg", "flac", "aac", "m4a", "opus", "wma", "aiff"];
 const VIDEO = ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "3gp", "gif"];
-const FORMATS = new Set(["png", "jpg", "webp", "bmp", "ico", "json", "csv", "html", "pdf", ...AUDIO, ...VIDEO]);
+const FORMATS = new Set(["png", "jpg", "webp", "bmp", "ico", "json", "csv", "html", "pdf", "txt", ...AUDIO, ...VIDEO]);
 const COMBINATIONS = Object.fromEntries([
   ...AUDIO.map((ext) => [ext, AUDIO.filter((format) => format !== ext)]),
   ...VIDEO.map((ext) => [ext, [...VIDEO.filter((format) => format !== ext), ...AUDIO]]),
@@ -55,10 +55,15 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
     return null;
   }
   async function chooseInput(entry) {
-    const picked = await dialog.showOpenDialog(entry.win, { title: "Dönüştürülecek medya dosyasını seç", properties: ["openFile"], filters: [{ name: "Medya", extensions: [...AUDIO, ...VIDEO] }] });
+    const picked = await dialog.showOpenDialog(entry.win, { title: "Dönüştürülecek dosyayı seç", properties: ["openFile"], filters: [{ name: "Tüm Desteklenen Dosyalar (*.*)", extensions: ["*"] }] });
     if (picked.canceled || !picked.filePaths[0]) return null;
     const input = picked.filePaths[0], ext = path.extname(input).slice(1).toLowerCase();
-    if (!COMBINATIONS[ext] || !(await fsp.stat(input)).isFile()) throw new Error("Desteklenmeyen medya dosyası");
+    const stat = await fsp.stat(input);
+    if (!stat.isFile()) throw new Error("Seçilen dosya okunamıyor");
+    if (!COMBINATIONS[ext]) {
+      if (stat.size > 32 * 1024 * 1024) throw new Error("Dosya en fazla 32 MB olabilir.");
+      return { name: path.basename(input), base64: (await fsp.readFile(input)).toString("base64") };
+    }
     const id = randomUUID(); selections.set(entry, { id, input, ext });
     return { id, name: path.basename(input), formats: COMBINATIONS[ext] };
   }

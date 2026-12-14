@@ -10,8 +10,13 @@ const { unpackCursorZip } = require("../electron/lib/cursor-archive.cjs");
 const dom = new JSDOM('<div id="root"></div>', { url: "https://cracknostu.test", pretendToBeVisual: true });
 globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.HTMLElement = dom.window.HTMLElement; globalThis.DOMParser = dom.window.DOMParser; globalThis.XMLSerializer = dom.window.XMLSerializer; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.cracknostuShell = { kind: "electron" };
+let issueUrl = "";
+const originalFetch = globalThis.fetch;
+let catalogUrl = "";
+globalThis.fetch = async (url) => { catalogUrl = String(url); return new Response(JSON.stringify([{ id: "community-1", name: "Uzak Paket", author: "Test", category: "Topluluk", previewUrl: "https://example.com/p.png", downloadUrl: "https://example.com/pack.zip" }]), { status: 200 }); };
 window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
   if (command === "cursor_unpack_zip") return unpackCursorZip(args.base64);
+  if (command === "cursor_store") { issueUrl = args.url; return args.url; }
   throw new Error(`Beklenmeyen komut: ${command}`);
 } };
 const React = require("react"), { act } = React, { createRoot } = require("react-dom/client");
@@ -40,6 +45,22 @@ try {
     onApply: (roles, animations) => { roleCount++; applied = roles; animated = animations; },
     onApplySingle: (cursor, name) => { singleCount++; single = { ...cursor, name }; },
   })));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  assert.equal(catalogUrl, "https://raw.githubusercontent.com/OMGesce11/Cracknostu-Cursors/main/cursors/store.json");
+  const remote = [...document.querySelectorAll("article")].find((item) => item.textContent.includes("Uzak Paket")); assert.ok(remote);
+  await act(async () => remote.querySelector("button").click()); assert.equal(issueUrl, "https://example.com/pack.zip");
+  await act(async () => [...document.querySelectorAll("button")].find((item) => item.textContent === "Mağazaya İmleç Yükle").click());
+  const dialog = document.querySelector('[role="dialog"][aria-label="Topluluk İmleç Gönderimi"]'); assert.ok(dialog);
+  const setInput = async (label, value) => { const input = [...dialog.querySelectorAll('label')].find((item) => item.textContent.startsWith(label)).querySelector('input');
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    await act(async () => input.dispatchEvent(new window.Event('input', { bubbles: true })));
+  };
+  await setInput('Paket Adı', 'Deneme'); await setInput('Yazar Adı', 'Test');
+  await setInput('Önizleme', 'https://example.com/preview.png'); await setInput('İndirme', 'https://example.com/package.zip');
+  await act(async () => dialog.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+  const issue = new URL(issueUrl); assert.equal(issue.hostname, 'github.com'); assert.equal(issue.pathname, '/OMGesce11/Cracknostu-Cursors/issues/new');
+  const payload = issue.searchParams.get('body'); assert.match(payload, /"name": "Deneme"/); assert.match(payload, /"downloadUrl": "https:\/\/example.com\/package.zip"/);
+  await act(async () => [...dialog.querySelectorAll('button')].find((item) => item.textContent === 'Vazgeç').click());
   const articles = [...document.querySelectorAll("article")];
   assert.ok(articles.length >= 40);
   assert.equal(articles.filter((item) => item.textContent.includes("Oyun & Pixel-Art")).length, 9);
@@ -81,4 +102,4 @@ try {
   await upload("broken.png", Buffer.from("invalid"));
   assert.equal(singleCount, previousSingle); assert.equal(selectors().length, 0); assert.match(document.querySelector('[role="status"]').textContent, /okunabilen bir imleç bulunamadı/);
   console.log("✓ Tek imleç otomatik uygulanır; yalnız çoklu ZIP rol seçtirir, ANI ve hatalar korunur");
-} finally { await act(async () => root.unmount()); dom.window.close(); }
+} finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; dom.window.close(); }

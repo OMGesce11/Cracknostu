@@ -59,6 +59,11 @@ try {
   await click('button[aria-label="Karıştır"]'); assert.equal(container.querySelector('button[aria-label="Karıştır"]').getAttribute("aria-pressed"), "true");
   await act(async () => [...container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === "Dönüştür").click());
   assert.ok(!container.querySelector("audio,video")); assert.equal(revoked.length, 3); assert.ok(pauses >= 3 && loads >= 6);
+  const input = container.querySelector('input[type="file"]'); assert.equal(input.hasAttribute("accept"), false);
+  assert.equal([...container.querySelectorAll('button')].filter((button) => button.textContent.trim() === 'Dosya seç').length, 1);
+  let openCalls = 0; input.click = () => { openCalls++; };
+  await click('button[class*="border-dashed"]'); assert.equal(openCalls, 1);
+
 
   const tabs = [{ id: "a", url: "cracknostu://media" }, { id: "b", url: "https://example.com" }, { id: "c", url: "cracknostu://media" }];
   const view = (activeId, visible = true, list = tabs) => React.createElement(PersistentMediaTabs, { tabs: list, activeId, visible });

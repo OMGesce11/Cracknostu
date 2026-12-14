@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { UniversalConverter } from "./UniversalConverter";
 import { LOGO_INK } from "../lib/brand";
 import { cn } from "../lib/utils";
+import { callCommand, isTauriRuntime } from "../lib/bridge";
 
 type LoopMode = "off" | "all" | "one";
 const audioFile = (file: File) => !/^video\//.test(file.type) && (/^audio\//.test(file.type) || /\.(mp3|wav|ogg|flac|aac|m4a|opus|wma|aiff)$/i.test(file.name));
@@ -20,6 +21,7 @@ export function MediaPlayerPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [index, setIndex] = useState(0);
   const [conversionFile, setConversionFile] = useState<File | null>(null);
+  const [conversionMedia, setConversionMedia] = useState<{ id: string; name: string; formats: string[] } | null>(null);
   const [error, setError] = useState("");
   const [conversionBusy, setConversionBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -62,10 +64,26 @@ export function MediaPlayerPage() {
   const select = (next: File[]) => {
     if (conversionBusy || next.length === 0) return;
     setError("");
-    if (mode === "convert") { setConversionFile(next[0]); return; }
+    if (mode === "convert") { setConversionMedia(null); setConversionFile(next[0]); return; }
     const supported = next.filter(mediaFile);
     if (!supported.length) { setError("Desteklenen bir ses veya video dosyası seçin."); return; }
     autoPlay.current = false; history.current = []; setFiles(supported); setIndex(0);
+  };
+  const chooseFile = async () => {
+    if (conversionBusy) return;
+    const shell = (window as Window & { cracknostuShell?: { kind?: string } }).cracknostuShell;
+    if (mode !== "convert" || !isTauriRuntime || shell?.kind !== "electron") { inputRef.current?.click(); return; }
+    try {
+      const chosen = await callCommand<{ id?: string; name: string; formats?: string[]; base64?: string } | null>("converter_choose_media");
+      if (!chosen) return;
+      setError("");
+      if (chosen.id && Array.isArray(chosen.formats)) { setConversionFile(null); setConversionMedia({ id: chosen.id, name: chosen.name, formats: chosen.formats }); }
+      else if (typeof chosen.base64 === "string") {
+        const binary = atob(chosen.base64), bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        setConversionMedia(null); setConversionFile(new File([bytes], chosen.name));
+      }
+    } catch (error) { setError(error instanceof Error ? error.message : "Dosya seçilemedi."); }
   };
   const drop = (event: DragEvent) => { event.preventDefault(); select(Array.from(event.dataTransfer.files)); };
   const go = (next: number, autoplay = true, remember = true) => {
@@ -115,9 +133,10 @@ export function MediaPlayerPage() {
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center gap-3"><Film size={24} strokeWidth={1.5} /><div><h1 className="text-xl font-semibold">Medya Oynatıcı</h1><p className="text-sm text-inkmuted">Yerel dosyaları cihazınızda açın.</p></div></div>
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Medya araçları">
-        {(["play", "convert"] as const).map((item) => <button key={item} type="button" role="tab" disabled={conversionBusy} aria-selected={mode === item} onClick={() => { if (item !== mode) { setMode(item); setConversionFile(null); setError(""); } }} className={cn("rounded-lg px-3 py-2 text-sm", mode === item ? "bg-accent text-surface" : "bg-ink/5 text-inkmuted")}>{item === "play" ? "Oynat" : "Dönüştür"}</button>)}
+        {(["play", "convert"] as const).map((item) => <button key={item} type="button" role="tab" disabled={conversionBusy} aria-selected={mode === item} onClick={() => { if (item !== mode) { setMode(item); setConversionFile(null); setConversionMedia(null); setError(""); } }} className={cn("rounded-lg px-3 py-2 text-sm", mode === item ? "bg-accent text-surface" : "bg-ink/5 text-inkmuted")}>{item === "play" ? "Oynat" : "Dönüştür"}</button>)}
       </div>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-ink/25 px-4 py-3"><FileUp size={20} strokeWidth={1.5} /><span className="flex-1 text-sm">Dosyaları buraya bırakın veya seçin</span><button type="button" disabled={conversionBusy} onClick={() => inputRef.current?.click()} className="rounded-lg bg-accent/12 px-3 py-2 text-sm font-medium text-accent">Dosya seç</button><input ref={inputRef} disabled={conversionBusy} type="file" multiple={mode === "play"} className="sr-only" accept={mode === "play" ? "audio/*,video/*,.mkv,.avi,.mov,.flac,.aac,.m4a,.opus,.wma,.aiff" : ".json,.csv,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.bmp,.ico,application/json,text/csv,image/*"} onChange={(event) => { select(Array.from(event.target.files ?? [])); event.currentTarget.value = ""; }} /></div>
+      <button type="button" disabled={conversionBusy} onClick={() => void chooseFile()} className="flex w-full flex-wrap items-center gap-3 rounded-xl border border-dashed border-ink/25 px-4 py-3 text-left disabled:opacity-50"><FileUp size={20} strokeWidth={1.5} /><span className="flex-1 text-sm">Dosyaları buraya bırakın veya seçin</span></button>
+      <input ref={inputRef} disabled={conversionBusy} type="file" multiple={mode === "play"} className="sr-only" accept={mode === "play" ? "audio/*,video/*,.mkv,.avi,.mov,.flac,.aac,.m4a,.opus,.wma,.aiff" : undefined} aria-label="Dosya seç" onChange={(event) => { select(Array.from(event.target.files ?? [])); event.currentTarget.value = ""; }} />
       {mode === "play" && current && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div ref={screenRef} className="overflow-hidden rounded-2xl bg-[#131b29] text-white shadow-xl ring-1 ring-white/10">
           <div className={cn("flex min-h-[260px] items-center justify-center bg-[#0c1421]", audio && "p-12")}>
@@ -140,7 +159,7 @@ export function MediaPlayerPage() {
         <aside aria-label="Çalma listesi" className="min-w-0 rounded-2xl bg-ink/5 p-4"><h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><ListMusic size={16} strokeWidth={1.5} /> Çalma listesi <span className="text-xs text-inkmuted">{files.length}</span></h2><ol className="max-h-96 space-y-1 overflow-y-auto">{files.map((item, i) => <li key={`${i}-${item.name}`}><button type="button" aria-current={i === index ? "true" : undefined} onClick={() => go(i)} className={cn("w-full truncate rounded-lg px-3 py-2 text-left text-xs", i === index ? "bg-accent/15 font-semibold text-accent" : "hover:bg-ink/5")}>{i + 1}. {item.name}</button></li>)}</ol></aside>
       </div>}
       {mode === "play" && <p className="text-xs text-inkmuted">Yalnızca seçili parça yerel kaynaktan okunur. Oynatılabilir biçimler cihaz ve codec desteğine bağlıdır.</p>}
-      {mode === "convert" && <UniversalConverter file={conversionFile} onBusyChange={setConversionBusy} />}
+      {mode === "convert" && <UniversalConverter file={conversionFile} mediaChoice={conversionMedia} onChooseFile={chooseFile} onBusyChange={setConversionBusy} />}
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
     </div>
   </section>;

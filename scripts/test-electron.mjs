@@ -472,6 +472,8 @@ function decryptFails(seal, collection, code) {
     "tab_frame",
     // Electron: büyük medyayı ana süreçte akışla kopyalar (Tauri yolu kullanır).
     "background_import",
+    // Global ağ kalkanı Electron oturumunu yönetir; Tauri bu komutu sunmaz.
+    "shield_global_set",
     // Sekme hover kartı: gerçek süreç belleği/ses ölçümü (Tauri'de yok).
     "tab_metrics",
     "tab_context_menu",

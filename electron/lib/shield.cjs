@@ -58,6 +58,7 @@ function categoryForRequest(raw, type = "other", page = "") {
 
 /** Oturum başına tek webRequest dinleyicisi; tüm frame/worker kaynakları kapsanır. */
 function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, extensionRules = null, onChange = () => {} } = {}) {
+  let enabled = true;
   const installed = new WeakSet();
   const paused = new Set(Object.entries(loadPaused()).filter(([, value]) => value).map(([host]) => host));
   const counters = new Map();
@@ -69,7 +70,9 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
   function site(raw) {
     try { return new URL(raw).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; }
   }
-  function isPaused(raw) { return paused.has(site(raw)); }
+  function isPaused(raw) { return !enabled || paused.has(site(raw)); }
+  function setEnabled(value) { enabled = Boolean(value); }
+  function isEnabled() { return enabled; }
   function record(id, raw, category, requestId = "") {
     if (!id || id < 0) return;
     const key = requestId ? String(requestId) : "";
@@ -118,7 +121,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
         const embedded = /^(data:|blob:)/.test(details.url);
         return callback({ cancel: !sameArchive && !embedded }, true);
       }
-      const page = hosts.get(details.webContentsId) || wc?.getURL?.() || origin;
+      const page = details.resourceType === "mainFrame" ? details.url : hosts.get(details.webContentsId) || wc?.getURL?.() || origin;
       if (isPaused(page)) return callback({ cancel: false }, true);
       // Statik `declarativeNetRequest` kuralları (uBlock Origin vb.) kalkan
       // listesinden önce uygulanır; motor yoksa hiçbir maliyet yoktur.
@@ -149,6 +152,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
   }
   /** Ghostery'nin engellediği isteği aynı canlı sayaçlara işler. */
   function recordBlocked(id, raw, category = "reklam", requestId = "") {
+    if (isPaused(hosts.get(id) || "")) return;
     record(id, raw, category, requestId);
   }
   function setPaused(wc, value) {
@@ -173,7 +177,7 @@ function createNetworkShield({ loadPaused = () => ({}), savePaused = () => {}, e
     if (blocked) record(wc?.id, raw, category || "reklam");
     return blocked;
   }
-  return { install, handler, listener, observe, setPaused, isPaused, snapshot, blockPopup, recordBlocked };
+  return { install, handler, listener, observe, setPaused, isPaused, setEnabled, isEnabled, snapshot, blockPopup, recordBlocked };
 }
 
 module.exports = { createNetworkShield, categoryForRequest, isYoutubePage, isYoutubePlaybackRequest };

@@ -69,6 +69,7 @@ import {
   detachTabToWindow,
   dropTabAt,
   isTauriRuntime,
+  callCommand,
   mergeAllWindows,
   onMergeTabs,
   onAttachTab,
@@ -202,6 +203,11 @@ export default function App() {
     resetAll,
     updateDoh,
   } = usePreferences();
+  useEffect(() => {
+    if (isTauriRuntime && (window as Window & { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron") {
+      void callCommand("shield_global_set", { enabled: preferences.blockTrackers }).catch(console.warn);
+    }
+  }, [preferences.blockTrackers]);
   const browser = useBrowser(preferences.engine);
   /**
    * Kompakt (telefon) düzen: Android kabuğu ya da 768 px altı pencere.
