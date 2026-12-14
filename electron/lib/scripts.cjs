@@ -142,7 +142,10 @@ ${code}
       recovery(config),
     ];
     // YouTube indirme düğmesi; oynatıcı yanıtlarına müdahale edilmez.
-    if (youtube) bundle.push(read("youtube_download.js"));
+    if (youtube) {
+      bundle.push(readPage("youtube_adguard.js"));
+      bundle.push(read("youtube_download.js"));
+    }
     return bundle;
   }
 

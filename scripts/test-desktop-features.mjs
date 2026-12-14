@@ -174,7 +174,7 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   check("ön yükleme: uzak sayfaya IPC yüzeyi yok", !preload.includes("contextBridge") && !preload.includes("exposeInMainWorld"));
   check("ön yükleme: kalite listesi doğrulanır", preload.includes('["1080", "720", "audio"]'));
   check("enjeksiyon: yalnız YouTube indirme betiği", !scripts.includes("youtube_ads.js") && scripts.includes("youtube_download.js"));
-  check("enjeksiyon: yalnız YouTube'da eklenir", scripts.includes("if (youtube) bundle.push("));
+  check("enjeksiyon: yalnız YouTube'da eklenir", /if \(youtube\)\s*\{[\s\S]*?bundle\.push\(read\("youtube_download\.js"\)\)/.test(scripts));
   check("oynatıcı: indir düğmesi kontrol şeridine", ytScript.includes("ytp-right-controls") && ytScript.includes("cn-dl-btn"));
   check("oynatıcı: üç kalite menüsü", ytScript.includes("1080p MP4") && ytScript.includes("720p MP4") && ytScript.includes("En İyi Ses MP3"));
   check("oynatıcı: DOM özniteliğiyle istek", ytScript.includes("data-cn-ytdlp-request"));

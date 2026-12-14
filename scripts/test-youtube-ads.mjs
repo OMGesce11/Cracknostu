@@ -18,7 +18,7 @@ Module._load = function (name, ...rest) {
 };
 const { ElectronBlocker } = require("@ghostery/adblocker-electron");
 Module._load = originalLoad;
-const { createAdblock } = require("../electron/lib/adblock.cjs");
+const { createAdblock, UBLOCK_LISTS } = require("../electron/lib/adblock.cjs");
 const { createNetworkShield, isYoutubePlaybackRequest } = require("../electron/lib/shield.cjs");
 const yt = "https://www.youtube.com/watch?v=one";
 const mainSource = fs.readFileSync(path.join(root, "electron/main.cjs"), "utf8");
@@ -31,7 +31,7 @@ assert.equal(isYoutubePlaybackRequest("https://rr1.googlevideo.com/videoplayback
 assert.equal(isYoutubePlaybackRequest("https://i.ytimg.com/vi/abc/hqdefault.jpg", yt), true);
 assert.equal(isYoutubePlaybackRequest("https://evilgooglevideo.com/videoplayback", yt), false);
 assert.equal(isYoutubePlaybackRequest("https://youtube.com.evil.test/youtubei/v1/player", yt), false);
-assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player/ad_break", yt), false);
+assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player/ad_break", yt), true);
 assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player/alternate?x=1", yt), true);
 assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/log_event", yt), false);
 assert.equal(isYoutubePlaybackRequest("https://youtube.com/pagead/ads", yt), false);
@@ -64,9 +64,10 @@ const engine = ElectronBlocker.parse([
 ].join("\n"));
 let complete;
 class Engine {
-  static fromPrebuiltFull(fetch, cache) {
+  static fromLists(fetch, lists, _config, cache) {
     assert.equal(typeof fetch, "function");
-    assert.match(cache.path, /ghostery-full-engine\.bin$/);
+    assert.ok(UBLOCK_LISTS.every((url) => lists.includes(url)));
+    assert.match(cache.path, /ghostery-ublock-engine\.bin$/);
     return new Promise((resolve) => { complete = () => resolve(engine); });
   }
 }
@@ -95,7 +96,7 @@ assert.notEqual((await request("https://rr1.googlevideo.com/videoplayback?oad=1"
 assert.notEqual((await request("https://i.ytimg.com/vi/abc/hqdefault.jpg", 38)).cancel, true);
 const mainDocument = await new Promise((resolve) => listener({ id: 39, url: "https://www.youtube.com/watch?v=abc", resourceType: "mainFrame", webContents: wc, webContentsId: wc.id, referrer: wc.getURL() }, resolve));
 assert.notEqual(mainDocument.cancel, true);
-assert.equal((await request("https://www.youtube.com/youtubei/v1/player/ad_break", 33)).cancel, true);
+assert.notEqual((await request("https://www.youtube.com/youtubei/v1/player/ad_break", 33)).cancel, true);
 const otherPage = { id: 21, getURL: () => "https://example.com/" };
 const nonYoutube = await new Promise((resolve) => listener({ id: 35, url: "https://rr1.googlevideo.com/videoplayback?source=youtube", resourceType: "media", webContents: otherPage, webContentsId: 21, referrer: otherPage.getURL() }, resolve));
 assert.notEqual(nonYoutube.cancel, true, "embedded Google video streams also remain available");
@@ -116,7 +117,7 @@ assert.equal(headerListener, null);
 assert.equal((await request("https://ghostery-test.invalid/ad.js", 5)).cancel, false);
 adblock.setEnabled(true);
 assert.equal((await request("https://ghostery-test.invalid/ad.js", 6)).cancel, true);
-assert.equal(shield.snapshot(wc).total, 4);
+assert.equal(shield.snapshot(wc).total, 3);
 
 // Full-engine filter matches still apply to ad/telemetry routes.
 for (const [index, url] of [
@@ -141,7 +142,7 @@ const raceShield = createNetworkShield();
 const raceEngine = ElectronBlocker.parse("||race.invalid^");
 let release;
 class RaceEngine {
-  static fromPrebuiltFull() { return new Promise((resolve) => { release = () => resolve(raceEngine); }); }
+  static fromLists() { return new Promise((resolve) => { release = () => resolve(raceEngine); }); }
 }
 const race = createAdblock({ session: raceSession, shield: raceShield, cacheDir: root, Blocker: RaceEngine, fetchImpl: async () => {}, warn: () => {} });
 const loadingRace = race.start();
@@ -207,6 +208,9 @@ assert.match(fs.readFileSync(path.join(root, "electron/lib/scripts.cjs"), "utf8"
   const { createScripts } = require("../electron/lib/scripts.cjs");
   const scripts = createScripts({ dir: path.join(root, "src-tauri/scripts") });
   const managedGuard = scripts.shieldGuard(true);
+  const adguard = fs.readFileSync(path.join(root, "electron/pages/youtube_adguard.js"), "utf8");
+  assert.ok(scripts.pageBundle({}, { youtube: true, ghosteryManaged: true }).includes(adguard));
+  assert.ok(!scripts.pageBundle({}, { youtube: false }).includes(adguard));
   const dom = new JSDOM('<!doctype html><div class="html5-video-player ad-showing"><video class="html5-main-video"></video><button class="ytp-ad-skip-button">Skip</button></div>', { url: yt, runScripts: "outside-only" });
   const { window } = dom;
   const video = window.document.querySelector("video");
@@ -225,7 +229,7 @@ assert.match(fs.readFileSync(path.join(root, "electron/lib/scripts.cjs"), "utf8"
 // Failure to fetch the lists uses the real engine and the packaged rules offline.
 adblock.setEnabled(false);
 class OfflineEngine extends ElectronBlocker {
-  static async fromPrebuiltFull() { throw new Error("offline"); }
+  static async fromLists() { throw new Error("offline"); }
 }
 const offline = createAdblock({ session, shield, cacheDir: root, Blocker: OfflineEngine, fetchImpl: async () => {}, warn: () => {} });
 const fallback = await offline.start();
@@ -237,7 +241,7 @@ offline.setEnabled(false);
 // A serialized prebuilt cache is usable without network on a later launch.
 const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "cracknostu-adblock-"));
 try {
-  fs.writeFileSync(path.join(cacheDir, "ghostery-full-engine.bin"), engine.serialize());
+  fs.writeFileSync(path.join(cacheDir, "ghostery-ublock-engine.bin"), engine.serialize());
   const cached = createAdblock({ session, shield, cacheDir, Blocker: ElectronBlocker, fetchImpl: async () => { throw new Error("unexpected fetch"); }, warn: () => {} });
   const loaded = await cached.start();
   assert.ok(loaded instanceof ElectronBlocker);
@@ -258,6 +262,7 @@ try {
   const fullEngine = await full.start();
   assert.ok(fullEngine instanceof ElectronBlocker);
   assert.equal(full.isFullEnabled(), true);
+  assert.ok(UBLOCK_LISTS.every((url) => fetched.includes(url)), "all six official lists requested");
   assert.ok(fetched.some((url) => url.includes("ublock-origin/quick-fixes.txt")));
   assert.ok(fetched.some((url) => url.includes("annoyances-cookies.txt")));
   assert.ok(fetched.some((url) => url.endsWith("ublock-origin/resources.json")));
@@ -293,3 +298,58 @@ try {
 } finally { fs.rmSync(fullCacheDir, { recursive: true, force: true }); }
 
 console.log("✓ Ghostery: real engine, counter, pause, race, offline fallback and YouTube injection regression");
+
+// Main-world fallback only acts on player responses, the enforcement dialog and confirmed ads.
+{
+  const js = fs.readFileSync(path.join(root, "electron/pages/youtube_adguard.js"), "utf8");
+  const html = '<!doctype html><html><body><div id="movie_player" class="html5-video-player"><video></video><button class="ytp-ad-skip-button">Skip</button></div><tp-yt-paper-dialog id="legitimate"><p>Sign in</p></tp-yt-paper-dialog></body></html>';
+  const dom = new JSDOM(html, { url: yt, runScripts: "outside-only" });
+  const w = dom.window, doc = w.document, player = doc.querySelector("#movie_player"), video = player.querySelector("video");
+  let isPaused = false, plays = 0, clicks = 0;
+  w.__cnShield = { isPaused: () => isPaused, setPaused: (value) => { isPaused = value; } };
+  player.playVideo = () => { plays++; };
+  player.querySelector("button").addEventListener("click", () => clicks++);
+  Object.defineProperty(video, "duration", { get: () => 30 });
+  w.eval(js);
+  const data = w.JSON.parse('{"streamingData":{"formats":[{"url":"https://example.com/video"}]},"videoDetails":{"title":"Content"},"adPlacements":[1],"playerAds":[2],"adSlots":[3]}');
+  assert.equal(data.adPlacements.length, 0); assert.equal(data.playerAds.length, 0); assert.equal(data.adSlots.length, 0);
+  assert.equal(data.streamingData.formats[0].url, "https://example.com/video"); assert.equal(data.videoDetails.title, "Content");
+  assert.equal(w.JSON.parse('{"adSlots":[1],"other":true}').adSlots.length, 1, "unrelated JSON unchanged");
+  w.ytInitialPlayerResponse = { videoDetails: { title: "A" }, adPlacements: [1] };
+  assert.equal(w.ytInitialPlayerResponse.adPlacements.length, 0); assert.equal(w.ytInitialPlayerResponse.videoDetails.title, "A");
+  const reviverResult = w.JSON.parse('{"a":1}', (key, value) => key === "a" ? 3 : value);
+  assert.equal(reviverResult.a, 3);
+  const alert = doc.createElement("tp-yt-paper-dialog"); alert.innerHTML = "<ytd-enforcement-message-view-model></ytd-enforcement-message-view-model>"; doc.body.append(alert);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(alert.isConnected, false); assert.ok(doc.querySelector("#legitimate")); assert.equal(plays, 1);
+  const textWarning = doc.createElement("tp-yt-paper-dialog"); textWarning.textContent = "Ad blockers violate YouTube's Terms of Service"; doc.body.append(textWarning);
+  await new Promise((r) => setTimeout(r, 20)); assert.equal(textWarning.isConnected, false); assert.equal(plays, 2);
+  assert.equal(video.currentTime, 0); assert.equal(clicks, 0);
+  player.classList.add("ad-showing");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(video.currentTime, 30); assert.equal(video.muted, true); assert.equal(video.playbackRate, 16); assert.ok(clicks > 0);
+  player.classList.remove("ad-showing");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(video.muted, false); assert.equal(video.playbackRate, 1);
+  w.__cnShield.setPaused(true);
+  const untouched = w.JSON.parse('{"streamingData":{"formats":[1]},"adSlots":[2]}'); assert.equal(untouched.adSlots.length, 1);
+  video.currentTime = 2; const oldClicks = clicks; player.classList.add("ad-showing");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(video.currentTime, 2); assert.equal(clicks, oldClicks); assert.equal(video.muted, false);
+  dom.window.close();
+  const other = new JSDOM("", { url: "https://youtube.com.evil.test/", runScripts: "outside-only" });
+  other.window.eval(js); assert.equal(other.window.__cnYoutubeGuard, undefined); other.window.close();
+}
+
+// Stale and legacy serialized engines remain available when refresh fails offline.
+for (const name of ["ghostery-ublock-engine.bin", "ghostery-full-engine.bin"]) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cracknostu-offline-cache-"));
+  try {
+    const file = path.join(dir, name); fs.writeFileSync(file, engine.serialize());
+    const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000); fs.utimesSync(file, old, old);
+    const cached = createAdblock({ session, shield, cacheDir: dir, Blocker: OfflineEngine, warn: () => {} });
+    const fallback = await cached.start(); assert.ok(fallback instanceof ElectronBlocker);
+    assert.equal(cached.isFullEnabled(), true); assert.equal((await request("https://ghostery-test.invalid/ad.js", 204)).cancel, true);
+    await cached.setEnabled(false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
