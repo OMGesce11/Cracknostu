@@ -49,7 +49,7 @@ const bundle = await build({
   format: "cjs",
   jsx: "automatic",
   loader: { ".png": "dataurl", ".svg": "dataurl" },
-  external: ["react", "react-dom", "react/jsx-runtime"],
+  external: ["react", "react-dom", "react/jsx-runtime", "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"],
   logLevel: "silent",
 });
 

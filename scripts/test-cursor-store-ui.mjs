@@ -12,9 +12,10 @@ globalThis.window = dom.window; globalThis.document = dom.window.document; globa
 window.cracknostuShell = { kind: "electron" };
 let issueUrl = "";
 const originalFetch = globalThis.fetch;
-let catalogUrl = "";
-globalThis.fetch = async (url) => { catalogUrl = String(url); return new Response(JSON.stringify([{ id: "community-1", name: "Uzak Paket", author: "Test", category: "Topluluk", previewUrl: "https://example.com/p.png", downloadUrl: "https://example.com/pack.zip" }]), { status: 200 }); };
+let catalogUrl = ""; let remotePackage = null;
+globalThis.fetch = async (url) => { catalogUrl = String(url); return new Response(JSON.stringify([{ id: "community-1", name: "Uzak Paket", author: "Test", category: "Topluluk", preview: "https://example.com/p.png", downloadUrl: "https://example.com/pack.zip" }]), { status: 200 }); };
 window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+  if (command === "cursor_download_package") return remotePackage || { name: "cursor.png", base64: png.toString("base64") };
   if (command === "cursor_unpack_zip") return unpackCursorZip(args.base64);
   if (command === "cursor_store") { issueUrl = args.url; return args.url; }
   throw new Error(`Beklenmeyen komut: ${command}`);
@@ -48,7 +49,10 @@ try {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
   assert.equal(catalogUrl, "https://raw.githubusercontent.com/OMGesce11/Cracknostu-Cursors/main/cursors/store.json");
   const remote = [...document.querySelectorAll("article")].find((item) => item.textContent.includes("Uzak Paket")); assert.ok(remote);
-  await act(async () => remote.querySelector("button").click()); assert.equal(issueUrl, "https://example.com/pack.zip");
+  await act(async () => remote.querySelector("button").click()); assert.equal(singleCount, 1); assert.equal(single.name, "cursor.png"); assert.match(remote.querySelector("button").textContent, /İndir ve Uygula/);
+  remotePackage = { name: "pack.zip", base64: zip([["arrow.cur", cur], ["wait.ani", ani]]).toString("base64") };
+  await act(async () => remote.querySelector("button").click());
+  assert.equal(roleCount, 1); assert.equal(Object.keys(applied).length, 5); assert.equal(animated.wait.frames.length, 2); assert.equal(selectors().length, 0);
   await act(async () => [...document.querySelectorAll("button")].find((item) => item.textContent === "Mağazaya İmleç Yükle").click());
   const dialog = document.querySelector('[role="dialog"][aria-label="Topluluk İmleç Gönderimi"]'); assert.ok(dialog);
   const setInput = async (label, value) => { const input = [...dialog.querySelectorAll('label')].find((item) => item.textContent.startsWith(label)).querySelector('input');
@@ -59,7 +63,7 @@ try {
   await setInput('Önizleme', 'https://example.com/preview.png'); await setInput('İndirme', 'https://example.com/package.zip');
   await act(async () => dialog.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
   const issue = new URL(issueUrl); assert.equal(issue.hostname, 'github.com'); assert.equal(issue.pathname, '/OMGesce11/Cracknostu-Cursors/issues/new');
-  const payload = issue.searchParams.get('body'); assert.match(payload, /"name": "Deneme"/); assert.match(payload, /"downloadUrl": "https:\/\/example.com\/package.zip"/);
+  const payload = issue.searchParams.get('body'); assert.match(payload, /"name": "Deneme"/); assert.match(payload, /"preview": "https:\/\/example.com\/preview.png"/); assert.match(payload, /\[\s*\{/); assert.match(payload, /"downloadUrl": "https:\/\/example.com\/package.zip"/);
   await act(async () => [...dialog.querySelectorAll('button')].find((item) => item.textContent === 'Vazgeç').click());
   const articles = [...document.querySelectorAll("article")];
   assert.ok(articles.length >= 40);

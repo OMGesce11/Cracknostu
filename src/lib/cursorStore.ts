@@ -19,8 +19,8 @@ export function validateCatalog(value: unknown): CursorPackage[] {
     if (typeof p.id !== "string" || !/^[a-z0-9-]{1,64}$/i.test(p.id) || seen.has(p.id) || typeof p.name !== "string" || !p.name.trim() || p.name.length > 80 || typeof p.category !== "string" || !p.category.trim() || p.category.length > 80) continue;
     const roles = normalizeCursorRoles(p.roles);
     const downloadUrl = p.downloadUrl ?? p.download_url;
-    const previewUrl = p.previewUrl ?? p.preview_url;
-    const remote = validPublicUrl(downloadUrl) && /\.(zip|ani|cur|png)$/i.test(new URL(downloadUrl).pathname) && validPublicUrl(previewUrl);
+    const previewUrl = p.preview ?? p.previewUrl ?? p.preview_url;
+    const remote = validPublicUrl(downloadUrl) && validPublicUrl(previewUrl);
     if (Object.keys(roles).length < 2 && !remote) continue;
     const author = typeof p.author === "string" ? p.author.slice(0, 80) : undefined;
     seen.add(p.id); result.push({ id: p.id, name: p.name, category: p.category, roles, ...(remote ? { author, downloadUrl: downloadUrl as string, previewUrl: previewUrl as string } : {}) });

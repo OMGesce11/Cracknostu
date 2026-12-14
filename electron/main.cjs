@@ -3150,12 +3150,17 @@ const COMMANDS = {
     if (collection === "downloads") recentDownloads.clear();
     return result;
   },
+  cursor_download_package: async (event, args) => { requireUpdateWindow(event); return require("./lib/cursor-download.cjs").downloadCursor(String(args?.url || "")); },
   cursor_unpack_zip: async (event, args) => { requireUpdateWindow(event); return unpackCursorZip(args?.base64); },
   converter_choose_media: async (event) => converter.chooseInput(requireUpdateWindow(event)),
   converter_ffmpeg_status: async (event) => converter.ffmpegStatus(requireUpdateWindow(event)),
   converter_choose_ffmpeg: async (event) => converter.chooseFfmpeg(requireUpdateWindow(event)),
   converter_open_ffmpeg: async (event) => { requireUpdateWindow(event); return converter.openFfmpeg(); },
   converter_save: async (event, args) => { requireUpdateWindow(event); return converter.saveData(args?.name, String(args?.ext || ""), args?.base64); },
+  converter_zip_data: async (event, args) => { requireUpdateWindow(event); return converter.zipData(args?.name, args?.base64); },
+  converter_zip_selected: async (event, args) => converter.zipSelected(requireUpdateWindow(event), String(args?.id || "")),
+  converter_zip_choose: async (event) => converter.zipChoose(requireUpdateWindow(event)),
+  converter_extract: async (event, args) => { requireUpdateWindow(event); return converter.extract(args?.name, args?.base64); },
   converter_pdf: async (event, args) => { requireUpdateWindow(event); return converter.pdf(args?.name, args?.html); },
   converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || ""), args?.bitrate === undefined ? 192 : Number(args.bitrate)),
   media_controls_list: async (event) => mediaControls.scan(requireUpdateWindow(event)),
