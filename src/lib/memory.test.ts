@@ -12,6 +12,7 @@ import {
   shouldHibernate,
   sleepAfterLabel,
   exceedsTabRamLimit,
+  effectiveTabRamLimit,
   normalizeTabRamLimit,
 } from "./memory.ts";
 
@@ -120,4 +121,13 @@ test("RAM sınırı: geçerli seçenekler ve görünür/etkin/medya koruması", 
   assert.equal(exceedsTabRamLimit(512, base, { ...metric, visible: true }), false);
   assert.equal(exceedsTabRamLimit(512, base, { ...metric, audible: true }), false);
   assert.equal(exceedsTabRamLimit(512, base, { ...metric, memoryMB: NaN }), false);
+});
+
+
+test("sekme sınırı genel sınırı geçersiz kılar; sıfır özel olarak kapatır", () => {
+  assert.equal(effectiveTabRamLimit(512, {}, "a"), 512);
+  assert.equal(effectiveTabRamLimit(512, { a: 256 }, "a"), 256);
+  assert.equal(effectiveTabRamLimit(512, { a: 0 }, "a"), 0);
+  assert.equal(effectiveTabRamLimit(0, { a: 1024 }, "a"), 1024);
+  assert.equal(effectiveTabRamLimit(512, { a: 999 }, "a"), 0);
 });

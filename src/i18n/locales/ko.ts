@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** ko — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ko: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "전체 제한",
   "app.mediaPlayer": "미디어 플레이어",
   "tabStatus.ramLimit": "탭당 최대 RAM 제한",
   "tabStatus.ramOff": "끄기",
   "tabStatus.ramSlept": "제한 초과 — 절전 상태",
   "app.homePage": "홈",
-  ...en,
   "language.button": "25개 언어",
   "language.search": "언어 검색…",
   "common.close": "닫기",

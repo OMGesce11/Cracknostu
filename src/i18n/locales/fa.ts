@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** fa — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const fa: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "محدودیت عمومی",
   "app.mediaPlayer": "پخش‌کننده رسانه",
   "tabStatus.ramLimit": "حداکثر حافظه برای هر زبانه",
   "tabStatus.ramOff": "خاموش",
   "tabStatus.ramSlept": "از حد گذشت — به خواب رفت",
   "app.homePage": "خانه",
-  ...en,
   "language.button": "۲۵ زبان",
   "language.search": "جستجوی زبان…",
   "common.close": "بستن",

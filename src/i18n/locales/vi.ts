@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** vi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const vi: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Giới hạn chung",
   "app.mediaPlayer": "Trình phát đa phương tiện",
   "tabStatus.ramLimit": "RAM tối đa cho mỗi thẻ",
   "tabStatus.ramOff": "Tắt",
   "tabStatus.ramSlept": "Vượt giới hạn — đã tạm nghỉ",
   "app.homePage": "Trang chủ",
-  ...en,
   "language.button": "25 ngôn ngữ",
   "language.search": "Tìm ngôn ngữ…",
   "common.close": "Đóng",

@@ -99,6 +99,17 @@ test("her dilde vitrin başlığı gerçekten çevrilmiş", () => {
   }
 });
 
+test("gezinme ve dil başlıkları her dilde sözlükten gelir", () => {
+  const keys = ["app.homePage", "app.newTab", "app.offlineVault", "app.tabStatus", "settings.languageTitle", "tabStatus.ramGlobal"];
+  assert.deepEqual(keys.slice(0, 5).map((key) => i18n.translate("tr", key)), ["Ana Sayfa", "Yeni sekme", "Çevrimdışı Kasa", "Sekme Durumu", "Dil"]);
+  for (const code of EXPECTED) for (const key of keys) {
+    assert.notEqual(i18n.translate(code, key), key, `${code}: ${key}`);
+    const source = readFileSync(join(root, "src/i18n/locales", `${code}.ts`), "utf8");
+    const declaration = source.indexOf(`"${key}"`);
+    assert.ok(declaration > source.indexOf("...en"), `${code}: ${key} eksik veya İngilizce tarafından eziliyor`);
+  }
+});
+
 test("yer tutucular korunur ve doldurulur", () => {
   const rendered = i18n.translate("tr", "toolbar.blockedRequests", { count: 7 });
   assert.match(rendered, /7/);
@@ -230,6 +241,10 @@ test("uygulama: seçici tıklanınca arayüz anında değişir ve kalıcı olur"
   await React.act(async () => {
     toggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
   });
+  const panel = document.querySelector("[data-language-panel]");
+  assert.equal(panel.style.position, "fixed");
+  assert.ok(parseFloat(panel.style.left) >= 16);
+  assert.ok(parseFloat(panel.style.left) + parseFloat(panel.style.width) <= window.innerWidth - 16);
   const option = document.querySelector('[data-language-option="de"]');
   assert.ok(option, "Almanca seçeneği yok");
   await React.act(async () => {
@@ -239,6 +254,15 @@ test("uygulama: seçici tıklanınca arayüz anında değişir ve kalıcı olur"
   assert.equal(probe(), "de:Zurück");
   assert.equal(document.documentElement.lang, "de");
   assert.equal(dom.window.localStorage.getItem("cracknostu.language.v1"), "de");
+  await React.act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: i18n.LANGUAGE_STORAGE_KEY, newValue: "tr" })));
+  assert.equal(probe(), "tr:Geri");
+  toggle.getBoundingClientRect = () => ({ left: window.innerWidth - 20, top: 10, bottom: 30, right: window.innerWidth, width: 20, height: 20 });
+  // Root geometry controls alignment; simulate a narrow right edge as well.
+  toggle.parentElement.getBoundingClientRect = toggle.getBoundingClientRect;
+  await React.act(async () => toggle.click());
+  const rightPanel = document.querySelector("[data-language-panel]");
+  assert.ok(parseFloat(rightPanel.style.left) >= 16);
+  assert.ok(parseFloat(rightPanel.style.left) + parseFloat(rightPanel.style.width) <= window.innerWidth - 16);
   await React.act(async () => root.unmount());
   dom.window.close();
 });

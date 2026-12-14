@@ -2,6 +2,7 @@ import type { Messages } from "../types";
 
 /** İngilizce — eksik anahtarların nihai geri dönüş dili. */
 const en: Messages = {
+  "tabStatus.ramGlobal": "Use global limit",
   "app.mediaPlayer": "Media player",
   "tabStatus.ramLimit": "Maximum RAM per tab",
   "tabStatus.ramOff": "Off",

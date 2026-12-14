@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** de — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const de: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Globales Limit",
   "app.mediaPlayer": "Medienplayer",
   "tabStatus.ramLimit": "Maximaler RAM pro Tab",
   "tabStatus.ramOff": "Aus",
   "tabStatus.ramSlept": "Limit überschritten — pausiert",
   "app.homePage": "Startseite",
-  ...en,
   "language.button": "25 Sprachen",
   "language.search": "Sprache suchen…",
   "common.close": "Schließen",

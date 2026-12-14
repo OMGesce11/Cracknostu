@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** id — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const id: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Batas global",
   "app.mediaPlayer": "Pemutar media",
   "tabStatus.ramLimit": "Batas RAM maksimum per tab",
   "tabStatus.ramOff": "Nonaktif",
   "tabStatus.ramSlept": "Batas terlampaui — ditidurkan",
   "app.homePage": "Beranda",
-  ...en,
   "language.button": "25 bahasa",
   "language.search": "Cari bahasa…",
   "common.close": "Tutup",

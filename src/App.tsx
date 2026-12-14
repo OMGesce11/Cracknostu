@@ -124,7 +124,7 @@ import {
   isTrackableUrl,
   type HistoryRequest,
 } from "./lib/location";
-import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate, normalizeTabRamLimit, exceedsTabRamLimit } from "./lib/memory";
+import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate, normalizeTabRamLimit, effectiveTabRamLimit, exceedsTabRamLimit } from "./lib/memory";
 import { isVerticalTabBar } from "./lib/layout";
 import { setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
@@ -341,6 +341,7 @@ export default function App() {
     try { return normalizeTabRamLimit(window.localStorage.getItem("cracknostu.tab-ram-limit")); }
     catch { return 0; }
   });
+  const [tabRamOverrides, setTabRamOverrides] = useState<Record<string, number>>({});
   const [ramSlept, setRamSlept] = useState<Record<string, boolean>>({});
   const ramSleepInFlight = useRef(new Set<string>());
   const [bridgeBusy, setBridgeBusy] = useState(false);
@@ -1322,7 +1323,7 @@ export default function App() {
   const visibleTabIdsRef = useRef(new Set<string>());
   visibleTabIdsRef.current = new Set(visibleTabs.map((tab) => tab.id));
   useEffect(() => {
-    if (!isTauriRuntime || !tabRamLimit) return;
+    if (!isTauriRuntime || (!tabRamLimit && !Object.values(tabRamOverrides).some((limit) => limit > 0))) return;
     let cancelled = false;
     let scanning = false;
     const sweep = async () => {
@@ -1337,7 +1338,7 @@ export default function App() {
           // tek bir sekmenin ölçümü değildir ve onunla zorla uyutma yapmayız.
           if (metric.pid && metrics.filter((item) => item.pid === metric.pid && !item.sleeping).length > 1) continue;
           const tab = tabsRef.current.find((item) => item.label === metric.label);
-          if (!tab || ramSleepInFlight.current.has(tab.label) || !exceedsTabRamLimit(tabRamLimit, {
+          if (!tab || ramSleepInFlight.current.has(tab.label) || !exceedsTabRamLimit(effectiveTabRamLimit(tabRamLimit, tabRamOverrides, tab.id), {
             url: tab.url, loading: tab.loading, sleeping: tab.sleeping,
             active: tab.id === browser.activeId, visible: visibleTabIdsRef.current.has(tab.id),
           }, metric)) continue;
@@ -1358,7 +1359,14 @@ export default function App() {
     void sweep();
     const timer = window.setInterval(() => void sweep(), 15000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [tabRamLimit, browser.activeId, sleepTab, bumpWake]);
+  }, [tabRamLimit, tabRamOverrides, browser.activeId, sleepTab, bumpWake]);
+
+  useEffect(() => {
+    setTabRamOverrides((previous) => {
+      const next = Object.fromEntries(Object.entries(previous).filter(([id]) => browser.tabs.some((tab) => tab.id === id)));
+      return Object.keys(next).length === Object.keys(previous).length ? previous : next;
+    });
+  }, [browser.tabs]);
 
   useEffect(() => {
     setRamSlept((previous) => {
@@ -3165,6 +3173,12 @@ export default function App() {
           activeId={browser.activeId}
           onMetrics={tabMetrics}
           ramLimit={tabRamLimit}
+          ramOverrides={tabRamOverrides}
+          onRamOverride={(id, value) => setTabRamOverrides((previous) => {
+            const next = { ...previous };
+            if (value === null) delete next[id]; else next[id] = normalizeTabRamLimit(value);
+            return next;
+          })}
           ramSlept={ramSlept}
           onRamLimit={(value) => {
             const normalized = normalizeTabRamLimit(value);

@@ -69,7 +69,7 @@ function DownloadButton({ api }: { api: UpdatesApi }) {
       className={primaryButton}
       data-update-download
     >
-      <Download size={14} /> {api.state.status === "downloading" ? "İndiriliyor…" : "İndir ve Güncelle"}
+      <Download size={14} /> {api.state.status === "downloading" ? "İndiriliyor…" : "Hemen İndir ve Güncelle"}
     </button>
   );
 }

@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** el — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const el: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Γενικό όριο",
   "app.mediaPlayer": "Αναπαραγωγή πολυμέσων",
   "tabStatus.ramLimit": "Μέγιστη μνήμη RAM ανά καρτέλα",
   "tabStatus.ramOff": "Απενεργοποίηση",
   "tabStatus.ramSlept": "Υπέρβαση ορίου — σε αναστολή",
   "app.homePage": "Αρχική",
-  ...en,
   "language.button": "25 γλώσσες",
   "language.search": "Αναζήτηση γλώσσας…",
   "common.close": "Κλείσιμο",

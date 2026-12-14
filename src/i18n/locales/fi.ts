@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** fi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const fi: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Yleinen raja",
   "app.mediaPlayer": "Mediasoitin",
   "tabStatus.ramLimit": "Välilehden RAM-enimmäismäärä",
   "tabStatus.ramOff": "Pois",
   "tabStatus.ramSlept": "Raja ylittyi — siirretty lepotilaan",
   "app.homePage": "Koti",
-  ...en,
   "language.button": "25 kieltä",
   "language.search": "Etsi kieltä…",
   "common.close": "Sulje",

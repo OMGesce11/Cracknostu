@@ -3,12 +3,13 @@ import type { Messages } from "../types";
 
 /** az — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const az: Messages = {
+  ...en,
+  "tabStatus.ramGlobal": "Ümumi hədd",
   "app.mediaPlayer": "Media pleyer",
   "tabStatus.ramLimit": "Hər vərəq üçün maksimum RAM",
   "tabStatus.ramOff": "Söndürülüb",
   "tabStatus.ramSlept": "Hədd aşıldı — yuxuya verildi",
   "app.homePage": "Ana səhifə",
-  ...en,
   "language.button": "25 dil",
   "language.search": "Dil axtar…",
   "common.close": "Bağla",
