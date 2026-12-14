@@ -127,7 +127,9 @@
     }
   }
 
-  var paused = readPaused();
+  var paused = readPaused(); /*__CN_SITE_PAUSE__*/
+  var globallyEnabled = true; /*__CN_SHIELD_DISABLED__*/
+  function inactive() { return paused || !globallyEnabled; }
 
   function record(host, category) {
     state.total += 1;
@@ -142,7 +144,7 @@
    * YouTube'da ağ isteği kesilmez; DOM kozmetiği etkilenmez.
    */
   function blockedBy(value, network) {
-    if (paused || (ghosteryManaged && isYoutubePage())) return false;
+    if (inactive() || (ghosteryManaged && isYoutubePage())) return false;
     var host = hostOf(value);
     // İçerik/medya API'leri ve akış dosyaları hiçbir zaman engellenmez.
     if (isProtected(host)) return false;
@@ -168,7 +170,7 @@
     return {
       total: state.total + state.cosmetic,
       cosmetic: state.cosmetic,
-      paused: paused,
+      paused: inactive(),
       site: siteHost(),
       byCategory: state.byCategory,
       hosts: hosts.slice(0, 6)
@@ -196,7 +198,12 @@
       }
     },
     isPaused: function () {
-      return paused;
+      return inactive();
+    },
+    setGlobalEnabled: function (value) {
+      globallyEnabled = Boolean(value);
+      var layer = document.getElementById("cn-cosmetic-layer");
+      if (layer) layer.disabled = !cosmeticOn();
     }
   };
 
@@ -236,9 +243,16 @@
     "iframe[src*=\"googlesyndication.com\"]",
     "ins.adsbygoogle"
   ].join(",");
+  // Never target content cards, their containers, or the player on YouTube.
+  if (isYoutubePage()) COSMETIC_SELECTORS = [
+    "ytd-ad-slot-renderer", "ytd-display-ad-renderer", "ytd-promoted-video-renderer",
+    "ytd-promoted-sparkles-web-renderer", "ytd-in-feed-ad-layout-renderer",
+    "#player-ads", "#masthead-ad", "ytd-enforcement-message-view-model",
+    ".ytp-ad-overlay-container", ".ytp-ad-image-overlay", ".ytp-ad-text-overlay"
+  ].join(",");
 
   function cosmeticOn() {
-    return !paused && !(ghosteryManaged && isYoutubePage());
+    return !inactive();
   }
 
   function installCosmetic() {
@@ -304,7 +318,7 @@
     var adCheckTimer = 0;
     function skipYoutubeAd() {
       adCheckTimer = 0;
-      if (paused) return;
+      if (inactive()) return;
       try {
         var players = document.querySelectorAll(".html5-video-player.ad-showing");
         for (var i = 0; i < players.length; i += 1) {
@@ -320,7 +334,7 @@
       } catch (error) { /* never interfere with the player on failure */ }
     }
     function scheduleYoutubeAdCheck() {
-      if (!paused && !adCheckTimer) adCheckTimer = window.setTimeout(skipYoutubeAd, 50);
+      if (!inactive() && !adCheckTimer) adCheckTimer = window.setTimeout(skipYoutubeAd, 50);
     }
     function observeYoutubeAds() {
       if (!document.documentElement) return;
@@ -435,7 +449,7 @@
   var SELECTOR = "script[src],iframe[src],img[src],link[href],object[data],embed[src]";
 
   function shouldBlock(element) {
-    if (paused || !element || element.nodeType !== 1) return false;
+    if (inactive() || !element || element.nodeType !== 1) return false;
     var attribute = WATCHED[element.tagName];
     if (!attribute || !element.getAttribute) return false;
 

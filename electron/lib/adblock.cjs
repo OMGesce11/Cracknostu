@@ -100,7 +100,9 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         const injectCosmetics = engine.onInjectCosmeticFilters.bind(engine);
         engine.onInjectCosmeticFilters = (event, url, ...args) => {
           const page = event?.sender?.getURL?.() || url;
-          if (shield.isPaused(page)) return;
+          // Third-party cosmetic rules can hide entire YouTube content grids or
+          // the player. Use our narrow, explicit ad selectors there instead.
+          if (shield.isPaused(page) || isYoutubePage(page) || isYoutubePage(url)) return;
           return injectCosmetics(event, url, ...args);
         };
         const headersReceived = engine.onHeadersReceived.bind(engine);

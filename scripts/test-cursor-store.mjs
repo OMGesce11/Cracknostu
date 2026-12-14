@@ -20,6 +20,12 @@ const catalog = JSON.parse(fs.readFileSync("src/data/cursor-store.json", "utf8")
 assert.ok(validateCatalog(catalog).length >= 40);
 assert.equal(new Set(catalog.packages.map((x) => x.category)).size, 5);
 for (const item of catalog.packages) assert.equal(Object.keys(item.roles).length, 5);
+const remote = { id: "community-test", name: "Community", author: "Author", category: "Minimal", preview: "https://example.com/preview.png", downloadUrl: "https://example.com/file.zip" };
+assert.equal(validateCatalog([remote]).length, 1);
+assert.equal(validateCatalog([]).length, 0);
+assert.equal(validateCatalog([{ ...remote, downloadUrl: "http://127.0.0.1/private.zip" }]).length, 0);
+assert.equal(validateCatalog([{ ...remote, downloadUrl: "https://[::1]/private.zip" }]).length, 0);
+assert.equal(validateCatalog([{ ...remote, downloadUrl: "https://example.com" }]).length, 1);
 const roles = catalog.packages[0].roles;
 assert.equal(cursorRoleRules(roles), nativeRules(roles));
 assert.match(nativeRules(roles), /\[disabled\]/);

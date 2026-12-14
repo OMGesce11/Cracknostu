@@ -222,7 +222,7 @@ assert.match(fs.readFileSync(path.join(root, "electron/lib/scripts.cjs"), "utf8"
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(video.currentTime, 0, "local YouTube seek is disabled with Ghostery");
   assert.equal(clicks, 0, "local YouTube skip is disabled with Ghostery");
-  assert.equal(window.document.getElementById("cn-cosmetic-layer").disabled, true, "Ghostery owns YouTube cosmetics");
+  assert.equal(window.document.getElementById("cn-cosmetic-layer").disabled, false, "YouTube uses the narrow local cosmetic layer");
   dom.window.close();
 }
 
@@ -273,8 +273,8 @@ try {
   const sender = { getURL: wc.getURL, insertCSS: (css) => injected.css.push(css), executeJavaScript: (script) => injected.scripts.push(script) };
   const cosmeticHandler = handlers.get("@ghostery/adblocker/inject-cosmetic-filters");
   await cosmeticHandler({ sender }, wc.getURL());
-  assert.ok(injected.css.some((css) => css.includes("player-ads")), "YouTube receives Ghostery cosmetic rules");
-  assert.ok(injected.scripts.some((script) => script.includes("__cnGhosteryTest")), "YouTube receives Ghostery scriptlets");
+  assert.equal(injected.css.length, 0, "YouTube never receives unbounded Ghostery cosmetic rules");
+  assert.equal(injected.scripts.length, 0, "YouTube never receives unbounded Ghostery scriptlets");
   const otherSender = { ...sender, getURL: () => "https://example.com/" };
   await cosmeticHandler({ sender: otherSender }, "https://example.com/");
   assert.ok(injected.css.some((css) => css.includes("example-ad")), "other sites retain Ghostery cosmetics");
@@ -352,4 +352,25 @@ for (const name of ["ghostery-ublock-engine.bin", "ghostery-full-engine.bin"]) {
     assert.equal(cached.isFullEnabled(), true); assert.equal((await request("https://ghostery-test.invalid/ad.js", 204)).cancel, true);
     await cached.setEnabled(false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// Broad upstream cosmetic rules must never suppress YouTube content cards or player.
+{
+  const { createScripts } = require('../electron/lib/scripts.cjs');
+  const local = createScripts({ dir: path.join(root, 'src-tauri/scripts') });
+  const dom = new JSDOM('<!doctype html><ytd-rich-grid-renderer data-ad-slot="x"><ytd-rich-item-renderer data-ad-unit="x"><div id="movie_player"></div></ytd-rich-item-renderer></ytd-rich-grid-renderer><ytd-ad-slot-renderer></ytd-ad-slot-renderer><div id="player-ads"></div>', { url: yt, runScripts: 'outside-only' });
+  dom.window.eval(local.shieldGuard(true)); dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+  const css = dom.window.document.querySelector('#cn-cosmetic-layer').textContent;
+  const selector = css.slice(0, css.indexOf('{'));
+  for (const query of ['ytd-rich-grid-renderer', 'ytd-rich-item-renderer', '#movie_player']) assert.equal(dom.window.document.querySelector(query).matches(selector), false, query);
+  for (const query of ['ytd-ad-slot-renderer', '#player-ads']) assert.equal(dom.window.document.querySelector(query).matches(selector), true, query);
+  const guard = dom.window.__cnShield;
+  guard.setPaused(true); const before = JSON.parse(guard.snapshot()).total;
+  const ad = dom.window.document.createElement('ytd-ad-slot-renderer'); dom.window.document.body.append(ad);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(JSON.parse(guard.snapshot()).total, before);
+  assert.equal(dom.window.document.querySelector('#cn-cosmetic-layer').disabled, true);
+  guard.setPaused(false); guard.setGlobalEnabled(false);
+  assert.equal(guard.isPaused(), true); assert.equal(dom.window.document.querySelector('#cn-cosmetic-layer').disabled, true);
+  dom.window.close();
 }

@@ -462,7 +462,7 @@ function decryptFails(seal, collection, code) {
     "converter_choose_ffmpeg",
     "converter_open_ffmpeg",
     "converter_save",
-    "converter_pdf",
+    "converter_pdf", "converter_zip_data", "converter_zip_selected", "converter_zip_choose", "converter_extract",
     "converter_transcode",
     "media_controls_list",
     "media_controls_action",
@@ -472,6 +472,8 @@ function decryptFails(seal, collection, code) {
     "tab_frame",
     // Electron: büyük medyayı ana süreçte akışla kopyalar (Tauri yolu kullanır).
     "background_import",
+    // Global ağ kalkanı Electron oturumunu yönetir; Tauri bu komutu sunmaz.
+    "shield_global_set",
     // Sekme hover kartı: gerçek süreç belleği/ses ölçümü (Tauri'de yok).
     "tab_metrics",
     "tab_context_menu",
@@ -480,7 +482,7 @@ function decryptFails(seal, collection, code) {
     "tab_card_show",
     "tab_card_hide",
     // İmleç galerisi: uygulama içi mağaza, indirilen dosya ve sayfa enjeksiyonu.
-    "cursor_store",
+    "cursor_store", "cursor_download_package",
     "cursor_download_last",
     "page_cursor",
     // Sürükle-bırak: hedef pencereye ekleme veya yeni pencere açma.

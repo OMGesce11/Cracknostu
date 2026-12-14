@@ -31,6 +31,14 @@ class PdfWindow {
 const app = { getPath: () => tmp, getAppPath: () => tmp };
 const converter = createConverter({app,BrowserWindow:PdfWindow, dialog:{ showOpenDialog:async()=>({canceled:true}) }, shell:{}, notify:()=>{}});
 try {
+  let dialogOptions;
+  const pathJson = path.join(tmp, "test.json"); fs.writeFileSync(pathJson, '{"ok":true}');
+  const pickFile = createConverter({app, BrowserWindow: PdfWindow, dialog: { showOpenDialog: async (_window, options) => { dialogOptions = options; return { canceled: false, filePaths: [pathJson] }; } }, shell: {}, notify: () => {}});
+  const pickedJson = await pickFile.chooseInput({win: {}}); assert.equal(pickedJson.name, "test.json"); assert.equal(Buffer.from(pickedJson.base64, "base64").toString(), '{"ok":true}');
+  assert.deepEqual(dialogOptions.filters[0].extensions, ["*"]);
+  const pathVideo = path.join(tmp, "movie.mp4"); fs.writeFileSync(pathVideo, 'x');
+  const pickVideo = createConverter({app, BrowserWindow: PdfWindow, dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [pathVideo] }) }, shell: {}, notify: () => {}});
+  const pickedVideo = await pickVideo.chooseInput({win: {}}); assert.ok(pickedVideo.id); assert.ok(pickedVideo.formats.includes("mp3")); assert.equal(pickedVideo.base64, undefined);
   const one = await converter.saveData("../test.json", "csv", Buffer.from("a,b").toString("base64"));
   const two = await converter.saveData("../test.json", "csv", Buffer.from("c,d").toString("base64"));
   assert.equal(one.name,"test.csv"); assert.equal(two.name,"test (1).csv"); assert.equal(fs.readFileSync(one.path,"utf8"),"a,b");

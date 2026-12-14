@@ -97,6 +97,19 @@ check("ağ: bu site için duraklatıldı", (await decision("https://ad.doublecli
 const afterStats = shield.snapshot(pausedContents);
 check("ağ: sayaç siteye bağlı", afterStats.paused === true);
 
+// The global switch stops the native listener and popup blocker without
+// destroying per-site choices. Vault isolation is independently enforced.
+const globalWc = { id: 40, getURL: () => "https://example.com/" };
+const beforeGlobal = shield.snapshot(globalWc).total;
+shield.setEnabled(false);
+check("genel kalkan: istek serbest", (await decision("https://ad.doubleclick.net/x.js", "script", globalWc)).cancel === false);
+check("genel kalkan: popup engellenmez", shield.blockPopup(globalWc, "https://ad.doubleclick.net/", false) === false);
+shield.recordBlocked(globalWc.id, "https://ad.doubleclick.net/ad", "reklam", "late-event");
+check("genel kalkan: sayaç artmaz", shield.snapshot(globalWc).total === beforeGlobal);
+shield.setEnabled(true);
+check("genel kalkan: geri açılır", (await decision("https://ad.doubleclick.net/x.js", "script", globalWc)).cancel === true);
+check("genel kalkan: site tercihi korunur", shield.isPaused("https://haber.test/"));
+
 /* ---------------- 3) Kozmetik katman (gerçek DOM) ---------------- */
 
 let guard = fs.readFileSync(path.join(root, "src-tauri", "scripts", "shield_guard.js"), "utf8");
@@ -126,12 +139,12 @@ const style = window.document.getElementById("cn-cosmetic-layer");
 check("kozmetik: stil katmanı eklendi", Boolean(style));
 const css = style?.textContent || "";
 check("kozmetik: YouTube reklam yuvaları hedeflenir", ["ytd-display-ad-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-enforcement-message-view-model", "#player-ads", "ytd-ad-slot-renderer", ".ytp-ad-module"].every((selector) => css.includes(selector)), css.slice(0, 80));
-check("kozmetik: taboola/outbrain temizlenir", css.includes(".taboola") && css.includes(".OUTBRAIN"));
+check("kozmetik: YouTube genel site seçicilerinden korunur", !css.includes(".taboola") && !css.includes(".OUTBRAIN"));
 check("kozmetik: oynatıcı/içerik yanlışlıkla gizlenmez", !/#player(?![-\w])/.test(css) && !/\bvideo\s*[,{]/.test(css) && !css.includes(".icerik") && !css.includes("*{"), css.slice(0, 120));
-check("kozmetik: iframe reklamları gizlenir", css.includes('iframe[src*="doubleclick.net"]'));
+check("kozmetik: genel iframe seçicileri YouTube'a uygulanmaz", !css.includes('iframe[src*="doubleclick.net"]'));
 
 const snapshot = JSON.parse(window.__cnShield.snapshot());
-check("kozmetik: sayaç raporlanır", snapshot.cosmetic >= 2, String(snapshot.cosmetic));
+check("kozmetik: sayaç raporlanır", snapshot.cosmetic >= 1, String(snapshot.cosmetic));
 check("kalkan: reklam betiği DOM'dan kaldırıldı", !window.document.querySelector('script[src*="doubleclick"], script[src*="google-analytics"]'));
 check("kalkan: reklam iframe'i kaldırıldı", !window.document.querySelector('iframe[src*="doubleclick"]'));
 check("kalkan: normal içerik korunur", Boolean(window.document.querySelector(".icerik")) && Boolean(window.document.querySelector("#player video")));
