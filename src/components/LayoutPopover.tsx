@@ -1,5 +1,6 @@
 import { Combine, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { usePopoverClamp } from "../hooks/usePopoverClamp";
 import {
   HOME_ITEMS,
   SIDEBAR_OPTIONS,
@@ -29,7 +30,7 @@ export function LayoutPopover({
   onMergeWindows,
   onClose,
 }: LayoutPopoverProps) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = usePopoverClamp(layout.toolbar === "bottom");
   // Panelin alt kenarı: sayfa buradan başlar, gizlenmez.
   useOverlayLayer("layout-popover", true);
 
@@ -53,7 +54,7 @@ export function LayoutPopover({
       ref={ref}
       role="dialog"
       aria-label="Düzen"
-      className="absolute right-0 top-[calc(100%+8px)] z-40 w-[268px] rounded-2xl bg-panel p-3.5 shadow-lift ring-1 ring-ink/10 animate-pop"
+      className={cn("absolute right-0 z-40 w-[min(268px,calc(100vw-16px))] max-h-[70vh] overflow-y-auto rounded-2xl bg-panel p-3.5 shadow-lift ring-1 ring-ink/10 animate-pop", layout.toolbar === "bottom" ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]")}
     >
       <div className="mb-3 flex items-center">
         <p className="text-[calc(12px*var(--cn-text))] font-semibold text-ink">Düzen</p>

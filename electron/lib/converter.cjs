@@ -1,0 +1,108 @@
+"use strict";
+const fs = require("node:fs");
+const fsp = fs.promises;
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const { randomUUID } = require("node:crypto");
+
+const FORMATS = new Set(["png", "jpg", "webp", "bmp", "ico", "json", "csv", "html", "pdf", "mp3", "wav", "mp4"]);
+const COMBINATIONS = { mp4: ["mp3", "wav"], wav: ["mp3"], mkv: ["mp4"], avi: ["mp4"], mov: ["mp4"] };
+function safeStem(input) {
+  let stem = path.basename(String(input || "file")).replace(/\.[^.]*$/, "").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/[. ]+$/g, "").trim().slice(0, 100);
+  if (!stem || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem)) stem = "dosya";
+  return stem;
+}
+async function writeUnique(dir, name, ext, bytes) {
+  if (!FORMATS.has(ext)) throw new Error("Desteklenmeyen çıktı biçimi");
+  await fsp.mkdir(dir, { recursive: true });
+  const stem = safeStem(name);
+  for (let i = 0; i < 10000; i++) {
+    const filename = `${stem}${i ? ` (${i})` : ""}.${ext}`;
+    const output = path.join(dir, filename);
+    try { await fsp.writeFile(output, bytes, { flag: "wx", mode: 0o600 }); return { name: filename, path: output }; }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
+  throw new Error("Çıktı için boş dosya adı bulunamadı");
+}
+function durationSeconds(line) {
+  const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(line);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+}
+function parseProgress(line, duration) {
+  const m = /^out_time_(?:us|ms)=(\d+)$/.exec(line.trim());
+  return m && duration > 0 ? Math.min(99, Math.max(0, Number(m[1]) / 1e6 / duration * 100)) : null;
+}
+function checkBinary(binary) {
+  return new Promise((resolve) => {
+    let child;
+    try { child = spawn(binary, ["-version"], { windowsHide: true, stdio: "ignore" }); } catch { resolve(false); return; }
+    const timer = setTimeout(() => { child.kill(); resolve(false); }, 2000); timer.unref?.();
+    child.once("error", () => { clearTimeout(timer); resolve(false); });
+    child.once("close", (code) => { clearTimeout(timer); resolve(code === 0); });
+  });
+}
+function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
+  const selections = new WeakMap(), overrides = new WeakMap();
+  const downloads = () => app.getPath("downloads");
+  async function findFfmpeg(entry) {
+    const candidates = [overrides.get(entry), process.env.CN_FFMPEG, path.join(app.getPath("userData"), "bin", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"), path.join(process.resourcesPath || app.getAppPath(), process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"), path.join(path.dirname(process.execPath), process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"), "ffmpeg"].filter(Boolean);
+    for (const candidate of candidates) if (await checkBinary(candidate)) return candidate;
+    return null;
+  }
+  async function chooseInput(entry) {
+    const picked = await dialog.showOpenDialog(entry.win, { title: "Dönüştürülecek medya dosyasını seç", properties: ["openFile"], filters: [{ name: "Medya", extensions: ["mp4", "wav", "mkv", "avi", "mov"] }] });
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const input = picked.filePaths[0], ext = path.extname(input).slice(1).toLowerCase();
+    if (!COMBINATIONS[ext] || !(await fsp.stat(input)).isFile()) throw new Error("Desteklenmeyen medya dosyası");
+    const id = randomUUID(); selections.set(entry, { id, input, ext });
+    return { id, name: path.basename(input), formats: COMBINATIONS[ext] };
+  }
+  async function chooseFfmpeg(entry) {
+    const picked = await dialog.showOpenDialog(entry.win, { title: "ffmpeg çalıştırılabilir dosyasını seç", properties: ["openFile"] });
+    if (picked.canceled || !picked.filePaths[0]) return false;
+    if (!await checkBinary(picked.filePaths[0])) throw new Error("Seçilen dosya ffmpeg olarak çalıştırılamadı");
+    overrides.set(entry, picked.filePaths[0]); return true;
+  }
+  async function saveData(name, ext, base64) {
+    if (typeof base64 !== "string" || base64.length > 48_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Dosya verisi geçersiz veya çok büyük");
+    return writeUnique(downloads(), name, ext, Buffer.from(base64, "base64"));
+  }
+  async function pdf(name, html) {
+    if (typeof html !== "string" || html.length > 10_000_000) throw new Error("Belge çok büyük");
+    const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, devTools: false } });
+    try {
+      const document = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>body{font-family:sans-serif;line-height:1.5;overflow-wrap:anywhere}pre{white-space:pre-wrap}img{max-width:100%}</style></head><body>${html}</body></html>`;
+      await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(document)}`);
+      return await writeUnique(downloads(), name, "pdf", await window.webContents.printToPDF({ printBackground: true }));
+    } finally { if (!window.isDestroyed()) window.destroy(); }
+  }
+  async function transcode(entry, id, ext) {
+    const selected = selections.get(entry);
+    if (!selected || selected.id !== id || !COMBINATIONS[selected.ext]?.includes(ext)) throw new Error("Önce geçerli bir medya dosyası seçin");
+    const binary = await findFfmpeg(entry);
+    if (!binary) throw new Error("ffmpeg bulunamadı; ffmpeg dosyasını seçin veya indirme sayfasını açın.");
+    await fsp.mkdir(downloads(), { recursive: true });
+    const temp = path.join(downloads(), `.cracknostu-${randomUUID()}.${ext}`);
+    const args = ["-hide_banner", "-nostdin", "-n", "-protocol_whitelist", "file,pipe", "-i", selected.input, "-map_metadata", "-1", "-progress", "pipe:1", "-nostats", temp];
+    let duration = 0, stderr = "", pendingOut = "", pendingErr = "", last = -1;
+    const publish = (percent) => { if (percent !== null && Math.floor(percent) !== last) { last = Math.floor(percent); notify(entry, { id, percent: last }); } };
+    try {
+      await new Promise((resolve, reject) => {
+        const child = spawn(binary, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+        child.stdout.on("data", (chunk) => { pendingOut = (pendingOut + chunk.toString()).slice(-65536); const lines = pendingOut.split(/\r?\n/); pendingOut = lines.pop(); for (const line of lines) publish(parseProgress(line, duration)); });
+        child.stderr.on("data", (chunk) => { const text = chunk.toString(); stderr = (stderr + text).slice(-6000); pendingErr = (pendingErr + text).slice(-65536); const lines = pendingErr.split(/\r?\n/); pendingErr = lines.pop(); for (const line of lines) duration ||= durationSeconds(line); });
+        child.once("error", reject); child.once("close", (code) => code === 0 ? resolve() : reject(new Error(`ffmpeg dönüştüremedi: ${stderr.slice(-600)}`)));
+      });
+      // COPYFILE_EXCL prevents overwriting an existing file. The temporary file stays in Downloads.
+      const stem = safeStem(path.basename(selected.input));
+      for (let i = 0; i < 10000; i++) {
+        const name = `${stem}${i ? ` (${i})` : ""}.${ext}`, destination = path.join(downloads(), name);
+        try { await fsp.copyFile(temp, destination, fs.constants.COPYFILE_EXCL); publish(100); return { name, path: destination }; }
+        catch (error) { if (error.code !== "EEXIST") throw error; }
+      }
+      throw new Error("Çıktı için boş dosya adı bulunamadı");
+    } finally { await fsp.unlink(temp).catch(() => {}); }
+  }
+  return { chooseInput, chooseFfmpeg, ffmpegStatus: async (entry) => Boolean(await findFfmpeg(entry)), openFfmpeg: () => shell.openExternal("https://ffmpeg.org/download.html"), saveData, pdf, transcode };
+}
+module.exports = { createConverter, safeStem, writeUnique, durationSeconds, parseProgress, COMBINATIONS };

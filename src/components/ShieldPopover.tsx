@@ -1,3 +1,4 @@
+import { usePopoverClamp } from "../hooks/usePopoverClamp";
 import { ChevronRight, CircleCheck, ShieldOff, X } from "lucide-react";
 import { useEffect } from "react";
 import { useOverlayLayer } from "../lib/overlay";
@@ -12,6 +13,7 @@ type ShieldPopoverProps = {
   onToggle: (enabled: boolean) => void;
   onOpenSettings: () => void;
   onClose: () => void;
+  openUp?: boolean;
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -33,7 +35,9 @@ export function ShieldPopover({
   onToggle,
   onOpenSettings,
   onClose,
+  openUp = false,
 }: ShieldPopoverProps) {
+  const popoverRef = usePopoverClamp(openUp);
   // Escape tuşu popover'ı kapatır (klavye ile gezinme).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -61,9 +65,11 @@ export function ShieldPopover({
       <div
         role="dialog"
         aria-label="Gizlilik kalkanı özeti"
+        ref={popoverRef}
         className={cn(
-          "absolute right-0 top-[calc(100%+10px)] z-40 w-[282px] overflow-hidden rounded-2xl",
-          "border border-ink/12 bg-surface p-3.5 shadow-[0_30px_60px_-26px_rgba(11,32,51,0.75)]",
+          openUp ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]",
+          "absolute right-0 z-40 w-[min(282px,calc(100vw-16px))] overflow-hidden rounded-2xl",
+          "max-h-[min(70vh,600px)] overflow-y-auto border border-ink/12 bg-surface p-3.5 shadow-[0_30px_60px_-26px_rgba(11,32,51,0.75)]",
           "animate-pop",
         )}
       >

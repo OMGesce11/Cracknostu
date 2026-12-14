@@ -53,7 +53,7 @@ for (const [url, type] of allowed) {
   check(`geçer: ${new URL(url).hostname} (${type})`, categoryForRequest(url, type) === null, String(categoryForRequest(url, type)));
 }
 check("korunan: youtube ana belgesi reklam sayılmaz", categoryForRequest("https://youtube.com/", "mainFrame") === null);
-check("korunan: yt_ads akışı engellenir", categoryForRequest("https://rr1---sn.googlevideo.com/videoplayback?source=yt_ads", "media") === "reklam");
+check("korunan: yt_ads dahil googlevideo akışları engellenmez", categoryForRequest("https://rr1---sn.googlevideo.com/videoplayback?source=yt_ads", "media") === null);
 check("korunan: normal akış engellenmez", categoryForRequest("https://rr1---sn.googlevideo.com/videoplayback?itag=140", "media") === null);
 check("kalkan: kural listesi yüklü", sites.ruleCount() > 50, String(sites.ruleCount()));
 
@@ -125,7 +125,7 @@ window.eval(guard);
 const style = window.document.getElementById("cn-cosmetic-layer");
 check("kozmetik: stil katmanı eklendi", Boolean(style));
 const css = style?.textContent || "";
-check("kozmetik: YouTube reklam yuvaları hedeflenir", ["ytd-display-ad-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-enforcement-message-view-model", "#player-ads", "ytd-ad-slot-renderer"].every((selector) => css.includes(selector)), css.slice(0, 80));
+check("kozmetik: YouTube reklam yuvaları hedeflenir", ["ytd-display-ad-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-enforcement-message-view-model", "#player-ads", "ytd-ad-slot-renderer", ".ytp-ad-module"].every((selector) => css.includes(selector)), css.slice(0, 80));
 check("kozmetik: taboola/outbrain temizlenir", css.includes(".taboola") && css.includes(".OUTBRAIN"));
 check("kozmetik: oynatıcı/içerik yanlışlıkla gizlenmez", !/#player(?![-\w])/.test(css) && !/\bvideo\s*[,{]/.test(css) && !css.includes(".icerik") && !css.includes("*{"), css.slice(0, 120));
 check("kozmetik: iframe reklamları gizlenir", css.includes('iframe[src*="doubleclick.net"]'));

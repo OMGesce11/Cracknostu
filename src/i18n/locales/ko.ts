@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** ko — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ko: Messages = {
+  "app.mediaPlayer": "미디어 플레이어",
   "tabStatus.ramLimit": "탭당 최대 RAM 제한",
   "tabStatus.ramOff": "끄기",
   "tabStatus.ramSlept": "제한 초과 — 절전 상태",

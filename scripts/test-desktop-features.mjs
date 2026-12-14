@@ -258,15 +258,8 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
   check("oynatıcı: her 1 saniyede kontrol şeridi", ytScript.includes("setInterval(tick, 1000)"));
   check("oynatıcı: youtu.be kısa bağlantıları", ytScript.includes("youtu\\.be"));
   check("oynatıcı: MutationObserver", ytScript.includes("MutationObserver"));
-  check(
-    "Tor: pasifken de araç çubuğunda 🧅 düğmesi",
-    toolbar.includes("data-tor-button") && toolbar.includes("🧅"),
-  );
-  check("Tor: aktif mor rozet metni", toolbar.includes("Tor Aktif") && toolbar.includes("violet-500"));
-  check(
-    "Tor: yoksa hemen altında ⬇ Tor İndir",
-    toolbar.includes("data-tor-download") && toolbar.includes("⬇ Tor İndir"),
-  );
+  check("Tor: araç çubuğunda ayrı ağ düğmesi yok", !toolbar.includes("data-tor-button") && !toolbar.includes("TorToolbarButton"));
+  check("Tor: özel pencere ana menüden açılır", read("src", "components", "MainMenu.tsx").includes('t("app.torWindow")') && toolbar.includes("onNewTorWindow"));
   check("Tor: Gizlilik kartı başlığı", torPanel.includes("Tor Ağını Başlat") && torPanel.includes("<Network"));
 }
 

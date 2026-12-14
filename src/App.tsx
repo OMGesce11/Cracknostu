@@ -1,3 +1,4 @@
+import { refreshCursorCatalog } from "./lib/cursorStore";
 import { invoke } from "@tauri-apps/api/core";
 import { CircleCheck, Download, Network, TriangleAlert, X, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -286,7 +287,7 @@ export default function App() {
     () =>
       onCursorDownload((item) => {
         if (!item.auto) return;
-        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name });
+        updateAppearance({ cursorFile: item.dataUrl, cursorName: item.name, cursorRoles: {}, cursorAnimations: {} });
       }),
     [updateAppearance],
   );
@@ -423,6 +424,7 @@ export default function App() {
     setLoading,
     setTitle,
   } = browser;
+  useEffect(() => { refreshCursorCatalog(); }, []);
   const activeLabel = activeTab.label;
   const activeUrl = activeTab.url;
   /**
@@ -432,7 +434,7 @@ export default function App() {
    */
   useEffect(() => {
     const css = cursorCss(appearance);
-    void applyPageCursor(css === "auto" ? null : css).catch(() => {
+    void applyPageCursor(css === "auto" ? null : css, appearance.cursorRoles, appearance.cursorAnimations).catch(() => {
       /* masaüstü dışında sessizce geç */
     });
   }, [
@@ -440,7 +442,9 @@ export default function App() {
     appearance.cursorSize,
     appearance.cursorFile,
     appearance.cursorUrl,
-    browser.tabs.length,
+    appearance.cursorRoles,
+    appearance.cursorAnimations,
+    browser.tabs.map((tab) => `${tab.label}:${tab.url ?? ""}`).join("|"),
     activeUrl,
   ]);
   /**
@@ -2629,11 +2633,6 @@ export default function App() {
       onCopyAddress={() => void handleCopyAddress()}
       bookmarked={Boolean(activeBookmark)}
       onToggleBookmark={() => void handleQuickBookmark()}
-      tor={tor}
-      torBusy={torBusy}
-      onTorStart={() => void handleTorStart()}
-      onTorStop={() => void handleTorStop()}
-      onTorDownload={handleTorDownload}
       aiOpen={aiOpen}
       onToggleAi={() => setAiOpen((value) => !value)}
       coBrowseOpen={coBrowseOpen}
@@ -2679,6 +2678,7 @@ export default function App() {
   const bookmarksBarNode =
     bookmarksBar && !compact && !htmlFullscreen ? (
       <BookmarksBar
+        openUp={!toolbarTop}
         items={bookmarks.items}
         onOpen={(url) => handleSubmitAddress(url)}
         onRemove={(code) => void bookmarks.remove(code)}
@@ -2841,6 +2841,8 @@ export default function App() {
             onHome={handleHome}
             onNewTab={() => handleNewTab()}
             onOpenVault={() => setVaultOpen(true)}
+            onOpenMedia={() => openInternal("media")}
+            mediaActive={internalId === "media" && !vaultOpen}
             onOpenPreferences={(target) => openInternal("settings", target)}
             onOpenTabStatus={() => setTabStatusOpen(true)}
             homeActive={!activeUrl && !vaultOpen}

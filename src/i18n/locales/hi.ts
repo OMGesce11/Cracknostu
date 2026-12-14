@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** hi — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const hi: Messages = {
+  "app.mediaPlayer": "मीडिया प्लेयर",
   "tabStatus.ramLimit": "प्रति टैब अधिकतम RAM सीमा",
   "tabStatus.ramOff": "बंद",
   "tabStatus.ramSlept": "सीमा पार — स्लीप मोड में",

@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** zh — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const zh: Messages = {
+  "app.mediaPlayer": "媒体播放器",
   "tabStatus.ramLimit": "每个标签页的最大内存",
   "tabStatus.ramOff": "关闭",
   "tabStatus.ramSlept": "已超出限制 — 已休眠",

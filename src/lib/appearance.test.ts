@@ -164,3 +164,12 @@ test("varsayılan görünümde yuvarlaklık 16px, sekme 32px", () => {
   assert.equal(vars["--cn-tab-h"], "32px");
   assert.equal(vars["--cn-text"], "1", "varsayılan ölçek 1");
 });
+
+test("ANI imleç kareleri normalize edilir ve seçili role bağlı kalır", () => {
+  const first = "data:image/png;base64,AAAA", second = "data:image/png;base64,AQAB";
+  const configured = normalizeAppearance({ cursorRoles: { wait: first }, cursorAnimations: { wait: { frames: [first, second], delays: [17, 20000] } } });
+  assert.deepEqual(configured.cursorAnimations.wait, { frames: [first, second], delays: [17, 20000] });
+  const restored = normalizeAppearance(JSON.parse(JSON.stringify(configured)));
+  assert.deepEqual(restored.cursorAnimations.wait, configured.cursorAnimations.wait);
+  assert.deepEqual(normalizeAppearance({ cursorRoles: { wait: second }, cursorAnimations: configured.cursorAnimations }).cursorAnimations, {});
+});

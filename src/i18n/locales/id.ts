@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** id — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const id: Messages = {
+  "app.mediaPlayer": "Pemutar media",
   "tabStatus.ramLimit": "Batas RAM maksimum per tab",
   "tabStatus.ramOff": "Nonaktif",
   "tabStatus.ramSlept": "Batas terlampaui — ditidurkan",

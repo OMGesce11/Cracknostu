@@ -1,3 +1,4 @@
+import { usePopoverClamp } from "../hooks/usePopoverClamp";
 import {
   AppWindow,
   Copy,
@@ -108,6 +109,7 @@ export function MainMenu({
   onCopyAddress,
   printing = false,
 }: MainMenuProps) {
+  const popoverRef = usePopoverClamp(openUp, !sheet);
   const { t } = useI18n();
   const run = (action: () => void) => () => {
     onClose();
@@ -119,12 +121,13 @@ export function MainMenu({
       role="menu"
       aria-label={t("app.menu")}
       data-main-menu
+      ref={popoverRef}
       className={cn(
         "z-40 rounded-2xl bg-panel p-1.5 shadow-lift ring-1 ring-ink/10 animate-pop",
         sheet
           ? // Alt sayfada: kendi çerçevesi yok, tam genişlik, kaydırılabilir.
             "static w-full bg-transparent shadow-none ring-0"
-          : cn("absolute right-0 w-[302px] max-h-[min(80vh,720px)] overflow-y-auto", openUp ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"),
+          : cn("absolute right-0 w-[min(302px,calc(100vw-16px))] max-h-[min(80vh,720px)] overflow-y-auto", openUp ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]"),
       )}
     >
       {privateWindow && (

@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+const source = fs.readFileSync("electron/pages/media_session.js", "utf8");
+const registered = [], calls = [];
+const session = { playbackState: "playing", metadata: { title: "Parça" }, setActionHandler(action, handler) { if (action === "invalid") throw Error("invalid"); registered.push([action, handler]); } };
+const window = {}; const context = vm.createContext({ window, navigator: { mediaSession: session }, document: { title: "Sayfa" } });
+vm.runInContext(source, context);
+session.setActionHandler("pause", (details) => calls.push(details.action));
+session.setActionHandler("seekbackward", (details) => calls.push(details.seekOffset));
+session.setActionHandler("nexttrack", () => {});
+assert.equal(registered.length, 3); assert.deepEqual([...window.__cnMediaSession.snapshot().actions], ["pause", "seekbackward"]);
+await window.__cnMediaSession.invoke("seekbackward"); await window.__cnMediaSession.invoke("pause"); assert.deepEqual(calls, [10, "pause"]);
+session.setActionHandler("pause", null); await assert.rejects(window.__cnMediaSession.invoke("pause"));
+assert.throws(() => session.setActionHandler("invalid", () => {}));
+vm.runInContext(source, context); assert.deepEqual([...window.__cnMediaSession.snapshot().actions], ["seekbackward"]);
+console.log("✓ Medya oturumu: yalnız site kayıtlı işleyiciler, seekOffset ve kaldırma");

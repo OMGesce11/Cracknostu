@@ -234,10 +234,10 @@ export type CursorDownload = {
  * `null` gönderildiğinde daha önce eklenen imleç stilleri kaldırılır. Electron
  * `insertCSS` kullanır; sayfanın CSP'si engellemez.
  */
-export async function applyPageCursor(css: string | null): Promise<number> {
+export async function applyPageCursor(css: string | null, roles?: Record<string, string | undefined>, animations?: Record<string, { frames: string[]; delays: number[] } | undefined>): Promise<number> {
   if (!isTauriRuntime) return 0;
   try {
-    return await invoke<number>("page_cursor", { css });
+    return await invoke<number>("page_cursor", { css, roles, animations });
   } catch (error) {
     warn("page_cursor", error);
     return 0;

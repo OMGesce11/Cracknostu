@@ -1,5 +1,6 @@
 import {
   House,
+  Film,
   Activity,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,6 +23,8 @@ type SidebarProps = {
   onHome: () => void;
   onNewTab: () => void;
   onOpenVault: () => void;
+  onOpenMedia: () => void;
+  mediaActive: boolean;
   onOpenPreferences: (section: PreferenceSection) => void;
   onOpenTabStatus: () => void;
   homeActive: boolean;
@@ -40,6 +43,8 @@ export function Sidebar({
   onHome,
   onNewTab,
   onOpenVault,
+  onOpenMedia,
+  mediaActive,
   onOpenPreferences,
   onOpenTabStatus,
   homeActive,
@@ -105,6 +110,7 @@ export function Sidebar({
           onClick={onOpenVault}
           badge={vaultCount > 0 ? vaultCount : undefined}
         />
+        <NavItem icon={Film} label={t("app.mediaPlayer")} active={mediaActive} collapsed={collapsed} onClick={onOpenMedia} />
       </nav>
 
       <div className={cn("mt-auto flex gap-0.5 pb-3", collapsed ? "flex-col items-center px-1" : "px-0")}>

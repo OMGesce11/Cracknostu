@@ -1,3 +1,4 @@
+import { usePopoverClamp } from "../hooks/usePopoverClamp";
 import { MousePointerClick, Trash2, Undo2, X, Zap } from "lucide-react";
 import { useEffect } from "react";
 import type { ZapRule } from "../lib/bridge";
@@ -17,6 +18,7 @@ type ZapperPopoverProps = {
   onForget: (selector: string) => void;
   onClear: () => void;
   onClose: () => void;
+  openUp?: boolean;
 };
 
 /**
@@ -37,7 +39,9 @@ export function ZapperPopover({
   onForget,
   onClear,
   onClose,
+  openUp = false,
 }: ZapperPopoverProps) {
+  const popoverRef = usePopoverClamp(openUp);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -61,9 +65,11 @@ export function ZapperPopover({
         role="dialog"
         aria-label="Element zapper"
         data-zapper-popover
+        ref={popoverRef}
         className={cn(
-          "absolute right-0 top-[calc(100%+10px)] z-40 w-[300px] overflow-hidden rounded-2xl",
-          "border border-ink/12 bg-surface p-3.5 shadow-[0_30px_60px_-26px_rgba(11,32,51,0.75)]",
+          openUp ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]",
+          "absolute right-0 z-40 w-[min(300px,calc(100vw-16px))] overflow-hidden rounded-2xl",
+          "max-h-[min(70vh,600px)] overflow-y-auto border border-ink/12 bg-surface p-3.5 shadow-[0_30px_60px_-26px_rgba(11,32,51,0.75)]",
           "animate-pop",
         )}
       >

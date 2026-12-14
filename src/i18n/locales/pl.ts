@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** pl — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const pl: Messages = {
+  "app.mediaPlayer": "Odtwarzacz multimediów",
   "tabStatus.ramLimit": "Maksymalna pamięć RAM na kartę",
   "tabStatus.ramOff": "Wyłączone",
   "tabStatus.ramSlept": "Przekroczono limit — uśpiono",

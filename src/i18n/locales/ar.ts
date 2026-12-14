@@ -3,6 +3,7 @@ import type { Messages } from "../types";
 
 /** ar — çekirdek arayüz çevirileri; eksikler İngilizceye düşer. */
 const ar: Messages = {
+  "app.mediaPlayer": "مشغل الوسائط",
   "tabStatus.ramLimit": "الحد الأقصى للذاكرة لكل علامة تبويب",
   "tabStatus.ramOff": "إيقاف",
   "tabStatus.ramSlept": "تجاوز الحد — تم تعليق علامة التبويب",

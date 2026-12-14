@@ -26,6 +26,9 @@
   // Başlangıç betiği sayfayı **asla** bozmaz: tüm gövde korunur.
   try {
   var PAUSE_KEY = "__cn_shield_paused__";
+  // Electron's shared Ghostery session supplies its own YouTube filters.
+  // Tauri and isolated sessions retain the existing local fallback.
+  var ghosteryManaged = false; /*__CN_GHOSTERY_MANAGED__*/
 
   function siteHost() {
     try {
@@ -139,7 +142,7 @@
    * YouTube'da ağ isteği kesilmez; DOM kozmetiği etkilenmez.
    */
   function blockedBy(value, network) {
-    if (paused) return false;
+    if (paused || (ghosteryManaged && isYoutubePage())) return false;
     var host = hostOf(value);
     // İçerik/medya API'leri ve akış dosyaları hiçbir zaman engellenmez.
     if (isProtected(host)) return false;
@@ -235,7 +238,7 @@
   ].join(",");
 
   function cosmeticOn() {
-    return !paused;
+    return !paused && !(ghosteryManaged && isYoutubePage());
   }
 
   function installCosmetic() {
@@ -250,6 +253,7 @@
         style.textContent =
           COSMETIC_SELECTORS +
           "{display:none !important;}" +
+          (isYoutubePage() ? ".ytp-ad-module{display:none !important;}" : "") +
           "tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)," +
           "ytd-popup-container:has(ytd-enforcement-message-view-model)" +
           "{display:none !important;}";
@@ -292,6 +296,62 @@
     document.addEventListener("DOMContentLoaded", installCosmetic, { once: true });
   } else {
     installCosmetic();
+  }
+
+  /* Only act inside an explicitly ad-showing YouTube player. Never seek
+   * normal videos, live/unknown-duration streams, or a paused shield. */
+  if (isYoutubePage() && !ghosteryManaged) {
+    var adCheckTimer = 0;
+    function skipYoutubeAd() {
+      adCheckTimer = 0;
+      if (paused) return;
+      try {
+        var players = document.querySelectorAll(".html5-video-player.ad-showing");
+        for (var i = 0; i < players.length; i += 1) {
+          var player = players[i];
+          var skip = player.querySelector(".ytp-ad-skip-button, .ytp-ad-skip-button-modern");
+          var video = player.querySelector("video.html5-main-video");
+          if (video && Number.isFinite(video.duration) && video.duration > 0 &&
+              Number.isFinite(video.currentTime) && video.currentTime < video.duration - 0.1) {
+            try { video.currentTime = video.duration; } catch (error) { /* unseekable ad */ }
+          }
+          if (player.classList.contains("ad-showing") && skip && !skip.disabled) skip.click();
+        }
+      } catch (error) { /* never interfere with the player on failure */ }
+    }
+    function scheduleYoutubeAdCheck() {
+      if (!paused && !adCheckTimer) adCheckTimer = window.setTimeout(skipYoutubeAd, 50);
+    }
+    function observeYoutubeAds() {
+      if (!document.documentElement) return;
+      scheduleYoutubeAdCheck();
+      document.addEventListener("loadedmetadata", scheduleYoutubeAdCheck, true);
+      document.addEventListener("timeupdate", scheduleYoutubeAdCheck, true);
+      if (typeof MutationObserver === "function") {
+        var adObserver = new MutationObserver(function (mutations) {
+          for (var i = 0; i < mutations.length; i += 1) {
+            var target = mutations[i].target;
+            if (target.nodeType === 1 && ((target.matches && target.matches(".html5-video-player")) ||
+                (target.closest && target.closest(".html5-video-player.ad-showing")))) {
+              scheduleYoutubeAdCheck();
+              break;
+            }
+            var added = mutations[i].addedNodes || [];
+            for (var j = 0; j < added.length; j += 1) {
+              var node = added[j];
+              if (node.nodeType === 1 && ((node.matches && node.matches(".html5-video-player.ad-showing")) ||
+                  (node.querySelector && node.querySelector(".html5-video-player.ad-showing")))) {
+                scheduleYoutubeAdCheck();
+                break;
+              }
+            }
+          }
+        });
+        adObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      }
+    }
+    if (document.documentElement) observeYoutubeAds();
+    else document.addEventListener("DOMContentLoaded", observeYoutubeAds, { once: true });
   }
 
   /* ---------- 1. Ağ katmanı ---------- */

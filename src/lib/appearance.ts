@@ -1,3 +1,4 @@
+import { cursorRoleRules, normalizeCursorRoles, normalizeCursorAnimations, type CursorRoles, type CursorAnimations } from "./cursorRoles.ts";
 /**
  * Arayüz kişiselleştirme merkezi (Ayarlar → Görünüm).
  *
@@ -200,6 +201,9 @@ export type AppearanceCursor = {
   cursorFile: string;
   /** Yüklenen dosyanın görünen adı. */
   cursorName: string;
+  /** Role-specific embedded cursor images, empty for legacy single cursor mode. */
+  cursorRoles: CursorRoles;
+  cursorAnimations: CursorAnimations;
 };
 
 /**
@@ -913,6 +917,8 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   cursorUrl: "",
   cursorFile: "",
   cursorName: "",
+  cursorRoles: {},
+  cursorAnimations: {},
   ...ADVANCED_DEFAULTS,
 };
 
@@ -1113,6 +1119,8 @@ export function normalizeAppearance(input: unknown): AppearanceSettings {
     cursorUrl: text(raw.cursorUrl, base.cursorUrl, 2048),
     cursorFile: isCursorDataUrl(raw.cursorFile) ? String(raw.cursorFile) : "",
     cursorName: text(raw.cursorName, base.cursorName, 120),
+    cursorRoles: normalizeCursorRoles(raw.cursorRoles),
+    cursorAnimations: normalizeCursorAnimations(raw.cursorAnimations, normalizeCursorRoles(raw.cursorRoles)),
   };
 }
 
@@ -1325,9 +1333,9 @@ export function appearanceExtraCss(settings: AppearanceSettings): string {
   const lines = [
     // Varsayılan "auto" iken hiçbir öğeyi zorlamayız; özel/galeri imleci
     // seçiliyse bağlantılar ve butonlar dâhil tüm arayüz aynı imleci kullanır.
-    cursor === "auto"
+    cursorRoleRules(settings.cursorRoles) || (cursor === "auto"
       ? `html, body { cursor: auto; }`
-      : `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${cursor} !important; }`,
+      : `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${cursor} !important; }`),
     `main[data-page-anim="${settings.pageTransition}"] { animation: cn-${settings.pageTransition}-in var(--cn-transition) ease-out both; }`,
     `body { text-shadow: ${textShadowCss(settings)}; }`,
     // Sekme biçimi

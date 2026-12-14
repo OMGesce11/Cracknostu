@@ -45,7 +45,7 @@ function createScripts({ dir, pagesDir = null, filterRules = null }) {
    * `filterRules` verilirse canlı filtre listesi de dâhil edilir; verilmezse
    * yerleşik liste kullanılır (Tauri/test varsayılanı).
    */
-  function shieldGuard() {
+  function shieldGuard(ghosteryManaged = false) {
     let rules = shieldData.rules;
     if (typeof filterRules === "function") {
       try {
@@ -62,6 +62,7 @@ function createScripts({ dir, pagesDir = null, filterRules = null }) {
     );
     const protectedList = JSON.stringify(shieldData.protected);
     return read("shield_guard.js")
+      .replace("/*__CN_GHOSTERY_MANAGED__*/", ghosteryManaged ? "ghosteryManaged = true;" : "")
       .replace("__CN_BLOCKLIST__", list)
       .replace("__CN_PROTECTED__", protectedList);
   }
@@ -128,10 +129,10 @@ ${code}
    * Sıra korunur: kalkan → zapper → düzenleyici → bul → temiz okuma →
    * imleçler → turbo → kurtarma.
    */
-  function pageBundle(config, { youtube = false } = {}) {
+  function pageBundle(config, { youtube = false, ghosteryManaged = false } = {}) {
     const bundle = [
       read("media_pause.js"),
-      shieldGuard(),
+      shieldGuard(ghosteryManaged),
       read("zapper.js"),
       read("editor.js"),
       read("find.js"),

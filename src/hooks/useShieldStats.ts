@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isTauriRuntime, reloadTabWebview } from "../lib/bridge";
+import { isTauriRuntime, onEvent, reloadTabWebview } from "../lib/bridge";
 import { fetchShieldSnapshot, toggleShield, type ShieldSnapshot } from "../lib/shield";
 
 /**
@@ -25,17 +25,30 @@ export function useShieldStats(label: string | null, enabled: boolean, intervalM
     }
 
     let cancelled = false;
-
+    let pending = false;
+    let inFlight = false;
     const tick = async () => {
-      const next = await fetchShieldSnapshot(label);
-      if (!cancelled && next) setSnapshot(next);
+      if (inFlight) { pending = true; return; }
+      inFlight = true;
+      try {
+        do {
+          pending = false;
+          const next = await fetchShieldSnapshot(label);
+          if (!cancelled && next) setSnapshot(next);
+        } while (!cancelled && pending);
+      } finally { inFlight = false; }
     };
 
+    const off = onEvent<{ label: string }>("shield-changed", (event) => {
+      if (event?.label === label) void tick();
+    });
     void tick();
+    // Tauri and missed events still have a low-cost fallback refresh.
     const timer = window.setInterval(tick, intervalMs);
 
     return () => {
       cancelled = true;
+      off();
       window.clearInterval(timer);
     };
   }, [label, enabled, intervalMs]);

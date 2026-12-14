@@ -10,6 +10,7 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
   let blocker = null;
   let loading = null;
   let enabled = true;
+  let fullReady = false;
 
   function restoreShield() {
     session.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, shield.listener);
@@ -57,7 +58,9 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         let engine;
         try {
           engine = await Engine.fromPrebuiltFull(boundedFetch, caching);
+          fullReady = true;
         } catch (error) {
+          fullReady = false;
           warn("Ghostery listeleri yüklenemedi, yerel kurallar kullanılıyor:", error?.message || error);
           // Offline first launch: packaged, local domains, never external data.
           const rules = shieldData.rules
@@ -68,10 +71,14 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         engine.on("request-blocked", (request) => {
           shield.recordBlocked(request.tabId, request.url, "reklam", request.id);
         });
+        engine.on("request-redirected", (request) => {
+          shield.recordBlocked(request.tabId, request.url, "reklam", request.id);
+        });
         // Persisted per-site pauses also bypass Ghostery's cosmetic and CSP hooks.
         const injectCosmetics = engine.onInjectCosmeticFilters.bind(engine);
         engine.onInjectCosmeticFilters = (event, url, ...args) => {
-          if (shield.isPaused(event?.sender?.getURL?.() || url)) return;
+          const page = event?.sender?.getURL?.() || url;
+          if (shield.isPaused(page)) return;
           return injectCosmetics(event, url, ...args);
         };
         const headersReceived = engine.onHeadersReceived.bind(engine);
@@ -113,7 +120,11 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
     return enabled ? start() : Promise.resolve();
   }
 
-  return { start, setEnabled };
+  function isFullEnabled() {
+    return Boolean(fullReady && enabled && blocker?.isBlockingEnabled(session));
+  }
+
+  return { start, setEnabled, isFullEnabled };
 }
 
 module.exports = { createAdblock };

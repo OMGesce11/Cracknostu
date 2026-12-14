@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Module = require("node:module");
@@ -20,14 +21,21 @@ Module._load = originalLoad;
 const { createAdblock } = require("../electron/lib/adblock.cjs");
 const { createNetworkShield, isYoutubePlaybackRequest } = require("../electron/lib/shield.cjs");
 const yt = "https://www.youtube.com/watch?v=one";
+const mainSource = fs.readFileSync(path.join(root, "electron/main.cjs"), "utf8");
+const toggleSource = mainSource.slice(mainSource.indexOf("  shield_toggle:"), mainSource.indexOf("  /* ---- zapper ---- */"));
+assert.ok(!toggleSource.includes("sharedAdblock?.setEnabled"), "a site toggle must not disable the shared engine");
 assert.equal(isYoutubePlaybackRequest("https://youtubei.googleapis.com/youtubei/v1/player?key=1", yt), true);
 assert.equal(isYoutubePlaybackRequest("https://rr1.googlevideo.com/videoplayback?source=youtube", yt), true);
-assert.equal(isYoutubePlaybackRequest("https://rr1.googlevideo.com/videoplayback?source=yt_ads", yt), false);
-assert.equal(isYoutubePlaybackRequest("https://rr1.googlevideo.com/videoplayback?oad=1", yt), false);
+assert.equal(isYoutubePlaybackRequest("https://rr1.googlevideo.com/videoplayback?source=yt_ads", yt), true);
+assert.equal(isYoutubePlaybackRequest("https://rr1.googlevideo.com/videoplayback?oad=1", yt), true);
+assert.equal(isYoutubePlaybackRequest("https://i.ytimg.com/vi/abc/hqdefault.jpg", yt), true);
 assert.equal(isYoutubePlaybackRequest("https://evilgooglevideo.com/videoplayback", yt), false);
 assert.equal(isYoutubePlaybackRequest("https://youtube.com.evil.test/youtubei/v1/player", yt), false);
 assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player/ad_break", yt), false);
-assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player", "https://example.com/"), false);
+assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player/alternate?x=1", yt), true);
+assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/log_event", yt), false);
+assert.equal(isYoutubePlaybackRequest("https://youtube.com/pagead/ads", yt), false);
+assert.equal(isYoutubePlaybackRequest("https://youtube.com/youtubei/v1/player", "https://example.com/"), true);
 assert.equal(isYoutubePlaybackRequest("http://youtube.com/youtubei/v1/player", yt), false);
 let listener;
 let headerListener;
@@ -46,7 +54,11 @@ const shield = createNetworkShield({ extensionRules: (details) =>
 shield.install(session);
 const engine = ElectronBlocker.parse([
   "||ghostery-test.invalid^",
+  "||doubleclick.net^",
+  "||youtubei.googleapis.com/youtubei/v1/log_event^",
   "||googlevideo.com^",
+  "||ytimg.com^",
+  "||youtube.com^",
   "||youtube.com/youtubei/v1/player^",
   "||youtube.com^$csp=media-src 'none'",
 ].join("\n"));
@@ -78,11 +90,15 @@ assert.notEqual((await request("https://www.youtube.com/s/player/base.js", 2)).c
 assert.notEqual((await request("https://www.youtube.com/youtubei/v1/player?key=abc", 3)).cancel, true);
 assert.notEqual((await request("https://rr1.googlevideo.com/videoplayback?source=youtube", 30)).cancel, true);
 assert.notEqual((await request("https://rr1.googlevideo.com/initplayback?key=1", 31)).cancel, true);
-assert.equal((await request("https://rr1.googlevideo.com/videoplayback?source=yt_ads", 32)).cancel, true);
+assert.notEqual((await request("https://rr1.googlevideo.com/videoplayback?source=yt_ads", 32)).cancel, true);
+assert.notEqual((await request("https://rr1.googlevideo.com/videoplayback?oad=1", 37)).cancel, true);
+assert.notEqual((await request("https://i.ytimg.com/vi/abc/hqdefault.jpg", 38)).cancel, true);
+const mainDocument = await new Promise((resolve) => listener({ id: 39, url: "https://www.youtube.com/watch?v=abc", resourceType: "mainFrame", webContents: wc, webContentsId: wc.id, referrer: wc.getURL() }, resolve));
+assert.notEqual(mainDocument.cancel, true);
 assert.equal((await request("https://www.youtube.com/youtubei/v1/player/ad_break", 33)).cancel, true);
 const otherPage = { id: 21, getURL: () => "https://example.com/" };
 const nonYoutube = await new Promise((resolve) => listener({ id: 35, url: "https://rr1.googlevideo.com/videoplayback?source=youtube", resourceType: "media", webContents: otherPage, webContentsId: 21, referrer: otherPage.getURL() }, resolve));
-assert.equal(nonYoutube.cancel, true, "YouTube bypass must not apply to other sites");
+assert.notEqual(nonYoutube.cancel, true, "embedded Google video streams also remain available");
 const explicitExtension = createNetworkShield({ extensionRules: () => ({ cancel: true }) });
 const extensionResponse = await new Promise((resolve) => explicitExtension.handler({ id: 36, url: "https://www.youtube.com/youtubei/v1/player", resourceType: "xhr", webContents: wc, webContentsId: wc.id, referrer: wc.getURL() }, resolve));
 assert.equal(extensionResponse.cancel, true, "user extension rules remain authoritative");
@@ -90,6 +106,9 @@ const headers = await new Promise((resolve) => headerListener({ id: 34, url: wc.
 assert.deepEqual(headers, {}); // no filter-injected CSP; origin headers remain unchanged
 shield.setPaused(wc, true);
 assert.equal((await request("https://ghostery-test.invalid/ad.js", 4)).cancel, false);
+const otherBlocked = await new Promise((resolve) => listener({ id: 40, url: "https://ghostery-test.invalid/ad.js", resourceType: "script", webContents: otherPage, webContentsId: otherPage.id, referrer: otherPage.getURL() }, resolve));
+assert.equal(otherBlocked.cancel, true, "pausing YouTube must not disable protection on another site");
+assert.equal(engine.isBlockingEnabled(session), true, "site pause must not detach Ghostery from the shared session");
 shield.setPaused(wc, false);
 adblock.setEnabled(false);
 assert.equal(engine.isBlockingEnabled(session), false);
@@ -97,8 +116,21 @@ assert.equal(headerListener, null);
 assert.equal((await request("https://ghostery-test.invalid/ad.js", 5)).cancel, false);
 adblock.setEnabled(true);
 assert.equal((await request("https://ghostery-test.invalid/ad.js", 6)).cancel, true);
-assert.equal(shield.snapshot(wc).total, 5);
+assert.equal(shield.snapshot(wc).total, 4);
 
+// Full-engine filter matches still apply to ad/telemetry routes.
+for (const [index, url] of [
+  "https://googleads.g.doubleclick.net/pagead/ads",
+  "https://www.youtube.com/pagead/interaction/",
+  "https://www.youtube.com/api/stats/ads?x=1",
+  "https://www.youtube.com/ptracking?x=1",
+  "https://youtubei.googleapis.com/youtubei/v1/log_event",
+].entries()) assert.equal((await request(url, 100 + index)).cancel, true, url);
+// Playback protection also applies when Electron supplies no frame or referrer.
+for (const url of ["https://i.ytimg.com/vi/a/1.jpg", "https://rr1.googlevideo.com/videoplayback?oad=1", "https://youtubei.googleapis.com/youtubei/v1/player"]) {
+  const result = await new Promise((resolve) => listener({ id: 150, url, resourceType: "xhr" }, resolve));
+  assert.notEqual(result.cancel, true, url);
+}
 
 // Enabling waits for in-flight list loading; a later off still wins the race.
 const raceSession = {
@@ -132,6 +164,64 @@ for (const file of ["electron/lib/scripts.cjs", "src-tauri/src/browser.rs"]) {
 }
 assert.match(fs.readFileSync(path.join(root, "electron/lib/scripts.cjs"), "utf8"), /youtube_download\.js/);
 
+// The injected guard hides only ad elements and seeks only a confirmed ad.
+{
+  const source = fs.readFileSync(path.join(root, "src-tauri/scripts/shield_guard.js"), "utf8")
+    .replace("__CN_BLOCKLIST__", "[]").replace("__CN_PROTECTED__", '[]');
+  const dom = new JSDOM('<!doctype html><div class="html5-video-player"><video class="html5-main-video"></video><div class="ytp-ad-module"><button class="ytp-ad-skip-button">Skip</button></div></div>',
+    { url: yt, runScripts: "outside-only" });
+  const { window } = dom;
+  const player = window.document.querySelector(".html5-video-player");
+  const video = player.querySelector("video");
+  let duration = 30;
+  Object.defineProperty(video, "duration", { get: () => duration });
+  let clicks = 0;
+  player.querySelector("button").addEventListener("click", () => clicks++);
+  window.eval(source);
+  window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(video.currentTime, 0, "ordinary content is never seeked");
+  assert.equal(clicks, 0);
+  assert.match(window.document.getElementById("cn-cosmetic-layer").textContent, /\.ytp-ad-module/);
+  player.classList.add("ad-showing");
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(video.currentTime, 30);
+  assert.ok(clicks > 0);
+  window.__cnShield.setPaused(true);
+  video.currentTime = 1;
+  const previous = clicks;
+  video.dispatchEvent(new window.Event("timeupdate", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(video.currentTime, 1, "paused shield does not seek ads");
+  assert.equal(clicks, previous);
+  window.__cnShield.setPaused(false);
+  duration = Infinity;
+  video.dispatchEvent(new window.Event("timeupdate", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(video.currentTime, 1, "live or unknown duration must not be seeked");
+  dom.window.close();
+}
+
+// Shared Ghostery sessions suppress only the local YouTube patch; other sessions retain it.
+{
+  const { createScripts } = require("../electron/lib/scripts.cjs");
+  const scripts = createScripts({ dir: path.join(root, "src-tauri/scripts") });
+  const managedGuard = scripts.shieldGuard(true);
+  const dom = new JSDOM('<!doctype html><div class="html5-video-player ad-showing"><video class="html5-main-video"></video><button class="ytp-ad-skip-button">Skip</button></div>', { url: yt, runScripts: "outside-only" });
+  const { window } = dom;
+  const video = window.document.querySelector("video");
+  Object.defineProperty(video, "duration", { get: () => 30 });
+  let clicks = 0;
+  window.document.querySelector("button").addEventListener("click", () => clicks++);
+  window.eval(managedGuard);
+  window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(video.currentTime, 0, "local YouTube seek is disabled with Ghostery");
+  assert.equal(clicks, 0, "local YouTube skip is disabled with Ghostery");
+  assert.equal(window.document.getElementById("cn-cosmetic-layer").disabled, true, "Ghostery owns YouTube cosmetics");
+  dom.window.close();
+}
+
 // Failure to fetch the lists uses the real engine and the packaged rules offline.
 adblock.setEnabled(false);
 class OfflineEngine extends ElectronBlocker {
@@ -140,6 +230,7 @@ class OfflineEngine extends ElectronBlocker {
 const offline = createAdblock({ session, shield, cacheDir: root, Blocker: OfflineEngine, fetchImpl: async () => {}, warn: () => {} });
 const fallback = await offline.start();
 assert.ok(fallback instanceof ElectronBlocker);
+assert.equal(offline.isFullEnabled(), false, "offline local fallback is not the full engine");
 assert.equal((await request("https://ad.doubleclick.net/ad.js", 7)).cancel, true);
 offline.setEnabled(false);
 
@@ -161,11 +252,12 @@ try {
   fs.writeFileSync(path.join(fullCacheDir, "ghostery-engine.bin"), engine.serialize());
   const fetched = [];
   const resources = JSON.stringify({ redirects: [], scriptlets: [{ name: "cn-test.js", aliases: [], body: "function cnTest(){window.__cnGhosteryTest=1;}", dependencies: [] }] });
-  const list = "youtube.com###player-ads\nyoutube.com##+js(cn-test)\n";
+  const list = "youtube.com###player-ads\nyoutube.com##+js(cn-test)\nexample.com###example-ad\nexample.com##+js(cn-test)\n";
   const full = createAdblock({ session, shield, cacheDir: fullCacheDir, Blocker: ElectronBlocker,
     fetchImpl: async (url) => { fetched.push(url); return { ok: true, text: async () => url.endsWith("resources.json") ? resources : list }; }, warn: () => {} });
   const fullEngine = await full.start();
   assert.ok(fullEngine instanceof ElectronBlocker);
+  assert.equal(full.isFullEnabled(), true);
   assert.ok(fetched.some((url) => url.includes("ublock-origin/quick-fixes.txt")));
   assert.ok(fetched.some((url) => url.includes("annoyances-cookies.txt")));
   assert.ok(fetched.some((url) => url.endsWith("ublock-origin/resources.json")));
@@ -176,14 +268,28 @@ try {
   const sender = { getURL: wc.getURL, insertCSS: (css) => injected.css.push(css), executeJavaScript: (script) => injected.scripts.push(script) };
   const cosmeticHandler = handlers.get("@ghostery/adblocker/inject-cosmetic-filters");
   await cosmeticHandler({ sender }, wc.getURL());
-  assert.ok(injected.css.some((css) => css.includes("player-ads")));
-  assert.ok(injected.scripts.some((script) => script.includes("__cnGhosteryTest")));
+  assert.ok(injected.css.some((css) => css.includes("player-ads")), "YouTube receives Ghostery cosmetic rules");
+  assert.ok(injected.scripts.some((script) => script.includes("__cnGhosteryTest")), "YouTube receives Ghostery scriptlets");
+  const otherSender = { ...sender, getURL: () => "https://example.com/" };
+  await cosmeticHandler({ sender: otherSender }, "https://example.com/");
+  assert.ok(injected.css.some((css) => css.includes("example-ad")), "other sites retain Ghostery cosmetics");
+  assert.ok(injected.scripts.some((script) => script.includes("__cnGhosteryTest")), "other sites retain scriptlets");
   shield.setPaused(wc, true);
   const before = injected.scripts.length;
   await cosmeticHandler({ sender }, wc.getURL());
   assert.equal(injected.scripts.length, before);
   shield.setPaused(wc, false);
-  full.setEnabled(false);
+  await full.setEnabled(false);
+  assert.equal(full.isFullEnabled(), false);
+  let unexpectedFetch = 0;
+  const restored = createAdblock({ session, shield, cacheDir: fullCacheDir, Blocker: ElectronBlocker,
+    fetchImpl: async () => { unexpectedFetch++; throw new Error("cache should avoid network"); }, warn: () => {} });
+  const restoredEngine = await restored.start();
+  assert.equal(unexpectedFetch, 0, "full preset starts from its persisted cache");
+  const cachedCosmetics = restoredEngine.getCosmeticsFilters({ url: wc.getURL(), hostname: "www.youtube.com", domain: "youtube.com", getBaseRules: true, getInjectionRules: true, getRulesFromHostname: true });
+  assert.match(cachedCosmetics.styles, /player-ads/);
+  assert.ok(cachedCosmetics.scripts.some((script) => script.includes("__cnGhosteryTest")), "cached scriptlets survive restart");
+  await restored.setEnabled(false);
 } finally { fs.rmSync(fullCacheDir, { recursive: true, force: true }); }
 
 console.log("✓ Ghostery: real engine, counter, pause, race, offline fallback and YouTube injection regression");

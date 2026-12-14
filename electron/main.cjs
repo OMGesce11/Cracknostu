@@ -78,6 +78,12 @@ const {
 } = require("./lib/sites.cjs");
 const { fileResponse, importBackground } = require("./lib/media-files.cjs");
 const { createNetworkShield } = require("./lib/shield.cjs");
+const { createRecentDownloads } = require("./lib/recent-downloads.cjs");
+const { createMediaControls } = require("./lib/media-controls.cjs");
+const { createConverter } = require("./lib/converter.cjs");
+const { cursorRoleRules } = require("./lib/cursor-roles.cjs");
+const { createCursorAnimator } = require("./lib/cursor-animator.cjs");
+const { unpackCursorZip } = require("./lib/cursor-archive.cjs");
 const { createAdblock } = require("./lib/adblock.cjs");
 const { createFilterUpdates } = require("./lib/filter-updates.cjs");
 const { createDnrEngine } = require("./lib/dnr.cjs");
@@ -244,6 +250,7 @@ const networkShield = createNetworkShield({
   loadPaused: () => util.readJson(shieldPausePath, {}),
   savePaused: (value) => util.writeJson(shieldPausePath, value),
   extensionRules: (details) => extensionRuleMatcher?.(details) ?? null,
+  onChange: queueShieldUpdate,
 });
 
 // Created only for the persistent shared tab session, never private/Tor sessions.
@@ -315,7 +322,7 @@ const updater = createUpdater({
   reveal: (file) => shell.showItemInFolder(file),
 });
 
-const tabBundleFor = (url) => {
+const tabBundleFor = (url, { ghosteryManaged = false } = {}) => {
   const vaultUrl = (() => {
     const id = vault.idForUrl(url);
     return id ? vault.pageUrl(id) : null;
@@ -323,7 +330,8 @@ const tabBundleFor = (url) => {
 
   if (isVaultUrl(url) || /^chrome-extension:/.test(url)) return { scripts: [], extensions: [] };
   const youtube = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(String(url || ""));
-  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube });
+  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube, ghosteryManaged });
+  bundle.unshift(scripts.readPage("media_session.js"));
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
   // İmleç galerileri: kartların yanına "⚡ Cracknostu İmleci Yap" eklenir.
   try {
@@ -1459,6 +1467,22 @@ function removeListener(webContents, event, key) {
   listeners.delete(`${webContents.id}:${key}:${event}`);
 }
 
+// High-volume request bursts coalesce to one UI refresh per tab every 100 ms.
+const shieldUpdateTimers = new Map();
+function queueShieldUpdate(id) {
+  if (!id || shieldUpdateTimers.has(id)) return;
+  const timer = setTimeout(() => {
+    shieldUpdateTimers.delete(id);
+    const contents = webContents.fromId?.(id);
+    if (!contents || contents.isDestroyed?.()) return;
+    const entry = entryForContents(contents);
+    const label = entry?.tabs?.labelOf(contents);
+    if (entry && label) emit("shield-changed", { label }, entry.label);
+  }, 100);
+  timer.unref?.();
+  shieldUpdateTimers.set(id, timer);
+}
+
 /** Bir olayı dinleyen arayüzlere gönderir (isteğe bağlı pencere etiketi). */
 function emit(event, payload, targetLabel = null) {
   for (const [id, listener] of listeners.entries()) {
@@ -1476,6 +1500,30 @@ function emit(event, payload, targetLabel = null) {
     });
   }
 }
+
+const cursorAnimator = createCursorAnimator({
+  keys: pageCursorKeys,
+  getTarget: () => {
+    for (const entry of windows.values()) {
+      if (entry.private || entry.win.isDestroyed() || !entry.win.isFocused() || entry.win.isMinimized?.() || !entry.win.isVisible()) continue;
+      return entry.tabs?.activeVisibleWebContents?.() || null;
+    }
+    return null;
+  },
+});
+const mediaControls = createMediaControls();
+const converter = createConverter({ app, BrowserWindow, dialog, shell, notify: (entry, payload) => emit("convert-progress", payload, entry.label) });
+let downloadUpdateTimer = null;
+const recentDownloads = createRecentDownloads({
+  seal,
+  exists: (file) => fs.existsSync(file),
+  reveal: (file) => shell.showItemInFolder(file),
+  onChange: () => {
+    if (downloadUpdateTimer) return;
+    downloadUpdateTimer = setTimeout(() => { downloadUpdateTimer = null; emit("downloads-changed", {}); }, 250);
+    downloadUpdateTimer.unref?.();
+  },
+});
 
 /**
  * İndirilen dosya bir imleçse data URL'ye çevirip arayüze bildirir.
@@ -1845,6 +1893,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
         attachYouTubeDownloader(contents);
       },
       onTabSelected: (contents, tabLabel) => {
+        cursorAnimator.sync();
         if (privateMode || tabLabel.startsWith("ai-")) return;
         try {
           chromeBridge?.bridge.selectTab(contents, win);
@@ -1853,6 +1902,8 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
         }
       },
       onTabClosed: (contents, tabLabel) => {
+        cursorAnimator.sync();
+        pageCursorKeys.delete(contents.id);
         if (!privateMode) {
           try {
             chromeBridge?.bridge.removeTab(contents, win);
@@ -1916,7 +1967,8 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
     closeExtensionPopups();
     for (const id of sidePanels.keys()) placeSidePanel(id);
   });
-  win.on("blur", () => hideTabCard());
+  win.on("blur", () => { hideTabCard(); cursorAnimator.sync(); });
+  for (const event of ["focus", "show", "hide", "minimize", "restore"]) win.on(event, () => cursorAnimator.sync());
   win.on("minimize", () => {
     hideTabCard();
     closeExtensionPopups();
@@ -1943,6 +1995,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
       if (listener.webContents === win.webContents) listeners.delete(id);
     }
     windows.delete(finalLabel);
+    cursorAnimator.sync();
     if (!win.webContents.isDestroyed()) win.webContents.close();
     if (privateMode) {
       // Tor/özel pencere kapanınca tüm izler silinir; Tor penceresinde proxy
@@ -2828,6 +2881,7 @@ const COMMANDS = {
   },
   tab_sync: async (event, args) => {
     requireTabs(event).sync(args?.request || {});
+    cursorAnimator.sync();
     return null;
   },
   tab_close: async (event, args) => {
@@ -2954,33 +3008,19 @@ const COMMANDS = {
     if (css !== null && css !== undefined && (typeof css !== "string" || css.length > 1_500_000)) {
       throw new Error("Geçersiz imleç CSS'i");
     }
-    const rule = css
+    const rule = cursorRoleRules(args?.roles) || (css
       ? `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${css} !important; }`
-      : null;
+      : null);
+    const version = cursorAnimator.configure(args?.roles, args?.animations);
     let applied = 0;
     for (const entry of windows.values()) {
-      if (entry.private) continue; // özel pencere imleç stilini paylaşmaz
+      if (entry.private) continue;
       for (const label of entry.tabs.labels()) {
         const page = entry.tabs.webContentsOf(label);
-        if (!page || page.isDestroyed()) continue;
-        const previous = pageCursorKeys.get(page.id);
-        try {
-          if (!rule) {
-            if (previous) {
-              pageCursorKeys.delete(page.id);
-              await page.removeInsertedCSS(previous).catch(() => {});
-            }
-            continue;
-          }
-          const key = await page.insertCSS(rule, { cssOrigin: "user" });
-          if (previous) await page.removeInsertedCSS(previous).catch(() => {});
-          pageCursorKeys.set(page.id, key);
-          applied += 1;
-        } catch {
-          /* sayfa kapanmış veya CSS reddedilmiş: diğer sekmelere devam */
-        }
+        if (page && !page.isDestroyed() && await cursorAnimator.applyStatic(page, rule, version)) applied++;
       }
     }
+    cursorAnimator.finish(version);
     return applied;
   },
   /**
@@ -3094,8 +3134,31 @@ const COMMANDS = {
   seal_self_test: async () => seal.selfTest(),
   seal_put: async (_event, args) => seal.put(String(args?.collection || ""), String(args?.data || "")),
   seal_list: async (_event, args) => seal.list(String(args?.collection || "")),
-  seal_delete: async (_event, args) => seal.remove(String(args?.collection || ""), String(args?.code || "")),
-  seal_clear: async (_event, args) => seal.clear(String(args?.collection || "")),
+  seal_delete: async (_event, args) => {
+    const collection = String(args?.collection || "");
+    const code = String(args?.code || "");
+    const result = seal.remove(collection, code);
+    if (collection === "downloads") recentDownloads.forget(code);
+    return result;
+  },
+  seal_clear: async (_event, args) => {
+    const collection = String(args?.collection || "");
+    const result = seal.clear(collection);
+    if (collection === "downloads") recentDownloads.clear();
+    return result;
+  },
+  cursor_unpack_zip: async (event, args) => { requireUpdateWindow(event); return unpackCursorZip(args?.base64); },
+  converter_choose_media: async (event) => converter.chooseInput(requireUpdateWindow(event)),
+  converter_ffmpeg_status: async (event) => converter.ffmpegStatus(requireUpdateWindow(event)),
+  converter_choose_ffmpeg: async (event) => converter.chooseFfmpeg(requireUpdateWindow(event)),
+  converter_open_ffmpeg: async (event) => { requireUpdateWindow(event); return converter.openFfmpeg(); },
+  converter_save: async (event, args) => { requireUpdateWindow(event); return converter.saveData(args?.name, String(args?.ext || ""), args?.base64); },
+  converter_pdf: async (event, args) => { requireUpdateWindow(event); return converter.pdf(args?.name, args?.html); },
+  converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || "")),
+  media_controls_list: async (event) => mediaControls.scan(requireUpdateWindow(event)),
+  media_controls_action: async (event, args) => mediaControls.control(requireUpdateWindow(event), args?.id, args?.action),
+  recent_downloads: async (event) => requireUpdateWindow(event).private ? [] : recentDownloads.list(),
+  reveal_download: async (event, args) => !requireUpdateWindow(event).private && recentDownloads.open(String(args?.id || "")),
   seal_master_set: async (_event, args) => seal.masterSet(String(args?.password || "")),
   seal_master_unlock: async (_event, args) => seal.masterUnlock(String(args?.password || "")),
   seal_master_clear: async (_event, args) => seal.masterClear(String(args?.password || "")),
@@ -3125,7 +3188,9 @@ const COMMANDS = {
     const enabled = Boolean(args?.enabled);
     const entry = requireWindow(event);
     networkShield.setPaused(entry.tabs.webContentsOf(label), !enabled);
-    if (entry.session === sharedSessionRef) await sharedAdblock?.setEnabled(enabled);
+    // Enabling a site while the full preset is loading waits for its preload
+    // and IPC handlers before the caller reloads; other sites remain enabled.
+    if (enabled && entry.session === sharedSessionRef) await sharedAdblock?.start();
     await evaluate(label, `window.__cnShield && window.__cnShield.setPaused(${!enabled});`, 1200);
     return COMMANDS.shield_status(event, args);
   },
@@ -3737,7 +3802,7 @@ ipcMain.handle("cn:invoke", async (event, command, args) => {
 /** Sekme ön yüklemesi için belge başı betik paketi (senkron, hızlı). */
 ipcMain.on("cn:tab-bundle", (event, payload) => {
   try {
-    const bundle = tabBundleFor(String(payload?.url || ""));
+    const bundle = tabBundleFor(String(payload?.url || ""), { ghosteryManaged: Boolean(sharedSessionRef && event.sender?.session === sharedSessionRef && sharedAdblock?.isFullEnabled()) });
     event.returnValue = { scripts: bundle.scripts, extensions: bundle.extensions };
   } catch {
     event.returnValue = { scripts: [], extensions: [] };
@@ -3866,6 +3931,7 @@ app.whenReady().then(async () => {
   // (Test koşumundaki sahte oturumlarda `on` bulunmayabilir.)
   if (typeof mainSession.on === "function") {
     mainSession.on("will-download", (_event, item) => {
+      recentDownloads.track(item);
       item.once("done", (_doneEvent, state) => {
         if (state === "completed") rememberCursorDownload(item);
       });

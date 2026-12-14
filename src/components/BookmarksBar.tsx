@@ -12,6 +12,7 @@ type BookmarksBarProps = {
   onUpdate: (code: string, patch: { url: string; title: string }) => Promise<boolean> | void;
   onManage: () => void;
   onHide: () => void;
+  openUp?: boolean;
 };
 
 /**
@@ -22,7 +23,7 @@ type BookmarksBarProps = {
  * açılır formda yapılır (tarayıcı `prompt` penceresi yok). Görünürlük
  * `Ctrl+Shift+B` ile değişir ve tercihlerde saklanır.
  */
-export function BookmarksBar({ items, onOpen, onRemove, onUpdate, onManage, onHide }: BookmarksBarProps) {
+export function BookmarksBar({ items, onOpen, onRemove, onUpdate, onManage, onHide, openUp = false }: BookmarksBarProps) {
   const [menu, setMenu] = useState<{ code: string; x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<{ code: string; title: string; url: string } | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
@@ -142,7 +143,7 @@ export function BookmarksBar({ items, onOpen, onRemove, onUpdate, onManage, onHi
         <div
           ref={formRef}
           data-bookmark-edit
-          className="absolute left-2 right-2 top-7 z-[75] animate-pop rounded-xl bg-panel p-2.5 shadow-lift ring-1 ring-ink/10"
+          className={cn("absolute left-2 right-2 z-[75] max-h-[70vh] overflow-y-auto animate-pop rounded-xl bg-panel p-2.5 shadow-lift ring-1 ring-ink/10", openUp ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]")}
         >
           <div className="flex items-center justify-between pb-1.5">
             <span className="text-[calc(10px*var(--cn-text))] font-semibold uppercase tracking-[0.1em] text-inkmuted/70">
