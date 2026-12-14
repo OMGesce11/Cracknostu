@@ -5,6 +5,7 @@ import {
   APPEARANCE_OPTIONS,
   APPEARANCE_TAB_COUNTS,
   appearanceVars,
+  appearanceExtraCss,
   DEFAULT_APPEARANCE,
   FONT_OPTIONS,
   fontStack,
@@ -172,4 +173,16 @@ test("ANI imleç kareleri normalize edilir ve seçili role bağlı kalır", () =
   const restored = normalizeAppearance(JSON.parse(JSON.stringify(configured)));
   assert.deepEqual(restored.cursorAnimations.wait, configured.cursorAnimations.wait);
   assert.deepEqual(normalizeAppearance({ cursorRoles: { wait: second }, cursorAnimations: configured.cursorAnimations }).cursorAnimations, {});
+});
+
+test("Tek ANI tüm durumlara uygulanırken animasyon kalıcıdır ve eski roller temiz kalır", () => {
+  const first = "data:image/x-icon;base64,AAAA", second = "data:image/x-icon;base64,AQAB";
+  const appearance = normalizeAppearance({ cursorFile: first, cursorRoles: {}, cursorAnimations: { default: { frames: [first, second], delays: [50, 100] } } });
+  assert.deepEqual(appearance.cursorRoles, {});
+  const css = appearanceExtraCss(appearance);
+  assert.match(css, /html, body, \*, a, button, input, textarea, select/);
+  assert.ok(css.includes(first));
+  assert.deepEqual(appearance.cursorAnimations.default, { frames: [first, second], delays: [50, 100] });
+  assert.deepEqual(normalizeAppearance(JSON.parse(JSON.stringify(appearance))).cursorAnimations, appearance.cursorAnimations);
+  assert.deepEqual(normalizeAppearance({ ...appearance, cursorFile: second }).cursorAnimations, {});
 });

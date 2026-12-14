@@ -2,7 +2,13 @@
 const { cursorRoleRules } = require("./cursor-roles.cjs");
 const ROLES = ["default", "pointer", "text", "wait", "not-allowed"];
 const DATA = /^data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$/i;
-const validData = (value) => typeof value === "string" && value.length <= 800_000 && DATA.test(value);
+const validData = (value) => typeof value === "string" && value.length <= 800_064 && DATA.test(value);
+function extractGlobalCursor(css, roles) {
+  if (roles && (typeof roles !== "object" || Object.keys(roles).length)) return "";
+  if (typeof css !== "string") return "";
+  const match = /^url\("(data:image\/(?:png|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+)"\) 2 2, auto$/i.exec(css);
+  return match && validData(match[1]) ? match[1] : "";
+}
 function normalizeAnimations(value, inputRoles) {
   const roles = {}, animations = {}; let size = 0;
   for (const role of ROLES) if (validData(inputRoles?.[role]) && size + inputRoles[role].length <= 1_500_000) { roles[role] = inputRoles[role]; size += inputRoles[role].length; }
@@ -19,11 +25,12 @@ function normalizeAnimations(value, inputRoles) {
 /** Serialized CSS replacement prevents stale frames reappearing after focus/navigation changes. */
 function createCursorAnimator({ getTarget, keys, now = () => Date.now(), schedule = setTimeout, cancel = clearTimeout }) {
   const queues = new WeakMap();
-  let configVersion = 0, generation = 0, current = null, timer = null, ready = false, roles = {}, animations = {};
+  let configVersion = 0, generation = 0, current = null, timer = null, ready = false, roles = {}, animations = {}, globalCursor = false;
   function stop() { generation++; if (timer !== null) cancel(timer); timer = null; current = null; }
-  function configure(nextRoles, nextAnimations) {
+  function configure(nextRoles, nextAnimations, singleCursor = "") {
     stop(); ready = false; configVersion++;
-    ({ roles, animations } = normalizeAnimations(nextAnimations, nextRoles));
+    globalCursor = validData(singleCursor) && (!nextRoles || Object.keys(nextRoles).length === 0);
+    ({ roles, animations } = normalizeAnimations(nextAnimations, globalCursor ? { default: singleCursor } : nextRoles));
     return configVersion;
   }
   function write(page, rule, valid = () => true) {
@@ -62,7 +69,10 @@ function createCursorAnimator({ getTarget, keys, now = () => Date.now(), schedul
       }
       if (changed) {
         const selected = { ...roles }; for (const track of tracks) selected[track.role] = track.item.frames[track.index];
-        await write(target, cursorRoleRules(selected), () => run === generation && getTarget() === target);
+        const rule = globalCursor
+          ? `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: url("${selected.default}") 2 2, auto !important; }`
+          : cursorRoleRules(selected);
+        await write(target, rule, () => run === generation && getTarget() === target);
       }
       if (run !== generation || target.isDestroyed() || getTarget() !== target) { sync(); return; }
       timer = schedule(tick, Math.max(1, Math.min(...tracks.map((track) => track.due)) - now())); timer?.unref?.();
@@ -71,4 +81,4 @@ function createCursorAnimator({ getTarget, keys, now = () => Date.now(), schedul
   }
   return { configure, applyStatic, finish, sync, stop };
 }
-module.exports = { createCursorAnimator, normalizeAnimations };
+module.exports = { createCursorAnimator, normalizeAnimations, extractGlobalCursor };

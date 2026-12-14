@@ -82,7 +82,7 @@ const { createRecentDownloads } = require("./lib/recent-downloads.cjs");
 const { createMediaControls } = require("./lib/media-controls.cjs");
 const { createConverter } = require("./lib/converter.cjs");
 const { cursorRoleRules } = require("./lib/cursor-roles.cjs");
-const { createCursorAnimator } = require("./lib/cursor-animator.cjs");
+const { createCursorAnimator, extractGlobalCursor } = require("./lib/cursor-animator.cjs");
 const { unpackCursorZip } = require("./lib/cursor-archive.cjs");
 const { createAdblock } = require("./lib/adblock.cjs");
 const { createFilterUpdates } = require("./lib/filter-updates.cjs");
@@ -3011,7 +3011,8 @@ const COMMANDS = {
     const rule = cursorRoleRules(args?.roles) || (css
       ? `html, body, *, a, button, input, textarea, select, [role="button"] { cursor: ${css} !important; }`
       : null);
-    const version = cursorAnimator.configure(args?.roles, args?.animations);
+    const singleCursor = extractGlobalCursor(css, args?.roles);
+    const version = cursorAnimator.configure(args?.roles, args?.animations, singleCursor);
     let applied = 0;
     for (const entry of windows.values()) {
       if (entry.private) continue;
