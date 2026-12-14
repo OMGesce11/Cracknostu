@@ -82,8 +82,8 @@ check("dönüş: kaynağı değişen oynatıcı zorla başlatılmaz", (second.__
 /* ---------------- Kablolama ---------------- */
 
 check(
-  "kablolama: App kabuk ekranında suspendMedia gönderir",
-  app.includes("suspendMedia: shellScreen || Boolean(turbo.recovery)") && app.includes("const shellScreen"),
+  "kablolama: sekme ve kabuk geçişlerinde medya sürer",
+  app.includes("suspendMedia: false") && app.includes("const shellScreen"),
 );
 check(
   "kablolama: Electron betiği her çerçeveye enjekte eder",

@@ -40,6 +40,7 @@ async function bundleModule(entry, name) {
     platform: "node",
     format: "cjs",
     jsx: "automatic",
+    loader: { ".png": "dataurl" },
     external: ["react", "react-dom", "react/jsx-runtime"],
     logLevel: "silent",
   });
@@ -50,6 +51,7 @@ async function bundleModule(entry, name) {
 
 const appearanceLib = await bundleModule("src/lib/appearance.ts", "appearance-lib");
 const { AppearanceStudio } = await bundleModule("src/components/AppearanceStudio.tsx", "appearance");
+const { CursorStorePanel } = await bundleModule("src/components/CursorStorePanel.tsx", "cursor-store-panel");
 
 const {
   APPEARANCE_CATALOGUE,
@@ -82,6 +84,7 @@ const markup = renderToStaticMarkup(
   }),
 );
 
+const storeMarkup = renderToStaticMarkup(React.createElement(CursorStorePanel, { onApply: noop, onApplySingle: noop, onApplyGallery: noop }));
 const count = (pattern) => (markup.match(pattern) || []).length;
 
 /** Kaydırıcıları erişilebilir adlarına göre çözer (öznitelik sırasından bağımsız). */
@@ -212,13 +215,13 @@ check("geçiş düğmeleri", count(/data-page-transition="/g) === 12, String(cou
 check("geçiş süresi kaydırıcısı", JSON.stringify(rangeOf("Geçiş süresi")) === "[0.15,1.2]", String(rangeOf("Geçiş süresi")));
 check("35+ imleç", CURSOR_OPTIONS.length >= 35, String(CURSOR_OPTIONS.length));
 check("imleç kategorileri", CURSOR_CATEGORIES.length >= 9, String(CURSOR_CATEGORIES.length));
-check("imleç galerisi", count(/data-cursor-id=/g) === CURSOR_OPTIONS.length, String(count(/data-cursor-id=/g)));
+check("imleç galerisi mağazaya taşındı", (storeMarkup.match(/data-cursor-id=/g) || []).length === CURSOR_OPTIONS.length && markup.includes("İmleç Mağazasını Aç"));
 check("imleç kimlikleri benzersiz", new Set(CURSOR_OPTIONS.map((item) => item.id)).size === CURSOR_OPTIONS.length);
 check(
   "imleç görselleri geçerli",
   CURSOR_OPTIONS.every((item) => !item.preview || item.preview.startsWith("data:image/svg+xml")),
 );
-check("imleç kategori grubu", markup.includes('aria-label="İmleç kategorileri"'));
+check("imleç kategori grubu", storeMarkup.includes('aria-label="İmleç kategorileri"'));
 check("imleç dosyası yükleme", markup.includes('aria-label="İmleç dosyası yükle"'));
 check("ücretsiz imleç galerisi", markup.includes("Ücretsiz İmleç Keşfet"));
 check("Sweezy imleç galerisi", markup.includes("aria-label=\"Sweezy imleç galerisi\""));

@@ -23,6 +23,7 @@ type AppearancePanelProps = {
   onAppearance: (patch: Partial<AppearanceSettings>) => void;
   onResetAppearance: () => void;
   onMergeWindows: () => void;
+  onOpenCursorStore: () => void;
 };
 
 /** Ayarlar → Görünüm: yerleşim + canlı renkler. */
@@ -34,6 +35,7 @@ export function AppearancePanel({
   onAppearance,
   onResetAppearance,
   onMergeWindows,
+  onOpenCursorStore,
 }: AppearancePanelProps) {
   return (
     <div className="flex flex-col gap-5">
@@ -115,6 +117,7 @@ export function AppearancePanel({
         appearance={appearance}
         onChange={onAppearance}
         onReset={onResetAppearance}
+        onOpenCursorStore={onOpenCursorStore}
       />
 
       <div className="h-px w-full bg-ink/8" />

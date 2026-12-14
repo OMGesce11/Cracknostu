@@ -17,7 +17,10 @@ const ico = pngToIco(png,1,1); const iv = new DataView(ico.buffer); assert.equal
 assert.throws(() => pngToIco(new Uint8Array([1,2,3]),1,1)); assert.throws(() => rgbaToBmp(0,1,new Uint8ClampedArray()));
 assert.equal(durationSeconds("  Duration: 01:02:03.50, start: 0"),3723.5);
 assert.equal(parseProgress("out_time_us=5000000",10),50); assert.equal(parseProgress("out_time_ms=100000000",10),99); assert.equal(parseProgress("out_time_us=1",0),null);
-assert.deepEqual(COMBINATIONS.mp4,["mp3","wav"]); assert.equal(safeStem("../../unsafe?.json"),"unsafe"); assert.equal(safeStem("con.txt"),"dosya");
+assert.ok(COMBINATIONS.mp4.includes("mp3") && COMBINATIONS.mp4.includes("mkv") && COMBINATIONS.mp4.includes("gif"));
+for (const input of ["mp3", "wav", "ogg", "flac", "aac", "m4a", "opus", "wma", "aiff"]) {
+  for (const output of ["mp3", "wav", "ogg", "flac", "aac", "m4a", "opus", "wma", "aiff"]) if (input !== output) assert.ok(COMBINATIONS[input].includes(output));
+} assert.equal(safeStem("../../unsafe?.json"),"unsafe"); assert.equal(safeStem("con.txt"),"dosya");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),"cn-converter-test-"));
 let loaded = "", preferences = null, destroyed = false;
 class PdfWindow {

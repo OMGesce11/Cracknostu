@@ -246,3 +246,23 @@ test("CI: ortak kimlik ve bildirim yayınlanır; PR yalnız doğrular", async ()
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.ok(pkg.scripts.test.includes("npm run test:updates"));
 });
+
+
+test("GitHub varlığı yönlendirmeleri tek tek güvenilir sunucuya izlenir", async (t) => {
+  const data = fixture(); const redirected = "https://release-assets.githubusercontent.com/test";
+  const { updater, requests } = await harness(t, data, (url, options, fallback) => {
+    assert.equal(options.redirect, "manual");
+    if (url === base + "update-manifest.json") return new Response(null, { status: 302, headers: { location: redirected } });
+    if (url === redirected) return new Response(data.content.get(base + "update-manifest.json"));
+    return fallback(url);
+  });
+  assert.equal((await updater.check()).manifest.buildId, "123.1");
+  assert.ok(requests.includes(redirected));
+});
+
+test("güvenilmeyen yönlendirme izlenmez", async (t) => {
+  const { updater, requests } = await harness(t, fixture(), (url, _options, fallback) => url === RELEASE_API
+    ? new Response(null, { status: 302, headers: { location: "https://evil.test/path" } }) : fallback(url));
+  await assert.rejects(updater.check(), /Güvenilmeyen/);
+  assert.equal(requests.includes("https://evil.test/path"), false);
+});

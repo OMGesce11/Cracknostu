@@ -162,14 +162,14 @@ check(
 check(
   "menü açıkken sayfalar görünür kalır (donmuş kare yok)",
   app.includes("overlay: overlay.open") &&
-    app.includes("suspendMedia: shellScreen") &&
+    app.includes("suspendMedia: false") &&
     app.includes("visible: !shellScreen && !turbo.recovery") &&
     !app.includes("visible: !overlay.open"),
   "App.tsx",
 );
 check(
-  "kabuk ekranlarında medya gerçekten duraklar",
-  app.includes("suspendMedia: shellScreen"),
+  "sekme geçişi medyayı duraklatmaz",
+  app.includes("suspendMedia: false"),
   "App.tsx",
 );
 check(

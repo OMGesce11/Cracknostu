@@ -31,6 +31,7 @@ import { ClearDataDialog, type ClearTargets } from "./components/ClearDataDialog
 import { FindBar } from "./components/FindBar";
 import { LibraryPanel, type LibraryTab } from "./components/LibraryPanel";
 import { MainMenu } from "./components/MainMenu";
+import { PersistentMediaTabs } from "./components/PersistentMediaTabs";
 import { MobileNav } from "./components/MobileNav";
 import { LockScreen } from "./components/LockScreen";
 import type { SidebarMode } from "./components/MainMenu";
@@ -1609,7 +1610,8 @@ export default function App() {
         panes,
         visible: !shellScreen && !turbo.recovery,
         overlay: overlay.open,
-        suspendMedia: shellScreen || Boolean(turbo.recovery),
+        // A tab switch, new-tab screen or settings page must not pause background media.
+        suspendMedia: false,
         active: activeLabel,
         // Yalnızca gerçek sekme seçimi odak ister; geometri, istatistik veya
         // Duck.ai güncellemesi focus/blur üretmez. Popup kapanışı da çalmaz.
@@ -2850,6 +2852,7 @@ export default function App() {
             onNewTab={() => handleNewTab()}
             onOpenVault={() => setVaultOpen(true)}
             onOpenMedia={() => openInternal("media")}
+            onOpenCursors={() => openInternal("cursors")}
             mediaActive={internalId === "media" && !vaultOpen}
             onOpenPreferences={(target) => openInternal("settings", target)}
             onOpenTabStatus={() => setTabStatusOpen(true)}
@@ -2958,6 +2961,7 @@ export default function App() {
                 alt webview bir an için henüz kurulmamışsa bile ekranda renkli
                 bir şerit/kart görünmez. */}
             <div data-native-stage className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-content">
+            <PersistentMediaTabs tabs={browser.tabs} activeId={browser.activeId} visible={internalId === "media" && !turbo.recovery} />
             {turbo.recovery ? (
               <RecoveryScreen
                 offer={turbo.recovery.offer}
@@ -2968,7 +2972,7 @@ export default function App() {
                 onProbe={() => void turbo.probeConnection()}
                 onDismiss={turbo.dismissRecovery}
               />
-            ) : internalId && internalProps ? (
+            ) : internalId === "media" ? null : internalId && internalProps ? (
               <InternalPages key={activeUrl ?? internalId} {...internalProps} />
             ) : vaultOpen ? (
               <VaultPage
@@ -3122,6 +3126,7 @@ export default function App() {
           onAppearance={updateAppearance}
           onResetAppearance={resetAppearance}
           onMergeWindows={() => void handleMergeWindows()}
+          onOpenCursorStore={() => openInternal("cursors")}
           onClose={() => setSection(null)}
           seal={seal}
           onSealRefresh={async () => {

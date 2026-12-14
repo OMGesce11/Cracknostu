@@ -4,6 +4,17 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const shieldData = require("../data/shield.json");
 const { isYoutubePage } = require("./shield.cjs");
+const { fullLists } = require("@ghostery/adblocker");
+const UBLOCK_LISTS = [
+  "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
+  "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
+  "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt",
+  "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt",
+  "https://easylist.to/easylist/easylist.txt",
+  "https://easylist.to/easylist/easyprivacy.txt",
+];
+const FILTER_LISTS = [...new Set([...fullLists, ...UBLOCK_LISTS])];
+const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** Ghostery and the existing shield share Electron's single webRequest listener. */
 function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = console.warn }) {
@@ -48,8 +59,12 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
           }).finally(() => clearTimeout(timer));
         };
         const caching = {
-          path: path.join(cacheDir, "ghostery-full-engine.bin"),
-          read: fs.readFile,
+          path: path.join(cacheDir, "ghostery-ublock-engine.bin"),
+          read: async (file) => {
+            const stat = await fs.stat(file);
+            if (Date.now() - stat.mtimeMs > CACHE_MAX_AGE_MS) throw new Error("Liste önbelleği eski");
+            return fs.readFile(file);
+          },
           write: async (file, data) => {
             try { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, data); }
             catch (error) { warn("Ghostery önbelleği yazılamadı:", error?.message || error); }
@@ -57,16 +72,23 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
         };
         let engine;
         try {
-          engine = await Engine.fromPrebuiltFull(boundedFetch, caching);
+          engine = await Engine.fromLists(boundedFetch, FILTER_LISTS, {}, caching);
           fullReady = true;
         } catch (error) {
-          fullReady = false;
-          warn("Ghostery listeleri yüklenemedi, yerel kurallar kullanılıyor:", error?.message || error);
-          // Offline first launch: packaged, local domains, never external data.
-          const rules = shieldData.rules
-            .filter(({ domain }) => /^[a-z0-9.-]+$/.test(domain))
-            .map(({ domain }) => `||${domain}^`).join("\n");
-          engine = Engine.parse(rules);
+          warn("Ghostery listeleri yenilenemedi; önbellek veya yerel kurallar kullanılıyor:", error?.message || error);
+          try {
+            let bytes;
+            try { bytes = await fs.readFile(caching.path); }
+            catch { bytes = await fs.readFile(path.join(cacheDir, "ghostery-full-engine.bin")); }
+            engine = Engine.deserialize(bytes);
+            fullReady = true;
+          } catch {
+            fullReady = false;
+            const rules = shieldData.rules
+              .filter(({ domain }) => /^[a-z0-9.-]+$/.test(domain))
+              .map(({ domain }) => `||${domain}^`).join("\n");
+            engine = Engine.parse(rules);
+          }
         }
         engine.on("request-blocked", (request) => {
           shield.recordBlocked(request.tabId, request.url, "reklam", request.id);
@@ -127,4 +149,4 @@ function createAdblock({ session, shield, cacheDir, Blocker, fetchImpl, warn = c
   return { start, setEnabled, isFullEnabled };
 }
 
-module.exports = { createAdblock };
+module.exports = { createAdblock, UBLOCK_LISTS, FILTER_LISTS, CACHE_MAX_AGE_MS };

@@ -95,6 +95,10 @@ function fakeContents(label = "main") {
     },
     __focusCalls: 0,
     isDestroyed: () => false,
+    isCurrentlyAudible: () => Boolean(base.__audible),
+    isAudioMuted: () => Boolean(base.__muted),
+    setAudioMuted: (muted) => { base.__muted = muted; },
+    setBackgroundThrottling: (value) => { base.__backgroundThrottling = value; },
     __focused: true,
     isFocused: () => base.__focused !== false,
     getURL: () => "https://example.com/",
@@ -436,6 +440,26 @@ check(
   String(views[0].webContents.__executed || "").slice(0, 60),
 );
 
+// Opening an internal/new tab hides the view but does not pause or mute it.
+await invoke("tab_sync", { request: { panes: [], visible: false, suspendMedia: false, active: "a", topInset: 96 } });
+await new Promise((resolve) => setTimeout(resolve, 0));
+check("arka plan: kabuk görünürken ses susturulmaz", views[0].webContents.__muted === false);
+check("arka plan: sekme ve kabuk throttling kapalı", views[0].options.webPreferences.backgroundThrottling === false && views[0].webContents.__backgroundThrottling === false && windows[0].contentView.children.some((child) => child.webContents === windows[0].webContents && child.options.webPreferences.backgroundThrottling === false));
+views[0].webContents.__audible = true;
+check("arka plan: ses üreten sekme uyutulmaz", await invoke("tab_hibernate", { label: "a" }) === false);
+views[0].webContents.__audible = false;
+const oldFrame = views[0].webContents.mainFrame;
+views[0].webContents.mainFrame = { framesInSubtree: [
+  { executeJavaScript: async () => JSON.stringify({ playing: false, y: 0 }) },
+  { executeJavaScript: async () => JSON.stringify({ playing: true, y: 0 }) },
+] };
+check("arka plan: alt çerçevede oynatma varsa uyutulmaz", await invoke("tab_hibernate", { label: "a" }) === false);
+views[0].webContents.mainFrame = oldFrame;
+const oldExecute = views[0].webContents.executeJavaScript;
+views[0].webContents.executeJavaScript = async () => { throw new Error("probe failed"); };
+check("arka plan: ölçüm başarısızsa sekme korunur", await invoke("tab_hibernate", { label: "a" }) === false);
+views[0].webContents.executeJavaScript = oldExecute;
+
 /* Bölünmüş ekran: iki panel yan yana, ikisi de görünür ve taşmaz. */
 await invoke("tab_sync", {
   request: {
@@ -715,11 +739,12 @@ if (["win32", "linux"].includes(process.platform) && process.arch === "x64") {
   const sha256 = createHash("sha256").update(content).digest("hex");
   const name = process.platform === "win32" ? "Cracknostu-1.0.0-setup.exe" : "Cracknostu-1.0.0-x86_64.AppImage";
   const assetUrl = `https://github.com/OMGesce11/Cracknostu/releases/download/latest/${name}`;
-  const originalFetch = fakeElectron.net.fetch;
+  const originalFetch = globalThis.fetch;
   const originalReveal = fakeElectron.shell.showItemInFolder;
   const requested = [];
   const revealed = [];
-  fakeElectron.net.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.redirect, "manual");
     requested.push(url);
     if (url === assetUrl) return new Response(content);
     return Response.json({ id: 1, tag_name: "latest", published_at: "2026-12-10T00:00:00Z", draft: false, prerelease: false,
@@ -753,7 +778,7 @@ if (["win32", "linux"].includes(process.platform) && process.arch === "x64") {
   check("güncelleme: native ilerleme olayı IPC'den ulaştı", sends.some(([channel, message]) => channel === "cn:event" && message?.event === "update-progress" && message.payload?.phase === "verifying"));
   const opened = await updateInvoke("update_open", { path: "/etc/passwd" });
   check("güncelleme: yalnız bellekte tutulan doğrulanmış dosya gösterilir", opened === "revealed" && revealed[0] === saved.path);
-  fakeElectron.net.fetch = originalFetch;
+  globalThis.fetch = originalFetch;
   fakeElectron.shell.showItemInFolder = originalReveal;
 }
 

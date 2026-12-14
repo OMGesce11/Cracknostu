@@ -1,4 +1,4 @@
-import { Globe2, Hand, ImagePlus, MousePointer2, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Upload, Wallpaper } from "lucide-react";
+import { Globe2, ImagePlus, Palette, RotateCcw, Shapes, SlidersHorizontal, Sparkles, Type, Upload, Wallpaper } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ADVANCED_SPECS,
@@ -6,7 +6,6 @@ import {
   APPEARANCE_TABS,
   APPEARANCE_TAB_COUNTS,
   BACKGROUND_GRADIENTS,
-  CURSOR_CATEGORIES,
   CURSOR_OPTIONS,
   DEFAULT_APPEARANCE,
   FONT_OPTIONS,
@@ -20,7 +19,6 @@ import {
   type AdvancedSpec,
   type AppearanceSettings,
   type AppearanceTabId,
-  type CursorOption,
   type FontId,
 } from "../lib/appearance";
 import {
@@ -32,12 +30,12 @@ import {
 } from "../lib/bridge";
 import { cn } from "../lib/utils";
 import { Segmented } from "./Segmented";
-import { CursorStorePanel } from "./CursorStorePanel";
 
 type AppearanceStudioProps = {
   appearance: AppearanceSettings;
   onChange: (patch: Partial<AppearanceSettings>) => void;
   onReset: () => void;
+  onOpenCursorStore: () => void;
 };
 
 /**
@@ -55,9 +53,8 @@ type AppearanceStudioProps = {
  * ek stil sayfasını yazar). Kalıcılık `preferences.appearance` üzerinden
  * `localStorage`dadır; kaydet düğmesi yoktur.
  */
-export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceStudioProps) {
+export function AppearanceStudio({ appearance, onChange, onReset, onOpenCursorStore }: AppearanceStudioProps) {
   const [tab, setTab] = useState<AppearanceTabId>("themes");
-  const [cursorCategory, setCursorCategory] = useState("Tümü");
   const [cursorNotice, setCursorNotice] = useState<string | null>(null);
   const [downloadedCursor, setDownloadedCursor] = useState<CursorDownload | null>(null);
 
@@ -77,13 +74,6 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
     void applyPageCursor(css === "auto" ? null : css, next.cursorRoles, next.cursorAnimations).catch(() => {
       /* web sekmesi yoksa veya masaüstü değilse sessizce geç */
     });
-  };
-
-  const pickCursor = (option: CursorOption) => {
-    setCursorNotice(null);
-    // Galeri seçimi özel adresi de devre dışı bırakır; aksi hâlde eski URL
-    // `cursorCss` içinde galeri imlecini gölgelerdi.
-    applyCursorEverywhere({ cursorStyle: option.id, cursorFile: "", cursorName: "", cursorUrl: "" });
   };
 
   const chooseFile = async (file: File | null) => {
@@ -131,10 +121,6 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
     setCursorNotice(null);
     applyCursorEverywhere({ cursorFile: "", cursorName: "" });
   };
-
-  const shownCursors = CURSOR_OPTIONS.filter(
-    (item) => cursorCategory === "Tümü" || item.category === cursorCategory,
-  );
 
   return (
     <div className="flex flex-col gap-3" data-appearance-studio>
@@ -615,74 +601,7 @@ export function AppearanceStudio({ appearance, onChange, onReset }: AppearanceSt
           />
 
           <SubTitle icon={Sparkles} text={`İmleç (${CURSOR_OPTIONS.length})`} />
-          <CursorStorePanel
-            onApply={(roles, animations) => onChange({ cursorRoles: roles, cursorAnimations: animations || {}, cursorFile: "", cursorUrl: "", cursorName: "", cursorStyle: "default" })}
-            onApplySingle={(cursor, name) => onChange({ cursorRoles: {}, cursorAnimations: cursor.frames.length > 1 ? { default: cursor } : {}, cursorFile: cursor.frames[0], cursorUrl: "", cursorName: name, cursorStyle: "default" })}
-          />
-          <div data-cursor-test className="flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/5 p-2" aria-label="İmleç test alanı">
-            <span className="rounded-md bg-surface px-2 py-1 text-[11px]">Normal Alan</span>
-            <button type="button" className="rounded-md bg-surface px-2 py-1 text-[11px]">Buton / Link</button>
-            <input aria-label="Yazı kutusu" placeholder="Yazı Kutusu" className="w-28 rounded-md bg-surface px-2 py-1 text-[11px]" />
-            <button type="button" disabled className="cursor-not-allowed rounded-md bg-surface px-2 py-1 text-[11px] opacity-60">Yasak Alan</button>
-          </div>
-
-          {/* Kategori filtreleri: 35+ hazır imleç dokuz grupta toplanır. */}
-          <div className="flex flex-wrap gap-1" role="group" aria-label="İmleç kategorileri">
-            {CURSOR_CATEGORIES.map((category) => {
-              const active = cursorCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setCursorCategory(category)}
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[calc(9.5px*var(--cn-text))] font-medium transition-colors",
-                    active ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-ink/6 text-inkmuted hover:bg-ink/10",
-                  )}
-                >
-                  {category}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Görsel galeri: her seçenek gerçek imleç önizlemesi taşır. */}
-          <div className="grid grid-cols-4 gap-1.5" data-cursor-gallery aria-label="İmleç galerisi">
-            {shownCursors.map((item) => {
-              const active = appearance.cursorStyle === item.id && !appearance.cursorFile && !appearance.cursorUrl;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={active}
-                  data-cursor-id={item.id}
-                  onClick={() => pickCursor(item)}
-                  title={`${item.category} · ${item.label}`}
-                  className={cn(
-                    "flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-center transition-colors",
-                    active ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-ink/5 text-inkmuted hover:bg-ink/10",
-                  )}
-                >
-                  <span className="grid h-8 w-8 place-items-center rounded-md bg-white/70" data-cursor-preview>
-                    {item.preview ? (
-                      <img
-                        src={item.preview}
-                        alt=""
-                        draggable={false}
-                        className="max-h-6 max-w-6"
-                        style={{ cursor: item.css }}
-                      />
-                    ) : (
-                      item.id === "pointer" ? <Hand size={15} strokeWidth={1.5} aria-hidden /> : <MousePointer2 size={15} strokeWidth={1.5} aria-hidden />
-                    )}
-                  </span>
-                  <span className="w-full truncate text-[calc(9px*var(--cn-text))] font-medium">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
+          <button type="button" onClick={onOpenCursorStore} className="flex items-center gap-2 rounded-xl bg-accent/12 px-4 py-3 text-sm font-semibold text-accent"><Sparkles size={15} strokeWidth={1.5} /> İmleç Mağazasını Aç (cracknostu://cursors)</button>
           <Slider
             label="İmleç boyu"
             value={appearance.cursorSize}

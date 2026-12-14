@@ -22,8 +22,7 @@ function isYoutubePlaybackRequest(raw) {
     if (isHost(host, "googlevideo.com") || isHost(host, "ytimg.com")) return true;
     const playerHost = isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com") || host === "youtubei.googleapis.com";
     if (!playerHost) return false;
-    if (/^\/youtubei\/v1\/player\/ad_break(?:\/|$)/.test(url.pathname)) return false;
-    return /^\/youtubei\/v1\/player(?:\/|$)/.test(url.pathname) ||
+    return /^\/youtubei\/v1\/player/.test(url.pathname) ||
       ((isHost(host, "youtube.com") || isHost(host, "youtube-nocookie.com")) && /^\/s\/player\//.test(url.pathname));
   } catch { return false; }
 }

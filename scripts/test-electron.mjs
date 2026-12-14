@@ -548,7 +548,7 @@ function decryptFails(seal, collection, code) {
   check("sekmeler: WebContentsView kullanılır (iframe değil)", tabs.includes("new WebContentsView("));
   check("sekmeler: panel güvenli alana kırpılır", tabs.includes("clampPaneArea") && tabs.includes("setBounds"));
   check("sekmeler: sayfa görünürlüğü yönetilir", tabs.includes("setVisible(visible)") && tabs.includes("show(entry, false)"));
-  check("sekmeler: uyku oynatmayı kesmez", tabs.includes("if (probe && probe.playing) return false"));
+  check("sekmeler: uyku oynatmayı kesmez", tabs.includes("if (!probe || probe.playing !== false) return false") && tabs.includes("isCurrentlyAudible"));
   check("sekmeler: kaydırma konumu geri yüklenir", tabs.includes("window.scrollTo(0,"));
   check("sekmeler: zararlı gezinme engellenir", tabs.includes("isMalwareHost") && tabs.includes("will-navigate"));
   check("sekmeler: belge başı betikler preload'da", tabPreload.includes("cn:tab-bundle") && tabPreload.includes("webFrame.executeJavaScript"));

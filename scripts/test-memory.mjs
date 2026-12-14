@@ -174,7 +174,7 @@ check(
   stateRs.includes("pub fn take_sleep_offset") && stateRs.includes("remove(label)"),
 );
 check("browser.rs: tab_hibernate komutu", /pub async fn tab_hibernate\(/.test(browserRs));
-check("browser.rs: oynatma sürerken uyutulmaz", browserRs.includes("if value") && browserRs.includes("return Ok(false)"));
+check("browser.rs: oynatma sürerken uyutulmaz", browserRs.includes('match value.get("playing")') && browserRs.includes("Some(false) =>") && browserRs.includes("return Ok(false)"));
 check(
   "browser.rs: uyku öncesi kaydırma konumu okunur",
   browserRs.includes("window.scrollY || window.pageYOffset"),

@@ -317,7 +317,9 @@ const extensions = createExtensions({ dir: path.join(dataDir(), "extensions"), s
 const zapper = createZapper({ dir: dataDir() });
 const editor = createEditor({ dir: dataDir() });
 const updater = createUpdater({
-  fetch: (url, options) => net.fetch(url, { ...options, bypassCustomProtocolHandlers: true }),
+  // Chromium net.fetch cancels manual redirects on some Electron versions.
+  // Node fetch exposes redirect responses so the updater can validate each hop.
+  fetch: (url, options) => globalThis.fetch(url, options),
   directory: path.join(app.getPath("downloads"), "CracknostuUpdates"),
   reveal: (file) => shell.showItemInFolder(file),
 });
@@ -1803,7 +1805,7 @@ function createWindow({ label, bootUrl = null, private: isPrivate = false, torWi
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
-      backgroundThrottling: true,
+      backgroundThrottling: false,
     },
   });
   shellView.setBackgroundColor("#00000000");
@@ -3155,7 +3157,7 @@ const COMMANDS = {
   converter_open_ffmpeg: async (event) => { requireUpdateWindow(event); return converter.openFfmpeg(); },
   converter_save: async (event, args) => { requireUpdateWindow(event); return converter.saveData(args?.name, String(args?.ext || ""), args?.base64); },
   converter_pdf: async (event, args) => { requireUpdateWindow(event); return converter.pdf(args?.name, args?.html); },
-  converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || "")),
+  converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || ""), args?.bitrate === undefined ? 192 : Number(args.bitrate)),
   media_controls_list: async (event) => mediaControls.scan(requireUpdateWindow(event)),
   media_controls_action: async (event, args) => mediaControls.control(requireUpdateWindow(event), args?.id, args?.action),
   recent_downloads: async (event) => requireUpdateWindow(event).private ? [] : recentDownloads.list(),
