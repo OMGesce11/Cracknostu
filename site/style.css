@@ -5000,3 +5000,6 @@ h3,
 .demo-address-note { display:block; margin-top:6px; color:var(--muted); font-size:7px; line-height:1.7; }
 [data-demo].demo-outside *, .demo-document-hidden [data-demo] * { animation-play-state:paused !important; }
 .studio-photo { transition:filter .3s; }
+
+.download-list { display:flex; flex-direction:column; gap:8px; }
+.download-list[hidden] { display:none; }

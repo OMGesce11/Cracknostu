@@ -60,6 +60,9 @@
   const shield = document.querySelector('[data-demo="shield"]');
   const shieldButton = shield.querySelector('[data-shield]');
   shieldButton.addEventListener('click', () => { const enabled = shieldButton.getAttribute('aria-pressed') !== 'true'; shieldButton.setAttribute('aria-pressed', String(enabled)); shield.classList.toggle('is-disabled', !enabled); });
+  const downloadsToggle = shield.querySelector('[data-downloads-toggle]');
+  const downloadsList = shield.querySelector('[data-downloads-list]');
+  downloadsToggle.addEventListener('click', () => { downloadsList.hidden = !downloadsList.hidden; downloadsToggle.setAttribute('aria-expanded', String(!downloadsList.hidden)); });
   const pip = shield.querySelector('[data-pip]');
   pip.addEventListener('click', () => { const enabled = pip.getAttribute('aria-pressed') !== 'true'; pip.setAttribute('aria-pressed', String(enabled)); shield.classList.toggle('is-pip', enabled); });
   let seconds = 84;

@@ -454,6 +454,7 @@ test("dom: 10–13 demoları tıklanır, sınır, rol, oynatma, PiP ve sarma dur
     $('[data-media-convert]').click(); assert.match($('[data-media-detail]').textContent, /ZIP/);
     $('button[data-role="text"]').click(); assert.equal($('[data-cursor-label]').textContent, 'Yazı'); assert.equal($('button[data-role="text"]').getAttribute('aria-pressed'), 'true');
     $('[data-seek="10"]').click(); assert.equal($('[data-shield-time]').textContent, '01:34'); $('[data-seek="-10"]').click(); assert.equal($('[data-shield-time]').textContent, '01:24');
+    $('[data-downloads-toggle]').click(); assert.equal($('[data-downloads-list]').hidden, true); assert.equal($('[data-downloads-toggle]').getAttribute('aria-expanded'), 'false');
     $('[data-pip]').click(); assert.equal($('[data-pip]').getAttribute('aria-pressed'), 'true');
     $('[data-shield]').click(); assert.equal($('[data-shield]').getAttribute('aria-pressed'), 'false');
     const extension = $('.extension-toggle'); extension.click(); assert.equal(extension.getAttribute('aria-pressed'), 'false');
