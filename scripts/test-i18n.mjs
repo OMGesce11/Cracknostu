@@ -267,11 +267,11 @@ test("uygulama: seçici tıklanınca arayüz anında değişir ve kalıcı olur"
   dom.window.close();
 });
 
-test("önbellek: site v16 ve i18n.js bağlı", () => {
-  assert.match(siteHtml, /href="style\.css\?v=16"/);
-  assert.match(siteHtml, /src="i18n\.js\?v=16"/);
-  for (const file of ["scenes.js", "app.js", "cobrowse.js"]) {
-    assert.ok(siteHtml.includes(`${file}?v=16`), `${file} v16 değil`);
+test("önbellek: site v17 ve i18n.js bağlı", () => {
+  assert.match(siteHtml, /href="style\.css\?v=17"/);
+  assert.match(siteHtml, /src="i18n\.js\?v=17"/);
+  for (const file of ["scenes.js", "app.js", "showcase.js", "cobrowse.js"]) {
+    assert.ok(siteHtml.includes(`${file}?v=17`), `${file} v17 değil`);
   }
   assert.doesNotMatch(siteHtml, /\?v=14/);
 });

@@ -19,7 +19,7 @@ import { JSDOM } from "jsdom";
 const here = dirname(fileURLToPath(import.meta.url));
 const site = (name) => join(here, "..", "site", name);
 const files = Object.fromEntries(await Promise.all(
-  ["index.html", "style.css", "scenes.js", "app.js", "cobrowse.js"].map(async (name) => [name, await readFile(site(name), "utf8")]),
+  ["index.html", "style.css", "i18n.js", "scenes.js", "app.js", "showcase.js", "cobrowse.js"].map(async (name) => [name, await readFile(site(name), "utf8")]),
 ));
 const windows = new Set();
 after(() => {
@@ -156,9 +156,9 @@ test("dom: sayfa hatasız kurulur, köprü ve sahneler hazır", () => {
   assert.ok(calls.fillRect > 0, "sahne hiç çizilmedi");
 });
 
-test("dom: 01–10 ortak sınıfları korur; 07 kasadır, uzantılar silinmez", () => {
+test("dom: 01–13 ortak sınıfları korur; 07 kasadır, uzantılar silinmez", () => {
   const features = [...doc.querySelectorAll(".feature")];
-  assert.deepEqual(features.map((el) => el.querySelector("[data-demo]").dataset.demo), ["studio", "extensions", "offline", "split", "p2p", "cobrowse", "cipher", "ytdlp", "tor", "ramtabs"]);
+  assert.deepEqual(features.map((el) => el.querySelector("[data-demo]").dataset.demo), ["studio", "extensions", "offline", "split", "p2p", "cobrowse", "cipher", "ytdlp", "tor", "ramtabs", "media", "cursors", "shield"]);
   features.forEach((feature, i) => {
     assert.ok(feature.querySelector(".feature-copy h3"));
     assert.ok(feature.querySelector(".feature-list .ico"));
@@ -435,4 +435,57 @@ test("dom: döngüleri durdur ve pencereyi kapat", () => {
   window.cracknostuSite.scenes.stop();
   window.cracknostuSite.stars.stop();
   main.close();
+});
+
+test("dom: 10–13 demoları tıklanır, sınır, rol, oynatma, PiP ve sarma durumlarını değiştirir", async () => {
+  const s = await bootSite();
+  try {
+    s.window.eval(files['i18n.js']); s.window.eval(files['showcase.js']);
+    const api = s.window.CracknostuI18n; api.setLanguage('tr');
+    const $ = (selector) => s.doc.querySelector(selector);
+    const panel = $('[data-ram-panel]'), toggle = $('[data-ram-toggle]');
+    assert.equal(panel.hidden, true); toggle.click(); assert.equal(panel.hidden, false); assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    const limit = $('[data-ram-limit]'); limit.value = '256'; limit.dispatchEvent(new s.window.Event('change', { bubbles: true }));
+    assert.equal($('[data-ram-target-status]').textContent, 'Uyuyor'); assert.match($('[data-ram-state]').textContent, /412 MB > 256 MB/);
+    limit.value = '512'; limit.dispatchEvent(new s.window.Event('change', { bubbles: true })); assert.equal($('[data-ram-target-status]').textContent, 'Sessiz');
+    const player = $('[data-demo="media"] .showcase'); $('[data-media-play]').click(); assert.ok(player.classList.contains('is-paused'));
+    assert.equal($('[data-media-play]').getAttribute('aria-label'), 'Oynat');
+    $('[data-media-loop]').click(); assert.match($('[data-media-loop]').textContent, /∞/); $('[data-media-loop]').click(); assert.match($('[data-media-loop]').textContent, /1/);
+    $('[data-media-convert]').click(); assert.match($('[data-media-detail]').textContent, /ZIP/);
+    $('button[data-role="text"]').click(); assert.equal($('[data-cursor-label]').textContent, 'Yazı'); assert.equal($('button[data-role="text"]').getAttribute('aria-pressed'), 'true');
+    $('[data-seek="10"]').click(); assert.equal($('[data-shield-time]').textContent, '01:34'); $('[data-seek="-10"]').click(); assert.equal($('[data-shield-time]').textContent, '01:24');
+    $('[data-downloads-toggle]').click(); assert.equal($('[data-downloads-list]').hidden, true); assert.equal($('[data-downloads-toggle]').getAttribute('aria-expanded'), 'false');
+    $('[data-pip]').click(); assert.equal($('[data-pip]').getAttribute('aria-pressed'), 'true');
+    $('[data-shield]').click(); assert.equal($('[data-shield]').getAttribute('aria-pressed'), 'false');
+    const extension = $('.extension-toggle'); extension.click(); assert.equal(extension.getAttribute('aria-pressed'), 'false');
+    const download = $('.ytdl-download'), picks = $('.ytdl-picks'); download.click(); assert.equal(picks.hidden, true); download.click();
+    const quality = picks.querySelector('button'); quality.click(); assert.equal(quality.getAttribute('aria-pressed'), 'true');
+    const tor = $('.torx-switch'); tor.click(); assert.equal(tor.getAttribute('aria-pressed'), 'false');
+    const photo = $('[data-studio-photo]'); photo.dispatchEvent(new s.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); assert.match(photo.style.transform, /translate\(5px(?:, 0px)?\)/);
+    api.setLanguage('fr'); assert.equal($('[data-cursor-label]').textContent, 'Texte'); assert.equal($('[data-media-play]').getAttribute('aria-label'), 'Lire');
+  } finally { s.close(); }
+});
+
+test("dom: dört kartın tüm çeviri anahtarları 25 dilde ve RTL yönü doğru", async () => {
+  const s = await bootSite();
+  try {
+    s.window.eval(files['i18n.js']); s.window.eval(files['showcase.js']);
+    const api = s.window.CracknostuI18n;
+    assert.equal(api.languages.length, 25);
+    const elements = [...s.doc.querySelectorAll('[data-demo="ramtabs"], [data-demo="media"], [data-demo="cursors"], [data-demo="shield"]')];
+    const attrs = [...s.doc.querySelectorAll('.feature:nth-of-type(n+10) [data-i18n], .feature:nth-of-type(n+10) [data-i18n-aria], [data-i18n="show.lead"]')];
+    assert.equal(elements.length, 4); assert.ok(attrs.length > 30);
+    for (const {code, dir} of api.languages) {
+      api.setLanguage(code);
+      assert.equal(s.doc.documentElement.dir, dir);
+      for (const node of attrs) {
+        const key = node.getAttribute('data-i18n') || node.getAttribute('data-i18n-aria');
+        assert.ok(api.t(key) && api.t(key) !== key, `${code}: ${key}`);
+      }
+      for (const category of ['ramtabs', 'media', 'cursors', 'shield']) for (const part of ['title', 'copy', 'one', 'two']) {
+        const value = api.t(`show.${category}.${part}`); assert.ok(value.length > 8, `${code}: ${category}.${part}`);
+        if (code !== 'tr') assert.notEqual(value, (() => { api.setLanguage('tr'); const tr = api.t(`show.${category}.${part}`); api.setLanguage(code); return tr; })(), `${code}: Türkçeye düşüyor`);
+      }
+    }
+  } finally { s.close(); }
 });

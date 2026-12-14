@@ -642,21 +642,43 @@
         { x: 88, y: 10, r: 6, cx: 96, cy: 24 },
         { x: 34, y: -4, r: -5, cx: 40, cy: 4 },
       ];
-      let i = 0;
-
-      const apply = () => {
-        const pose = poses[i % poses.length];
-        photo.style.transform = `translate(${pose.x}px, ${pose.y}px) rotate(${pose.r}deg)`;
-        if (cursor) cursor.style.transform = `translate(${pose.cx}px, ${pose.cy}px)`;
-        title.textContent = words[i % words.length];
-        title.style.color = colors[i % colors.length];
-        if (sub) sub.textContent = i % 2 ? "sürükle · bırak · kaydet" : "tıkla · yaz · kaydet";
-        tools.forEach((tool, k) => tool.classList.toggle("is-active", k === i % tools.length));
-        i += 1;
+      let manual = false, x = 0, y = 0, pointer = null, lastIndex = -1;
+      const paint = (time) => {
+        if (manual) return;
+        const i = Math.floor(time / 2400) % poses.length;
+        const next = poses[(i + 1) % poses.length];
+        const pose = poses[i];
+        const progress = Math.max(0, Math.min(1, (time % 2400 - 1200) / 1000));
+        const smooth = progress * progress * (3 - 2 * progress);
+        const lerp = (a, b) => a + (b - a) * smooth;
+        photo.style.transform = `translate(${lerp(pose.x, next.x)}px, ${lerp(pose.y, next.y)}px) rotate(${lerp(pose.r, next.r)}deg)`;
+        if (cursor) cursor.style.transform = `translate(${lerp(pose.cx, next.cx)}px, ${lerp(pose.cy, next.cy)}px)`;
+        if (lastIndex !== i) {
+          title.textContent = words[i]; title.style.color = colors[i];
+          if (sub) sub.textContent = i % 2 ? "sürükle · bırak · kaydet" : "tıkla · yaz · kaydet";
+          tools.forEach((tool, k) => tool.classList.toggle("is-active", k === i % tools.length));
+          lastIndex = i;
+        }
       };
-
-      apply();
-      if (!reduceMotion) window.setInterval(apply, 2400);
+      const move = () => { photo.style.transform = `translate(${x}px, ${y}px)`; };
+      photo.addEventListener("pointerdown", (event) => {
+        manual = true; pointer = { x: event.clientX - x, y: event.clientY - y };
+        photo.setPointerCapture?.(event.pointerId); event.preventDefault();
+      });
+      photo.addEventListener("pointermove", (event) => {
+        if (!pointer) return;
+        x = Math.max(-10, Math.min(120, event.clientX - pointer.x));
+        y = Math.max(-15, Math.min(35, event.clientY - pointer.y)); move();
+      });
+      const release = () => { pointer = null; };
+      photo.addEventListener("pointerup", release); photo.addEventListener("pointercancel", release);
+      photo.addEventListener("keydown", (event) => {
+        const moves = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] };
+        const delta = moves[event.key]; if (!delta) return;
+        manual = true; x = Math.max(-10, Math.min(120, x + delta[0])); y = Math.max(-15, Math.min(35, y + delta[1])); move(); event.preventDefault();
+      });
+      if (reduceMotion) { paint(0); frame.dataset.demoRunning = "false"; }
+      else animateDemo(frame, poses.length * 2400, paint);
     },
 
     cipher(frame) {
