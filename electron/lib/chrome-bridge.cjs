@@ -2,9 +2,10 @@
 
 const path = require("node:path");
 const { installActionAdapter } = require("./chrome-action-adapter.cjs");
+const { createExtensionProxy } = require("./extension-proxy.cjs");
 
 /** Electron'ın yerel uzantı motoru + eksik tarayıcı pencere/sekme API'leri. */
-function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi, onActionChange, onOpenPopup }) {
+function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi, onActionChange, onOpenPopup, torSnapshot, torProxy }) {
   const { ElectronChromeExtensions } = require("electron-chrome-extensions");
   const { ipcMain, webContents } = electron;
   /**
@@ -39,7 +40,7 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
         "identity", "bookmarks", "offscreen",
         "audioCapture", "videoCapture", "tabCapture", "desktopCapture",
         "clipboardRead", "clipboardWrite", "sidePanel",
-        "unlimitedStorage", "cookies", "webNavigation",
+        "unlimitedStorage", "cookies", "webNavigation", "proxy",
         "declarativeNetRequest", "declarativeNetRequestWithHostAccess",
         "declarativeNetRequestFeedback", "alarms", "idle", "downloads", "tts",
       ]);
@@ -56,6 +57,18 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
       return session.extensions.getExtension(url.hostname) || null;
     } catch { return null; }
   }
+  const proxy = createExtensionProxy({ session, extensionFor, torSnapshot, torProxy });
+  if (!ipcMain.__cnExtensionProxyRegistered) {
+    ipcMain.__cnExtensionProxyRegistered = new Map();
+    ipcMain.handle("cn:extension-proxy", (event, action, details) => {
+      const targetSession = event.type === "service-worker" ? event.session : event.sender?.session;
+      const controller = ipcMain.__cnExtensionProxyRegistered.get(targetSession);
+      if (!controller) throw new Error("Uzantı oturumu bulunamadı");
+      return controller.handle(event, action, details);
+    });
+  }
+  ipcMain.__cnExtensionProxyRegistered.set(session, proxy);
+
   function activeContents() {
     const list = [...entries()].filter((entry) => entry.session === session && !entry.win.isDestroyed());
     const owner = list.find((entry) => entry.win.isFocused()) || list[0];
@@ -157,10 +170,11 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     if (!worker || workers.has(worker) || !worker.scope.startsWith("chrome-extension://")) return;
     workers.add(worker);
     worker.ipc.handle(channel, mediaStreamId);
+    worker.ipc.handle("cn:extension-proxy", (event, action, details) => proxy.handle(event, action, details));
   });
   // Uzantı API'lerinin tamamı bu ortak oturumda çalışır. Sekme yaşam döngüsü
   // çağrıları main.cjs'ten `bridge.addTab/selectTab/removeTab` ile yapılır.
-  return { bridge, extensionFor, activeContents };
+  return { bridge, extensionFor, activeContents, proxy };
 }
 
 /**

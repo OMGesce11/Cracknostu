@@ -190,6 +190,7 @@ const tor = createTor({
       .filter((entry) => entry.torWindow && !entry.win.isDestroyed())
       .map((entry) => entry.session),
   onChange: (snapshot) => {
+    if (snapshot.active) void chromeBridge?.proxy?.forget();
     emit("tor-status", snapshot);
     for (const entry of windows.values()) {
       if (!entry.torWindow || entry.win.isDestroyed()) continue;
@@ -560,6 +561,7 @@ function unloadChromeExtension(id, targetSession = sharedTabSession()) {
     /* yüklü değildi */
   }
   loadedExtensions.delete(id);
+  void chromeBridge?.proxy?.remove(runtimeId).catch((error) => console.warn("Uzantı proxy temizlenemedi:", error?.message || error));
   dnrEngine.removeExtension(runtimeId);
   // Uzantı düşürülünce açık yüzeyleri (popup + yan panel + offscreen) kapanır.
   closeSidePanel(id);
@@ -659,12 +661,11 @@ function openExtensionPopup(id, url, anchor = null) {
   const iconY = hasAnchor ? Number(icon.y) : 8;
   const iconH = Math.max(12, Number(icon?.height) || 28);
 
-  // Brave/Chrome popup'ları içeriğe daralır. İlk çerçeve en az 320×180,
-  // en fazla 460×620 olur; `did-finish-load` sonrası gerçek içerik ölçülür.
-  const clampWidth = (value) => Math.round(Math.min(460, Math.max(320, Number(value) || 320)));
-  const clampHeight = (value) => Math.round(Math.min(620, Math.max(180, Number(value) || 240)));
-  const width = clampWidth(icon?.popupWidth || 320);
-  const height = clampHeight(icon?.popupHeight || 240);
+  // Keep a useful initial viewport; fit later changes without leaving the display.
+  const clampWidth = (value) => Math.round(Math.min(640, Math.max(360, Number(value) || 360)));
+  const clampHeight = (value) => Math.round(Math.min(720, Math.max(420, Number(value) || 420)));
+  const width = clampWidth(icon?.popupWidth || 360);
+  const height = clampHeight(icon?.popupHeight || 420);
 
   const workArea = screen.getDisplayMatching(content).workArea;
   const position = popupBounds(content, hasAnchor ? { x: iconX, y: iconY, height: iconH } : null, { width, height }, workArea);
@@ -703,6 +704,17 @@ function openExtensionPopup(id, url, anchor = null) {
     },
   });
 
+  const resizePopup = (size) => {
+    if (popup.isDestroyed() || !Number.isFinite(Number(size?.w)) || !Number.isFinite(Number(size?.h))) return;
+    const next = popupBounds(content, hasAnchor ? { x: iconX, y: iconY, height: iconH } : null,
+      { width: clampWidth(size.w), height: clampHeight(size.h) }, screen.getDisplayMatching(content).workArea);
+    const current = popup.getBounds();
+    if (current.x !== next.x || current.y !== next.y || current.width !== next.width || current.height !== next.height) popup.setBounds(next);
+  };
+  popup.webContents.on("ipc-message", (_event, channel, size) => {
+    if (channel === "cn:extension-popup-size") resizePopup(size);
+  });
+
   let popupShown = false;
   const showPopup = () => {
     if (popupShown || popup.isDestroyed()) return;
@@ -726,9 +738,7 @@ function openExtensionPopup(id, url, anchor = null) {
       if (!popup.isDestroyed() && measured && String(measured).trim()) {
         const size = JSON.parse(String(measured));
         if (size && Number.isFinite(Number(size.w)) && Number.isFinite(Number(size.h))) {
-          const nextWidth = clampWidth(size.w || width);
-          const nextHeight = clampHeight(size.h || height);
-          popup.setBounds(popupBounds(content, hasAnchor ? { x: iconX, y: iconY, height: iconH } : null, { width: nextWidth, height: nextHeight }, workArea));
+          resizePopup(size);
         }
       }
     } catch {
@@ -4007,6 +4017,8 @@ app.whenReady().then(async () => {
   chromeBridge = createChromeBridge({
     session: mainSession,
     electron: { ipcMain, webContents },
+    torSnapshot: () => tor.snapshot(),
+    torProxy: proxyFor,
     onActionChange: () => emit("crx-changed", {}),
     onOpenPopup: (extension, options) => {
       const record = crxStore.record(extension?.id);
