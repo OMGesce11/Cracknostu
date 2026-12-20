@@ -1,0 +1,89 @@
+# Copy this workflow to the Cracknostu-Cursors repository's default branch.
+# Issues in another repository do not trigger workflows in this repository.
+name: Add cursor catalog submission
+on:
+  issues:
+    types: [opened, edited, reopened]
+permissions:
+  contents: write
+concurrency:
+  group: cursor-catalog
+  cancel-in-progress: false
+jobs:
+  add:
+    if: >-
+      github.repository == 'OMGesce11/Cracknostu-Cursors' && startsWith(github.event.issue.title, 'İmleç paketi: ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Validate submission and append without overwriting existing IDs
+        env:
+          EVENT_FILE: ${{ github.event_path }}
+        run: |
+          python3 - <<'PY'
+          import ipaddress, json, os, pathlib, re, sys, urllib.parse
+          event = json.loads(pathlib.Path(os.environ['EVENT_FILE']).read_text())
+          body = event['issue'].get('body') or ''
+          if len(body) > 16000:
+              sys.exit('Submission too large')
+          blocks = re.findall(r'```json\s*([\s\S]*?)```', body, flags=re.I)
+          if len(blocks) != 1:
+              sys.exit('Expected exactly one JSON block')
+          try:
+              payload = json.loads(blocks[0])
+          except (ValueError, RecursionError):
+              sys.exit('Invalid JSON')
+          if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], dict):
+              sys.exit('Expected one package')
+          item = payload[0]
+          fields = ('id', 'name', 'author', 'category', 'preview', 'downloadUrl')
+          if set(item) != set(fields) or any(not isinstance(item[x], str) for x in fields):
+              sys.exit('Invalid package fields')
+          if not re.fullmatch(r'[a-z0-9-]{1,64}', item['id']):
+              sys.exit('Invalid package ID')
+          for key in ('name', 'author', 'category'):
+              value = item[key]
+              if not value.strip() or len(value) > 80 or any(ord(c) < 32 for c in value):
+                  sys.exit('Invalid package metadata')
+          for key in ('preview', 'downloadUrl'):
+              raw = item[key]
+              try:
+                  url = urllib.parse.urlsplit(raw)
+                  host = url.hostname or ''
+                  if (len(raw) > 2048 or any(ord(c) < 33 for c in raw) or url.scheme != 'https'
+                      or not host or url.username or url.password or url.port not in (None, 443)
+                      or host.lower() == 'localhost' or host.lower().endswith(('.localhost', '.local'))):
+                      raise ValueError()
+                  try:
+                      ipaddress.ip_address(host)
+                  except ValueError:
+                      pass
+                  else:
+                      raise ValueError()
+                  if not re.fullmatch(r'[a-z0-9.-]+', host, re.I) or '.' not in host or all(c.isdigit() or c == '.' for c in host):
+                      raise ValueError()
+              except ValueError:
+                  sys.exit('Invalid HTTPS URL')
+          path = pathlib.Path('cursors/store.json')
+          catalog = json.loads(path.read_text(encoding='utf-8'))
+          if not isinstance(catalog, list) or len(catalog) >= 500:
+              sys.exit('Invalid or full catalog')
+          if any(isinstance(x, dict) and str(x.get('id', '')).lower() == item['id'].lower() for x in catalog):
+              sys.exit('Duplicate package ID; existing entries cannot be overwritten')
+          catalog.append({key: item[key] for key in fields})
+          text = json.dumps(catalog, ensure_ascii=False, indent=2) + '\n'
+          if len(text.encode()) > 3000000: sys.exit('Catalog too large')
+          path.write_text(text, encoding='utf-8')
+          PY
+      - name: Publish catalog
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name github-actions\[bot\]
+          git config user.email 41898282+github-actions\[bot\]@users.noreply.github.com
+          git add -- cursors/store.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Add community cursor package'
+          git push origin "HEAD:refs/heads/$BRANCH"

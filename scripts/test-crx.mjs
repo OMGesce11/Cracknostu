@@ -591,11 +591,11 @@ const popupSource = fs.readFileSync(path.join(root, "electron", "main.cjs"), "ut
 const { popupBounds } = require(path.join(root, "electron", "lib", "chrome-action-adapter.cjs"));
 check("popup: ikonun sol kenarına hizalı", popupBounds({ x: 10, y: 10, width: 1000, height: 800 }, { x: 200, y: 10, height: 30 }, { width: 320, height: 240 }, { x: 0, y: 0, width: 1200, height: 900 }).x === 210);
 check(
-  "popup: 320×180–460×620 sınırları",
-  popupSource.includes("Math.min(460") &&
-    popupSource.includes("Math.max(320") &&
-    popupSource.includes("Math.min(620") &&
-    popupSource.includes("Math.max(180"),
+  "popup: 360×420–640×720 sınırları",
+  popupSource.includes("Math.min(640") &&
+    popupSource.includes("Math.max(360") &&
+    popupSource.includes("Math.min(720") &&
+    popupSource.includes("Math.max(420"),
 );
 check("popup: yükleme zemini koyu", popupSource.includes('backgroundColor: "#111622"'));
 check("popup: içerik ölçülüp sonra gösterilir", popupSource.includes("revealAfterMeasure") && popupSource.includes("did-finish-load"));

@@ -63,7 +63,7 @@
     "test:shield": "node scripts/test-shield.mjs && node scripts/test-shield-toggle.mjs && node scripts/test-shield-live.mjs",
     "test:pause": "node scripts/test-media-pause.mjs",
     "test:hardening": "node scripts/test-hardening.mjs",
-    "test:bridge-ext": "node scripts/test-chrome-bridge.mjs && node scripts/test-chrome-action-adapter.mjs && node scripts/test-pinned-extensions.mjs",
+    "test:bridge-ext": "node scripts/test-chrome-bridge.mjs && node scripts/test-chrome-action-adapter.mjs && node scripts/test-pinned-extensions.mjs && node scripts/test-extension-fixes.mjs",
     "test:shell": "node scripts/test-shell-fixes.mjs",
     "test:updates": "node --experimental-strip-types --test src/lib/updates.test.ts src/lib/updateClient.test.ts scripts/test-updater-native.mjs && node scripts/test-updates-ui.mjs",
     "test:desktop": "node scripts/test-desktop-features.mjs",

@@ -25,6 +25,32 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
   const invokePlatform = (channel, action, payload) =>
     ipcRenderer.invoke(channel, action, payload || {});
 
+  // The main process accepts these messages only from an active popup.
+  if (process.type !== "service-worker" && typeof document !== "undefined" && globalThis === globalThis.top) {
+    const observeSize = () => {
+      if (!document.documentElement || typeof ResizeObserver !== "function") return;
+      let pending = false;
+      const report = () => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          const root = document.documentElement, body = document.body;
+          ipcRenderer.send("cn:extension-popup-size", {
+            w: Math.ceil(Math.max(root.scrollWidth, body?.scrollWidth || 0)),
+            h: Math.ceil(Math.max(root.scrollHeight, body?.scrollHeight || 0)),
+          });
+        });
+      };
+      const observer = new ResizeObserver(report);
+      observer.observe(document.documentElement);
+      if (document.body) observer.observe(document.body);
+      report();
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", observeSize, { once: true });
+    else observeSize();
+  }
+
   const platform = {
     extensionId,
     captureStreamId: (options) => ipcRenderer.invoke("cn:extension-capture", options || {}),
@@ -34,18 +60,22 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
     identity: (action, payload) => invokePlatform("cn:extension-identity", action, payload),
     bookmarks: (action, payload) => invokePlatform("cn:extension-bookmarks", action, payload),
     offscreen: (action, payload) => invokePlatform("cn:extension-offscreen", action, payload),
+    proxy: (action, payload) => invokePlatform("cn:extension-proxy", action, payload),
   };
 
-  contextBridge.exposeInMainWorld("__cnExtensionPlatform", platform);
+  const expose = (name, value) => {
+    if (process.contextIsolated === true) contextBridge.exposeInMainWorld(name, value);
+    else globalThis[name] = value;
+  };
+  expose("__cnExtensionPlatform", platform);
   // Eski/ayrı köprü adları korunur (mevcut testler ve eski yükleyiciler için).
-  contextBridge.exposeInMainWorld("__cnExtensionCapture", { streamId: platform.captureStreamId });
-  contextBridge.exposeInMainWorld("__cnExtensionSidePanel", {
+  expose("__cnExtensionCapture", { streamId: platform.captureStreamId });
+  expose("__cnExtensionSidePanel", {
     open: platform.openSidePanel,
     close: platform.closeSidePanel,
   });
 
-  contextBridge.executeInMainWorld({
-    func: () => {
+  const installPlatform = () => {
       /**
        * Shazam benzeri uzantılar `AudioContext.close()` çağrısını iki kez
        * yapabiliyor; Chromium ikinci çağrıda `InvalidStateError: Cannot close
@@ -124,10 +154,10 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
         }
       };
 
-      const runtime = chromeApi.runtime || (chromeApi.runtime = {});
+      if (!chromeApi.runtime) chromeApi.runtime = {};
       const setLastError = (message) => {
         try {
-          Object.defineProperty(runtime, "lastError", {
+          Object.defineProperty(chromeApi.runtime, "lastError", {
             configurable: true,
             enumerable: false,
             value: { message: String(message && message.message ? message.message : message) },
@@ -138,7 +168,7 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
       };
       const clearLastError = () => {
         try {
-          delete runtime.lastError;
+          delete chromeApi.runtime.lastError;
         } catch {
           /* yok sayılır */
         }
@@ -187,6 +217,16 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
           return this.listeners.length > 0;
         }
       }
+
+      /* Only fixed server and direct configurations are implemented by the host. */
+      define("proxy", {
+        settings: {
+          get: (details, callback) => call(() => platform.proxy("get", details || {}), callback),
+          set: (details, callback) => call(() => platform.proxy("set", details || {}), callback),
+          clear: (details, callback) => call(() => platform.proxy("clear", details || {}), callback),
+          onChange: new ExtensionEvent("proxy.settings.onChange"),
+        },
+      });
 
       /* ---------------- tabCapture ---------------- */
       const capture = chromeApi.tabCapture || {};
@@ -374,6 +414,7 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
           openPopup: () => Promise.resolve(),
         });
       }
-    },
-  });
+    };
+  if (process.contextIsolated === true) contextBridge.executeInMainWorld({ func: installPlatform });
+  else installPlatform();
 }
