@@ -13,7 +13,7 @@ const React = require("react"), { act } = React, { createRoot } = require("react
 const bundle = await build({
   stdin: { contents: 'export { MediaPlayerPage } from "./src/components/MediaPlayerPage"; export { PersistentMediaTabs } from "./src/components/PersistentMediaTabs";', resolveDir: process.cwd(), loader: "tsx" },
   bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", loader: { ".png": "dataurl" },
-  external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent",
+  external: ["react", "react-dom", "react/jsx-runtime", "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"], logLevel: "silent",
 });
 const cache = path.resolve("node_modules/.cache-media-player-test.cjs"); fs.writeFileSync(cache, bundle.outputFiles[0].text);
 const { MediaPlayerPage, PersistentMediaTabs } = require(cache);
@@ -59,6 +59,18 @@ try {
   await click('button[aria-label="Karıştır"]'); assert.equal(container.querySelector('button[aria-label="Karıştır"]').getAttribute("aria-pressed"), "true");
   await act(async () => [...container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === "Dönüştür").click());
   assert.ok(!container.querySelector("audio,video")); assert.equal(revoked.length, 3); assert.ok(pauses >= 3 && loads >= 6);
+  const input = container.querySelector('input[type="file"]'); assert.equal(input.hasAttribute("accept"), false);
+  assert.equal([...container.querySelectorAll('button')].filter((button) => button.textContent.trim() === 'Dosya seç').length, 1);
+  let openCalls = 0; input.click = () => { openCalls++; };
+  await click('button[class*="border-dashed"]'); assert.equal(openCalls, 1);
+  for (const [name, expected] of [["sample.pdf", ["txt", "html", "zip"]], ["sample.xml", ["json", "csv", "yaml", "zip"]], ["sample.yaml", ["json", "csv", "xml", "zip"]], ["sample.zip", ["extract"]]]) {
+    Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["data"], name)] });
+    await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+    const target = container.querySelector('select[aria-label="Hedef biçim"]'); assert.ok(target, name);
+    assert.deepEqual([...target.options].map((option) => option.value), expected, name);
+  }
+  assert.ok([...container.querySelectorAll("button")].some((button) => button.textContent.includes("Dosyaları ZIP olarak paketle")));
+
 
   const tabs = [{ id: "a", url: "cracknostu://media" }, { id: "b", url: "https://example.com" }, { id: "c", url: "cracknostu://media" }];
   const view = (activeId, visible = true, list = tabs) => React.createElement(PersistentMediaTabs, { tabs: list, activeId, visible });

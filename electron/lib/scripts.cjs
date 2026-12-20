@@ -45,7 +45,7 @@ function createScripts({ dir, pagesDir = null, filterRules = null }) {
    * `filterRules` verilirse canlı filtre listesi de dâhil edilir; verilmezse
    * yerleşik liste kullanılır (Tauri/test varsayılanı).
    */
-  function shieldGuard(ghosteryManaged = false) {
+  function shieldGuard(ghosteryManaged = false, shieldEnabled = true, sitePaused = null) {
     let rules = shieldData.rules;
     if (typeof filterRules === "function") {
       try {
@@ -63,6 +63,8 @@ function createScripts({ dir, pagesDir = null, filterRules = null }) {
     const protectedList = JSON.stringify(shieldData.protected);
     return read("shield_guard.js")
       .replace("/*__CN_GHOSTERY_MANAGED__*/", ghosteryManaged ? "ghosteryManaged = true;" : "")
+      .replace("/*__CN_SHIELD_DISABLED__*/", shieldEnabled ? "" : "globallyEnabled = false;")
+      .replace("/*__CN_SITE_PAUSE__*/", sitePaused === null ? "" : `paused = ${Boolean(sitePaused)};`)
       .replace("__CN_BLOCKLIST__", list)
       .replace("__CN_PROTECTED__", protectedList);
   }
@@ -129,10 +131,10 @@ ${code}
    * Sıra korunur: kalkan → zapper → düzenleyici → bul → temiz okuma →
    * imleçler → turbo → kurtarma.
    */
-  function pageBundle(config, { youtube = false, ghosteryManaged = false } = {}) {
+  function pageBundle(config, { youtube = false, ghosteryManaged = false, shieldEnabled = true, sitePaused = null } = {}) {
     const bundle = [
       read("media_pause.js"),
-      shieldGuard(ghosteryManaged),
+      shieldGuard(ghosteryManaged, shieldEnabled, sitePaused),
       read("zapper.js"),
       read("editor.js"),
       read("find.js"),

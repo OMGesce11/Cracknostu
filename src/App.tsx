@@ -1,3 +1,4 @@
+import { listenForIntegration, parseWebIntegrationHash } from "./lib/appIntegration";
 import { refreshCursorCatalog } from "./lib/cursorStore";
 import { invoke } from "@tauri-apps/api/core";
 import { CircleCheck, Download, Network, TriangleAlert, X, Zap } from "lucide-react";
@@ -69,6 +70,7 @@ import {
   detachTabToWindow,
   dropTabAt,
   isTauriRuntime,
+  callCommand,
   mergeAllWindows,
   onMergeTabs,
   onAttachTab,
@@ -202,6 +204,11 @@ export default function App() {
     resetAll,
     updateDoh,
   } = usePreferences();
+  useEffect(() => {
+    if (isTauriRuntime && (window as Window & { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron") {
+      void callCommand("shield_global_set", { enabled: preferences.blockTrackers }).catch(console.warn);
+    }
+  }, [preferences.blockTrackers]);
   const browser = useBrowser(preferences.engine);
   /**
    * Kompakt (telefon) düzen: Android kabuğu ya da 768 px altı pencere.
@@ -1065,6 +1072,33 @@ export default function App() {
     // Durum değişimi interval'i sıfırlamaz; yalnız pencere kimliği izlenir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isTauriRuntime, notify, torWindow]);
+
+  /* ---------- Web bağlantısından gelen adres devri ---------- */
+  useEffect(() => {
+    if (isTauriRuntime || !window.location.hash.startsWith("#open=")) return;
+    const url = parseWebIntegrationHash(window.location.hash);
+    // Remove the request even when invalid or declined, so reload cannot repeat it.
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+    if (url && window.confirm(`Başka bir sayfa bu adresi açmak istiyor:\n\n${url}\n\nYeni sekmede açılsın mı?`)) newTab(url);
+  }, [newTab]);
+
+  /* ---------- Başka bir mobil uygulamadan gelen adres devri ---------- */
+  useEffect(() => {
+    if (!isTauriRuntime || (window as Window & { cracknostuShell?: { kind?: string } }).cracknostuShell?.kind === "electron") return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    // The scheme can be invoked by any app or website: never open without consent.
+    void (async () => {
+      try {
+        const api = await import("@tauri-apps/plugin-deep-link");
+        const dispose = await listenForIntegration(api, (url) => {
+          if (window.confirm(`Başka bir uygulama bu adresi açmak istiyor:\n\n${url}\n\nYeni sekmede açılsın mı?`)) newTab(url);
+        }, () => cancelled);
+        if (cancelled) dispose(); else unlisten = dispose;
+      } catch (error) { if (!cancelled) console.warn("Uygulama bağlantısı başlatılamadı", error); }
+    })();
+    return () => { cancelled = true; unlisten?.(); };
+  }, [newTab]);
 
   /* ---------- Pencere birleştirme: gelen sekmeler ---------- */
   useEffect(() => {

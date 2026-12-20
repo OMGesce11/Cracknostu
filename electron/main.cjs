@@ -332,7 +332,7 @@ const tabBundleFor = (url, { ghosteryManaged = false } = {}) => {
 
   if (isVaultUrl(url) || /^chrome-extension:/.test(url)) return { scripts: [], extensions: [] };
   const youtube = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(String(url || ""));
-  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube, ghosteryManaged });
+  const bundle = scripts.pageBundle(turbo.pageConfig(url, { vaultUrl }), { youtube, ghosteryManaged, shieldEnabled: networkShield.isEnabled(), sitePaused: networkShield.isPaused(url) });
   bundle.unshift(scripts.readPage("media_session.js"));
   if (isStoreUrl(url)) bundle.push(scripts.readPage("store_install.js"));
   // İmleç galerileri: kartların yanına "⚡ Cracknostu İmleci Yap" eklenir.
@@ -3150,12 +3150,17 @@ const COMMANDS = {
     if (collection === "downloads") recentDownloads.clear();
     return result;
   },
+  cursor_download_package: async (event, args) => { requireUpdateWindow(event); return require("./lib/cursor-download.cjs").downloadCursor(String(args?.url || "")); },
   cursor_unpack_zip: async (event, args) => { requireUpdateWindow(event); return unpackCursorZip(args?.base64); },
   converter_choose_media: async (event) => converter.chooseInput(requireUpdateWindow(event)),
   converter_ffmpeg_status: async (event) => converter.ffmpegStatus(requireUpdateWindow(event)),
   converter_choose_ffmpeg: async (event) => converter.chooseFfmpeg(requireUpdateWindow(event)),
   converter_open_ffmpeg: async (event) => { requireUpdateWindow(event); return converter.openFfmpeg(); },
   converter_save: async (event, args) => { requireUpdateWindow(event); return converter.saveData(args?.name, String(args?.ext || ""), args?.base64); },
+  converter_zip_data: async (event, args) => { requireUpdateWindow(event); return converter.zipData(args?.name, args?.base64); },
+  converter_zip_selected: async (event, args) => converter.zipSelected(requireUpdateWindow(event), String(args?.id || "")),
+  converter_zip_choose: async (event) => converter.zipChoose(requireUpdateWindow(event)),
+  converter_extract: async (event, args) => { requireUpdateWindow(event); return converter.extract(args?.name, args?.base64); },
   converter_pdf: async (event, args) => { requireUpdateWindow(event); return converter.pdf(args?.name, args?.html); },
   converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || ""), args?.bitrate === undefined ? 192 : Number(args.bitrate)),
   media_controls_list: async (event) => mediaControls.scan(requireUpdateWindow(event)),
@@ -3186,11 +3191,33 @@ const COMMANDS = {
     const cosmetic = Number(page?.cosmetic) || 0;
     return { ...native, total: native.total + cosmetic, byCategory: { ...native.byCategory, reklam: (native.byCategory.reklam || 0) + cosmetic } };
   },
+  shield_global_set: async (event, args) => {
+    requireWindow(event);
+    const enabled = Boolean(args?.enabled);
+    if (enabled === networkShield.isEnabled()) return enabled;
+    networkShield.setEnabled(enabled);
+    await sharedAdblock?.setEnabled(enabled);
+    for (const entry of windows.values()) for (const label of entry.tabs.labels()) {
+      const wc = entry.tabs.webContentsOf(label);
+      if (wc && !wc.isDestroyed()) wc.reload(); // removes previously injected user CSS and scriptlets
+    }
+    return enabled;
+  },
   shield_toggle: async (event, args) => {
     const label = String(args?.label || "");
     const enabled = Boolean(args?.enabled);
     const entry = requireWindow(event);
-    networkShield.setPaused(entry.tabs.webContentsOf(label), !enabled);
+    const target = entry.tabs.webContentsOf(label);
+    networkShield.setPaused(target, !enabled);
+    // Existing documents may already contain Ghostery user-origin CSS. Reload
+    // other open tabs for this site; the UI reloads the selected tab itself.
+    const host = (() => { try { return new URL(target.getURL()).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } })();
+    if (host) for (const owner of windows.values()) for (const otherLabel of owner.tabs.labels()) {
+      const other = owner.tabs.webContentsOf(otherLabel);
+      if (!other || other === target || other.isDestroyed()) continue;
+      let otherHost = ""; try { otherHost = new URL(other.getURL()).hostname.toLowerCase().replace(/^www\./, ""); } catch { /* not a web page */ }
+      if (host === otherHost) other.reload();
+    }
     // Enabling a site while the full preset is loading waits for its preload
     // and IPC handlers before the caller reloads; other sites remain enabled.
     if (enabled && entry.session === sharedSessionRef) await sharedAdblock?.start();

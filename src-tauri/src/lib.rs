@@ -124,6 +124,7 @@ pub fn run() {
         .manage(turbo::TurboRuntime::default())
         // Yerel dosya seçici: arka plan videosu için yalnızca dosya yolu alınır.
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_deep_link::init())
         // Çevrimdışı kasa sayfaları `vault://localhost/<id>/…` adresinden sunulur.
         .register_uri_scheme_protocol(vault::SCHEME, |context, request| {
             vault::serve(context, request)

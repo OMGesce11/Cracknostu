@@ -317,7 +317,7 @@ standart **H.264/MP4** akışı gönderir — bu da kodek gereksinimini en aza i
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 source "$HOME/.cargo/env"
-rustc -V && cargo -V      # 1.92 veya üzeri olmalı
+rustc -V && cargo -V      # 1.94 veya üzeri olmalı
 ```
 
 **Node.js 22.12+** (nvm ile):

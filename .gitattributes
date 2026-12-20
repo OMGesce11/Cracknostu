@@ -1,0 +1,5 @@
+# Generated web bundles are checked in solely for the existing no-build site.
+# Keep minified assets out of textual reviews and preserve upstream license text.
+site/app/assets/*.js -diff
+site/app/assets/*.mjs -diff
+site/app/fonts/LICENSE.txt -whitespace

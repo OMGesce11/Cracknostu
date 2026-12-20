@@ -1,23 +1,20 @@
 # Cracknostu — tanıtım sitesi
 
-`site/` klasörü **tamamen bağımsız** bir statik sitedir: derleme adımı, paket
-yöneticisi veya çerçeve yok. Tarayıcıya `index.html` vermek yeterlidir.
+`site/` tanıtım sitesi ve uygulamanın üretilmiş web sürümünü bir arada içerir. Böylece mevcut Cloudflare Pages projesi ayar değiştirmeden `site/` klasörünü yayımlayabilir. Web uygulaması `app/` altındadır; kurulu masaüstü uygulamasıyla aynı native yetkilere sahip değildir.
 
 ## Cloudflare Pages'e yayınlama
 
-| Ayar | Değer |
-| --- | --- |
-| Framework preset | **None** |
-| Build command | *(boş bırakın)* |
-| Build output directory | `site` |
-| Root directory (monorepo) | depo kökü |
+Mevcut ayarları koruyun: framework preset **None**, build command **boş**, build output directory **site**, root directory **depo kökü**. `site/app/` bu sıfır derlemeli dağıtım için özellikle kaynak kontrolünde tutulan çıktıdır. Bir PR'ın birleştirilmesi tek başına yayın durumunun doğrulandığı anlamına gelmez.
 
-`cracknostu.pages.dev` adresi bu ayarlarla ilk dağıtımda hazır olur. Alternatif
-olarak klasörü doğrudan sürükleyip bırakabilirsiniz:
+Uygulama kaynakları her değiştiğinde web çıktısını yenileyin ve `site/app/` değişikliklerini de aynı PR'a ekleyin:
 
 ```bash
-npx wrangler pages deploy site --project-name cracknostu
+npm ci
+npm run build:site:snapshot
+python3 -m http.server 4173 --directory site
 ```
+
+Alternatif olarak `npm run build:site`, güncel uygulamayla **site-dist/** çıktısını oluşturur. Pages projesi `site-dist` kullanacak şekilde özel yapılandırılmışsa build komutu `npm ci && npm run build:site` olmalıdır. Üretilen `site-dist/` Git'e alınmaz.
 
 ## Dosyalar
 
@@ -73,10 +70,17 @@ site/
   yazı boyutları, padding ve gap değerleri önceki ölçeğin **%84'üdür** (%16 daha
   kompakt). Mobil `clamp` değerleri de aynı oranda küçülür; font ailesi,
   metinler, demo iç arayüzleri, animasyonlar ve yerleşim sırası değişmez.
-- Yerel stil ve betiklerin cache anahtarı birlikte **`?v=17`** olmalıdır.
+- Yerel stil ve betiklerin cache anahtarı birlikte **`?v=18`** olmalıdır.
 
 - **10–13**: sekme/RAM, medya, imleç ve kalkan vitrinleri 25 dilde çevrilir;
   düğmeler yalnızca site içi simülasyonu değiştirir. 10 ve 13 adresleri örnektir,
   uygulamada ayrı sayfa değildir. ZIP dönüştürme ve topluluk yayını henüz yoktur.
 - Yeni CSS animasyonları ekran dışında ve gizli sekmede durur, azaltılmış hareket
   tercihine uyar; stüdyo görseli fare/dokunma veya yön tuşlarıyla taşınabilir.
+
+## Web sürümü, kurulum ve entegrasyon
+
+- Web uygulaması izin veren siteleri kısıtlı iframe içinde açar. X-Frame-Options/CSP nedeniyle birçok site açılmaz; kullanıcı bunları normal tarayıcı sekmesinde açabilir. Native reklam kalkanı, uzantılar, Tor, masaüstü dosya sistemi ve diğer native işlemler web'de sağlanmaz.
+- Manifest destekli tarayıcılarda menüden uygulama yüklenebilir/ana ekrana eklenebilir; bu bir APK/IPA değildir ve çevrimdışı çalışma garantisi vermez. Mevcut Windows/Linux/Android bağlantıları GitHub'daki son yayımlanmış paketlere gider. iOS IPA henüz yayımlanmamıştır.
+- [`integration.js`](integration.js), `webAppUrl(target)` ve kullanıcı eyleminde çağrılacak `openWebApp(target)` sağlar. Örneğin `import { openWebApp } from "https://cracknostu.pages.dev/integration.js";` ve `openWebApp("https://example.com/")`. Adres fragman içinde gönderilir; uygulama yalnız kullanıcı onaylarsa açar. Bu bir sunucu REST API'si değildir, geri veri dönmez. Gizli verileri bağlantıya koymayın.
+- Android/iOS mobil bağlantı protokolü ve örnekler için [uygulama entegrasyonu](../docs/app-integration.md).

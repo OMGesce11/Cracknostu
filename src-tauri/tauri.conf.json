@@ -84,5 +84,17 @@
       "versionCode": 1,
       "autoIncrementVersionCode": false
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": [
+            "cracknostu-api"
+          ],
+          "host": "open"
+        }
+      ]
+    }
   }
 }

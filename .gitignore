@@ -22,3 +22,6 @@ Thumbs.db
 
 # electron-builder çıktıları
 release/
+
+# Web sitesi + uygulama yayın çıktısı
+site-dist/

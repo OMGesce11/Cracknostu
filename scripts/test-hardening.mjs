@@ -134,7 +134,7 @@ const license = read("LICENSE");
 check("lisans: MIT + OMGesce11", license.startsWith("MIT License") && license.includes("OMGesce11"));
 check("lisans: package.json ve README", JSON.parse(read("package.json")).license === "MIT" && read("README.md").includes("MIT lisansı"));
 const html = read("site", "index.html");
-check("site: v17 önbellek", !html.includes("?v=16") && (html.match(/\?v=17/g) || []).length >= 6);
+check("site: v18 önbellek", !html.includes("?v=16") && (html.match(/\?v=18/g) || []).length >= 6);
 check("site: 13 güç / 236 ayar", html.includes("13 süper güç") && html.includes("236 ince ayar") && !html.includes("201") && !html.includes("Yedi süper güç"));
 check("site: 25 dilde yeni vitrin sözlüğü", read("site", "i18n.js").includes('const SHOWCASE =') && read("site", "i18n.js").includes('ALL[code]["site.features.eyebrow"]'));
 check("mağaza: Flathub manifest + metainfo + desktop", exists("packaging", "flathub", "com.omgesce11.Cracknostu.yml") && exists("packaging", "flathub", "com.omgesce11.Cracknostu.metainfo.xml") && exists("packaging", "flathub", "com.omgesce11.Cracknostu.desktop"));
