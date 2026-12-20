@@ -12,8 +12,10 @@ globalThis.window = dom.window; globalThis.document = dom.window.document; globa
 window.cracknostuShell = { kind: "electron" };
 let issueUrl = "";
 const originalFetch = globalThis.fetch;
-let catalogUrl = ""; let remotePackage = null;
-globalThis.fetch = async (url) => { catalogUrl = String(url); return new Response(JSON.stringify([{ id: "community-1", name: "Uzak Paket", author: "Test", category: "Topluluk", preview: "https://example.com/p.png", downloadUrl: "https://example.com/pack.zip" }]), { status: 200 }); };
+let catalogUrl = ""; let remotePackage = null; let fetchCalls = [];
+let catalogData = [{ id: "community-1", name: "Uzak Paket", author: "Test", category: "Topluluk", preview: "https://example.com/p.png", downloadUrl: "https://example.com/pack.zip" }];
+let failCatalog = false;
+globalThis.fetch = async (url, options) => { catalogUrl = String(url); fetchCalls.push({ url: catalogUrl, options }); if (failCatalog) throw new Error("offline"); return new Response(JSON.stringify(catalogData), { status: 200 }); };
 window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
   if (command === "cursor_download_package") return remotePackage || { name: "cursor.png", base64: png.toString("base64") };
   if (command === "cursor_unpack_zip") return unpackCursorZip(args.base64);
@@ -21,9 +23,9 @@ window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
   throw new Error(`Beklenmeyen komut: ${command}`);
 } };
 const React = require("react"), { act } = React, { createRoot } = require("react-dom/client");
-const bundle = await build({ entryPoints: ["src/components/CursorStorePanel.tsx"], bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", loader: { ".png": "dataurl" }, external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent" });
+const bundle = await build({ stdin: { contents: 'export { CursorStorePanel } from "./src/components/CursorStorePanel.tsx"; export { refreshCursorCatalog } from "./src/lib/cursorStore.ts";', resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, platform: "node", format: "cjs", jsx: "automatic", loader: { ".png": "dataurl" }, external: ["react", "react-dom", "react/jsx-runtime"], logLevel: "silent" });
 const cache = path.resolve("node_modules/.cache-cursor-ui-test.cjs"); fs.writeFileSync(cache, bundle.outputFiles[0].text);
-const { CursorStorePanel } = require(cache); let applied = null, animated = null, single = null, singleCount = 0, roleCount = 0;
+const { CursorStorePanel, refreshCursorCatalog } = require(cache); let applied = null, animated = null, single = null, singleCount = 0, roleCount = 0;
 const root = createRoot(document.getElementById("root"));
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XioAAAAASUVORK5CYII=", "base64");
 const cur = Buffer.alloc(22 + png.length); cur.writeUInt16LE(2, 2); cur.writeUInt16LE(1, 4); cur[6] = 1; cur[7] = 1; cur.writeUInt32LE(png.length, 14); cur.writeUInt32LE(22, 18); png.copy(cur, 22);
@@ -47,8 +49,22 @@ try {
     onApplySingle: (cursor, name) => { singleCount++; single = { ...cursor, name }; },
   })));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-  assert.equal(catalogUrl, "https://raw.githubusercontent.com/OMGesce11/Cracknostu-Cursors/main/cursors/store.json");
+  const firstUrl = new URL(catalogUrl);
+  assert.equal(firstUrl.origin + firstUrl.pathname, "https://raw.githubusercontent.com/OMGesce11/Cracknostu-Cursors/main/cursors/store.json");
+  assert.match(firstUrl.searchParams.get("t"), /^\d+$/);
+  assert.equal(fetchCalls[0].options.cache, "no-store");
   const remote = [...document.querySelectorAll("article")].find((item) => item.textContent.includes("Uzak Paket")); assert.ok(remote);
+  assert.equal(document.querySelector("article"), remote); assert.match(remote.textContent, /Topluluk/);
+  catalogData.push({ ...catalogData[0], id: "community-2", name: "En Yeni" });
+  await act(async () => [...document.querySelectorAll("button")].find((item) => item.textContent.includes("Listeyi Yenile")).click());
+  assert.notEqual(fetchCalls[1].url, fetchCalls[0].url);
+  assert.match(document.querySelector("article").textContent, /En Yeni/);
+  assert.match(document.querySelector('[role="status"]').textContent, /yenilendi/);
+  failCatalog = true;
+  await act(async () => [...document.querySelectorAll("button")].find((item) => item.textContent.includes("Listeyi Yenile")).click());
+  assert.match(document.querySelector("article").textContent, /En Yeni/);
+  assert.match(document.querySelector('[role="status"]').textContent, /yenilenemedi/);
+  failCatalog = false;
   await act(async () => remote.querySelector("button").click()); assert.equal(singleCount, 1); assert.equal(single.name, "cursor.png"); assert.match(remote.querySelector("button").textContent, /İndir ve Uygula/);
   remotePackage = { name: "pack.zip", base64: zip([["arrow.cur", cur], ["wait.ani", ani]]).toString("base64") };
   await act(async () => remote.querySelector("button").click());
@@ -63,7 +79,14 @@ try {
   await setInput('Önizleme', 'https://example.com/preview.png'); await setInput('İndirme', 'https://example.com/package.zip');
   await act(async () => dialog.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
   const issue = new URL(issueUrl); assert.equal(issue.hostname, 'github.com'); assert.equal(issue.pathname, '/OMGesce11/Cracknostu-Cursors/issues/new');
-  const payload = issue.searchParams.get('body'); assert.match(payload, /"name": "Deneme"/); assert.match(payload, /"preview": "https:\/\/example.com\/preview.png"/); assert.match(payload, /\[\s*\{/); assert.match(payload, /"downloadUrl": "https:\/\/example.com\/package.zip"/);
+  const payload = issue.searchParams.get('body');
+  const match = payload.match(/```json\s*([\s\S]*?)```/); assert.ok(match);
+  assert.deepEqual(JSON.parse(match[1]), [{ id: 'deneme', name: 'Deneme', author: 'Test', category: 'Oyun & Pixel-Art', preview: 'https://example.com/preview.png', downloadUrl: 'https://example.com/package.zip' }]);
+  // Embedded Markdown fences cannot prematurely terminate the automation's JSON block.
+  await setInput('Yazar Adı', 'Test ``` örnek');
+  await act(async () => dialog.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+  const fenced = new URL(issueUrl).searchParams.get('body').match(/```json\s*([\s\S]*?)```/);
+  assert.equal(JSON.parse(fenced[1])[0].author, 'Test ``` örnek');
   await act(async () => [...dialog.querySelectorAll('button')].find((item) => item.textContent === 'Vazgeç').click());
   const articles = [...document.querySelectorAll("article")];
   assert.ok(articles.length >= 40);
@@ -105,5 +128,35 @@ try {
   assert.equal(singleCount, previousSingle); assert.equal(selectors().length, 1); assert.match(document.querySelector('[role="status"]').textContent, /1 dosya bozuk/);
   await upload("broken.png", Buffer.from("invalid"));
   assert.equal(singleCount, previousSingle); assert.equal(selectors().length, 0); assert.match(document.querySelector('[role="status"]').textContent, /okunabilen bir imleç bulunamadı/);
+  // Two overlapping refreshes must never allow an older response to overwrite a newer one.
+  const mockFetch = globalThis.fetch; const pending = [];
+  globalThis.fetch = (url, options) => new Promise((resolve) => pending.push({ url: String(url), options, resolve }));
+  let oldRequest, newRequest;
+  await act(async () => {
+    oldRequest = refreshCursorCatalog(); newRequest = refreshCursorCatalog();
+    assert.equal(pending[0].options.signal.aborted, true);
+    pending[1].resolve(new Response(JSON.stringify([{ ...catalogData[0], id: "latest", name: "Son Yanıt" }])));
+    assert.equal(await newRequest, true);
+    pending[0].resolve(new Response(JSON.stringify([{ ...catalogData[0], id: "stale", name: "Eski Yanıt" }])));
+    assert.equal(await oldRequest, false);
+  });
+  assert.match(document.querySelector("article").textContent, /Son Yanıt/);
+  assert.doesNotMatch(document.querySelector("article").textContent, /Eski Yanıt/);
+  globalThis.fetch = mockFetch;
+  // A valid empty catalog clears old community records; malformed content does not.
+  catalogData = [{ bogus: true }];
+  await act(async () => assert.equal(await refreshCursorCatalog(), false));
+  assert.match(document.querySelector("article").textContent, /Son Yanıt/);
+  catalogData = [];
+  await act(async () => assert.equal(await refreshCursorCatalog(), true));
+  assert.doesNotMatch(document.querySelector("article").textContent, /Son Yanıt/);
+  catalogData = [{ id: "reopened", name: "Yeniden Açıldı", author: "Test", category: "Topluluk", preview: "https://example.com/p.png", downloadUrl: "https://example.com/pack.zip" }];
+  await act(async () => root.render(null));
+  const previousFetches = fetchCalls.length;
+  await act(async () => root.render(React.createElement(CursorStorePanel, { onApply() {}, onApplySingle() {} })));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  assert.equal(fetchCalls.length, previousFetches + 1);
+  assert.match(document.querySelector("article").textContent, /Yeniden Açıldı/);
+  console.log("✓ GitHub gönderimi, yenileme, sıralama, bağlantı kesintisi ve istek yarışı");
   console.log("✓ Tek imleç otomatik uygulanır; yalnız çoklu ZIP rol seçtirir, ANI ve hatalar korunur");
 } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; dom.window.close(); }
