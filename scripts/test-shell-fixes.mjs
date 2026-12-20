@@ -164,16 +164,16 @@ check(
 );
 check(
   "yan panel: tıklama sırası popup → yan panel → onClicked",
-  main.indexOf("const popup = crxStore.popupUrl(id);") <
+  main.indexOf("const popup = action?.actionMap") <
       main.indexOf("const panel = crxStore.sidePanelUrl(id);") &&
-    main.includes('ctx.router.sendEvent(id, "browserAction.onClicked"'),
+    main.includes('ctx.router.sendEvent(runtimeId, "browserAction.onClicked"'),
 );
 check(
   "yan panel: uzantının `chrome.sidePanel.open()` çağrısı karşılanır",
   read("electron/extension-capture-preload.cjs").includes('define("sidePanel"') &&
     read("electron/extension-capture-preload.cjs").includes('"cn:extension-side-panel"') &&
     main.includes('ipcMain.handle("cn:extension-side-panel"') &&
-    main.includes("openSidePanel(extension.id, url, { toggle: options?.toggle === true })"),
+    main.includes("openSidePanel(crxStore.record(extension.id)?.id || extension.id, url, { toggle: options?.toggle === true })"),
 );
 check(
   "yan panel: istek yalnız kurulu uzantı kökeninden kabul edilir",

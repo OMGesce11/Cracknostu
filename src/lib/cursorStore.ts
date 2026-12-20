@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 export { CURSOR_ROLES, CURSOR_ROLE_LABELS, normalizeCursorRoles, validCursorData } from "./cursorRoles";
 export type { CursorRole, CursorRoles, CursorAnimations } from "./cursorRoles";
 import { normalizeCursorRoles, type CursorRoles } from "./cursorRoles";
-export type CursorPackage = { id: string; name: string; category: string; roles: CursorRoles; author?: string; previewUrl?: string; downloadUrl?: string };
+export type CursorPackage = { id: string; name: string; category: string; roles: CursorRoles; author?: string; previewUrl?: string; downloadUrl?: string; community?: boolean };
 export function validPublicUrl(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && !/^(?:localhost|.*\.localhost|.*\.local|\[.*\]|[\d.]+)$/i.test(url.hostname); } catch { return false; }
@@ -28,23 +28,40 @@ export function validateCatalog(value: unknown): CursorPackage[] {
   return result;
 }
 const CATALOG_URL = "https://raw.githubusercontent.com/OMGesce11/Cracknostu-Cursors/main/cursors/store.json";
-let catalog = validateCatalog(bundled);
-const listeners = new Set<() => void>(); let started = false;
+const builtins = validateCatalog(bundled);
+let catalog = builtins;
+const listeners = new Set<() => void>();
+let revision = 0;
+let lastTimestamp = 0;
+let activeController: AbortController | undefined;
 export function useCursorCatalog(): CursorPackage[] { return useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn); }, () => catalog, () => catalog); }
-/** Background refresh uses a bounded, fixed GitHub URL and never replaces the offline catalog with invalid data. */
-export function refreshCursorCatalog(): void {
-  if (started || typeof fetch !== "function") return; started = true;
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10_000);
-  void (async () => {
-    try {
-      const response = await fetch(CATALOG_URL, { signal: controller.signal, redirect: "error", credentials: "omit", cache: "no-cache" });
-      if (!response.ok || !response.body) return;
-      const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
-      while (true) { const { value, done } = await reader.read(); if (done) break; size += value.length; if (size > 3_000_000) { await reader.cancel(); return; } chunks.push(value); }
-      const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-      const next = validateCatalog(JSON.parse(new TextDecoder().decode(bytes))); if (!next.length) return;
-      const builtins = validateCatalog(bundled), ids = new Set(builtins.map((item) => item.id));
-      catalog = [...builtins, ...next.filter((item) => !ids.has(item.id))]; for (const listener of listeners) listener();
-    } catch { /* offline catalog remains available */ } finally { clearTimeout(timer); }
-  })();
+
+/** Each request bypasses caches. A failed or stale refresh never discards the last valid catalog. */
+export async function refreshCursorCatalog(): Promise<boolean> {
+  if (typeof fetch !== "function") return false;
+  const request = ++revision;
+  activeController?.abort();
+  const controller = new AbortController(); activeController = controller;
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  lastTimestamp = Math.max(Date.now(), lastTimestamp + 1);
+  try {
+    const response = await fetch(`${CATALOG_URL}?t=${lastTimestamp}`, { signal: controller.signal, redirect: "error", credentials: "omit", cache: "no-store" });
+    if (!response.ok || !response.body) return false;
+    const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
+    while (true) { const { value, done } = await reader.read(); if (done) break; size += value.length; if (size > 3_000_000) { await reader.cancel(); return false; } chunks.push(value); }
+    const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    const raw: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" && (raw as { version?: unknown }).version === 1 ? (raw as { packages?: unknown }).packages : null;
+    if (!Array.isArray(list)) return false;
+    // The workflow appends records, so reverse before applying the validation limit.
+    const next = validateCatalog([...list].reverse());
+    if (list.length && !next.length) return false;
+    if (request !== revision || controller.signal.aborted) return false;
+    catalog = [...next.map((item) => ({ ...item, community: true })), ...builtins];
+    for (const listener of listeners) listener();
+    return true;
+  } catch { return false; } finally {
+    clearTimeout(timer);
+    if (activeController === controller) activeController = undefined;
+  }
 }

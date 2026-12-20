@@ -1,9 +1,10 @@
 "use strict";
 
 const path = require("node:path");
+const { installActionAdapter } = require("./chrome-action-adapter.cjs");
 
 /** Electron'ın yerel uzantı motoru + eksik tarayıcı pencere/sekme API'leri. */
-function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi }) {
+function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi, onActionChange, onOpenPopup }) {
   const { ElectronChromeExtensions } = require("electron-chrome-extensions");
   const { ipcMain, webContents } = electron;
   /**
@@ -45,6 +46,8 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
       return (permissions.permissions || []).every((permission) => supported.has(permission));
     },
   });
+
+  installActionAdapter(bridge, onActionChange, onOpenPopup);
 
   function extensionFor(raw) {
     try {

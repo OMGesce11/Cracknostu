@@ -49,6 +49,8 @@ export type CrxExtension = {
   error: string | null;
   /** `icons` girdisinden okunan simge (data URL). */
   icon: string | null;
+  badgeText?: string;
+  badgeColor?: string;
 };
 
 export type CrxProgress = {
@@ -102,6 +104,8 @@ function normalize(raw: unknown): CrxExtension[] {
       options: typeof record.options === "string" && record.options ? record.options : null,
       error: typeof record.error === "string" && record.error ? record.error : null,
       icon: typeof record.icon === "string" && record.icon.startsWith("data:image/") ? record.icon : null,
+      badgeText: typeof record.badgeText === "string" ? record.badgeText.slice(0, 16) : "",
+      badgeColor: typeof record.badgeColor === "string" && /^(?:#[0-9a-f]{3,8}|rgba\([\d.,]+\))$/i.test(record.badgeColor) ? record.badgeColor : "#1f5ea8",
     });
   }
   return list;

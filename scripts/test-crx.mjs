@@ -181,12 +181,25 @@ check(
   String(store.popupUrl(ID)),
 );
 
+const runtimeId = "b".repeat(32);
+store.markLoaded(ID, true, runtimeId);
+check("gerçek motor kimliği popup URL'sinde kullanılır", store.popupUrl(ID) === `chrome-extension://${runtimeId}/popup.html`);
+check("motor kimliğiyle kayıt da bulunur", store.record(runtimeId)?.id === ID);
+check("geçersiz motor kimliği yok sayılır", store.markLoaded(ID, true, "invalid").runtimeId === runtimeId);
 const reopened = crx.createCrxStore({ dir: storeDir });
 check("kayıt yeniden açılışta korunur", reopened.list().length === 1 && reopened.record(ID).pinned === true);
 
 check("kaldırma true döner", store.remove(ID) === true);
 check("klasör silinir", !fs.existsSync(path.join(storeDir, ID)));
 check("liste boşalır", store.list().length === 0);
+
+const crx2Id = "e".repeat(32);
+const installedCrx2 = store.installFromBuffer(crx2Id, wrapCrx2(zip));
+check("CRX2: başlık ayıklanıp kurulabilir", installedCrx2.crxVersion === 2 && fs.existsSync(path.join(installedCrx2.path, "manifest.json")));
+const crx3Path = path.join(work, "sample.crx");
+fs.writeFileSync(crx3Path, crx3);
+const localCrx3 = store.installFromFile(crx3Path);
+check("CRX3 dosyası seçilerek kurulabilir", localCrx3.crxVersion === 3 && fs.existsSync(path.join(localCrx3.path, "manifest.json")));
 
 // ZIP (headersiz CRX) ve klasör kurulumu
 const zipId = path.join(storeDir, "raw.crx");
@@ -204,6 +217,17 @@ check(
   "seed kimliği sabit",
   crx.idFromSeed(folder) === crx.idFromSeed(folder) && /^[a-p]{32}$/.test(crx.idFromSeed(folder)),
 );
+
+const wrappedZip = new AdmZip();
+wrappedZip.addFile("package/manifest.json", Buffer.from(JSON.stringify(manifest)));
+wrappedZip.addFile("package/popup.html", Buffer.from("<p>popup</p>"));
+const wrappedId = "c".repeat(32);
+const wrapped = store.installFromBuffer(wrappedId, wrappedZip.toBuffer());
+check("tek klasörle sarılmış ZIP yüklenir", fs.existsSync(path.join(wrapped.path, "manifest.json")) && fs.existsSync(path.join(wrapped.path, "popup.html")));
+const invalidId = "d".repeat(32);
+let badArchiveRejected = false;
+try { store.installFromBuffer(invalidId, Buffer.from("PK invalid archive")); } catch { badArchiveRejected = true; }
+check("hatalı arşivin geçici klasörü temizlenir", badArchiveRejected && !fs.existsSync(path.join(storeDir, `${invalidId}.tmp`)));
 
 // manifest yoksa kurulum reddedilir
 const emptyDir = path.join(work, "bos");
@@ -564,7 +588,8 @@ check("panel: popup'sız uzantıda yanıltıcı yüzey hatası yok", !panel.incl
 
 // Popup görünümü: ikonun altında, içerik ölçüsünde, koyu yükleme zemini.
 const popupSource = fs.readFileSync(path.join(root, "electron", "main.cjs"), "utf8").replace(/\r\n/g, "\n");
-check("popup: ikonun sol kenarına hizalı", /wantedX\s*=\s*hasAnchor\s*\?\s*content\.x\s*\+\s*iconX/.test(popupSource));
+const { popupBounds } = require(path.join(root, "electron", "lib", "chrome-action-adapter.cjs"));
+check("popup: ikonun sol kenarına hizalı", popupBounds({ x: 10, y: 10, width: 1000, height: 800 }, { x: 200, y: 10, height: 30 }, { width: 320, height: 240 }, { x: 0, y: 0, width: 1200, height: 900 }).x === 210);
 check(
   "popup: 320×180–460×620 sınırları",
   popupSource.includes("Math.min(460") &&
