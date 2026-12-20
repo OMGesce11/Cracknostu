@@ -24,7 +24,7 @@ export function WebStage({ tab, onHome, compact = false }: WebStageProps) {
   const host = hostOf(url) || "Yeni Sekme";
 
   // Mobilde alt webview yok: sayfa arayüzün içinde çerçeveyle gösterilir.
-  if (isMobileShell && url) {
+  if (isMobileShell && isTauriRuntime && url) {
     return (
       <div className="relative h-full w-full overflow-hidden bg-content" data-mobile-stage>
         <iframe
@@ -35,6 +35,24 @@ export function WebStage({ tab, onHome, compact = false }: WebStageProps) {
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
           className="h-full w-full border-0 bg-surface"
         />
+      </div>
+    );
+  }
+
+  // Web builds cannot create native child webviews or bypass a site's
+  // framing policy. Keep the frame in a unique origin (no allow-same-origin).
+  let webUrl = "";
+  if (!isTauriRuntime) {
+    try { const parsed = new URL(url); if (["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password) webUrl = parsed.href; } catch { /* unsupported URL */ }
+  }
+  if (webUrl) {
+    return (
+      <div className="flex h-full w-full flex-col overflow-hidden bg-content" data-web-stage>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 px-3 py-2 text-xs text-inkmuted">
+          <span>Bazı siteler güvenlik politikaları nedeniyle bu alanda açılamaz.</span>
+          <a href={webUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline">Siteyi ayrı sekmede aç</a>
+        </div>
+        <iframe key={webUrl} src={webUrl} title={host} referrerPolicy="no-referrer" sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" className="min-h-0 w-full flex-1 border-0 bg-surface" />
       </div>
     );
   }

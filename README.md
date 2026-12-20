@@ -92,7 +92,7 @@ npm run dist:linux      # Linux üzerinde AppImage + deb
 npm run dist:win        # Windows üzerinde NSIS exe + msi
 ```
 
-Android: **Rust 1.92+**, JDK 17, Android SDK/NDK kur; sonra `npm run android:init` ve `npm run android:apk`. Ayrıntılar, imzalama ve sorun giderme: **[BUILD.md](BUILD.md)**. Test taklitleri gerçek Windows/Android kurulum ve cihaz testinin yerine geçmez.
+Android: **Rust 1.94+**, JDK 17, Android SDK/NDK kur; sonra `npm run android:init` ve `npm run android:apk`. Ayrıntılar, imzalama ve sorun giderme: **[BUILD.md](BUILD.md)**. Test taklitleri gerçek Windows/Android kurulum ve cihaz testinin yerine geçmez.
 
 ## 🧭 Mimari
 

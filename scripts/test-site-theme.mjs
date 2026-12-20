@@ -174,10 +174,10 @@ test("vitrin: özellik satırları 01–13 bir kez ve doğru sırada görünür"
   assert.equal(html.includes("Hem uygulamada hem bu sayfada dene"), false);
 });
 
-test("cache: yerel stil ve betikler v17 sürümüyle yüklenir", () => {
-  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=17"\s*\/>/);
+test("cache: yerel stil ve betikler v18 sürümüyle yüklenir", () => {
+  assert.match(html, /<link rel="stylesheet" href="style\.css\?v=18"\s*\/>/);
   for (const file of ["i18n.js", "scenes.js", "app.js", "showcase.js", "cobrowse.js"]) {
-    assert.ok(html.includes(`<script src="${file}?v=17" defer></script>`), `${file} v17 bağlantısı eksik`);
+    assert.ok(html.includes(`<script src="${file}?v=18" defer></script>`), `${file} v18 bağlantısı eksik`);
   }
 });
 
@@ -310,7 +310,7 @@ test("şifre kasası: cihaz sembolleri, mühürlü blok ve üç kayıt tek kez g
 test("sahneler: üç sahne ve köşe seçici birebir etiketli", () => {
   assert.match(
     html,
-    /<script src="scenes\.js\?v=17" defer><\/script>\s*<script src="app\.js\?v=17" defer><\/script>\s*<script src="showcase\.js\?v=17" defer><\/script>\s*<script src="cobrowse\.js\?v=17" defer>/,
+    /<script src="scenes\.js\?v=18" defer><\/script>\s*<script src="app\.js\?v=18" defer><\/script>\s*<script src="showcase\.js\?v=18" defer><\/script>\s*<script src="cobrowse\.js\?v=18" defer>/,
   );
   assert.match(html, /id="sunset" class="hero-canvas"/);
   assert.match(css, /\.hero-canvas \{[\s\S]*?image-rendering: pixelated/);
