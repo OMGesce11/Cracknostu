@@ -28,6 +28,7 @@ const ID_PATTERN = /^[a-p]{32}$/;
 const CRX_MAGIC = Buffer.from("Cr24", "ascii");
 const MAX_CRX_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4000;
+const MAX_EXTRACTED_BYTES = 128 * 1024 * 1024;
 
 /** Mağaza adreslerinden kimliği çıkarır (yol ya da `?id=`). */
 function extensionIdFromUrl(url) {
@@ -120,6 +121,7 @@ function extractZip(zipBuffer, destDir) {
   fs.mkdirSync(root, { recursive: true });
 
   const written = [];
+  let total = 0;
   for (const entry of entries) {
     const name = String(entry.entryName || "");
     if (!isSafeEntry(name)) {
@@ -130,8 +132,13 @@ function extractZip(zipBuffer, destDir) {
     if (target !== root && !target.startsWith(root + path.sep)) {
       throw new Error(`Güvensiz ZIP yolu: ${name}`);
     }
+    const declared = Number(entry.header?.size);
+    if (!Number.isSafeInteger(declared) || declared < 0 || total + declared > MAX_EXTRACTED_BYTES) throw new Error("ZIP açılmış boyut sınırını aşıyor");
+    const bytes = zip.readFile(entry);
+    if (!bytes || bytes.length !== declared) throw new Error("ZIP girdisi bozuk");
+    total += bytes.length;
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, zip.readFile(entry));
+    fs.writeFileSync(target, bytes);
     written.push(name);
   }
 
@@ -362,8 +369,9 @@ function createCrxStore({ dir, fetchBuffer = null }) {
   }
 
   function record(id) {
+    if (!isValidExtensionId(id)) return null;
     const extensions = readRegistry();
-    return extensions[id] || null;
+    return extensions[id] || Object.values(extensions).find((item) => item?.runtimeId === id) || null;
   }
 
   /** Kurulu uzantılar (arayüz için sıralı: sabitlenenler önce). */
@@ -396,6 +404,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
           hasSurface: Boolean(popup || sidePanel),
           iconPath: iconPath(manifest),
           loaded: Boolean(item.loaded),
+          runtimeId: isValidExtensionId(item.runtimeId) ? item.runtimeId : item.id,
         };
       })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name, "tr"));
@@ -407,40 +416,51 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const staging = `${entryDir(targetId)}.tmp`;
     fs.rmSync(staging, { recursive: true, force: true });
 
-    const { zip, version } = stripCrx(buffer);
-    extractZip(zip, staging);
+    try {
+      const { zip, version } = stripCrx(buffer);
+      extractZip(zip, staging);
 
-    const manifest = readManifest(staging);
-    if (!manifest) {
+      // Some ZIP downloads wrap the unpacked extension in one top-level folder.
+      // Never guess when there are multiple candidate roots.
+      let packageRoot = staging;
+      let manifest = readManifest(packageRoot);
+      if (!manifest) {
+        const dirs = fs.readdirSync(staging, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory() && entry.name !== "__MACOSX")
+          .map((entry) => path.join(staging, entry.name))
+          .filter((dir) => readManifest(dir));
+        if (dirs.length === 1) { packageRoot = dirs[0]; manifest = readManifest(packageRoot); }
+      }
+      if (!manifest) throw new Error("Uzantı paketinde geçerli manifest.json yok");
+
+      // Ad, `_locales` klasörü taşınmadan **önce** çözülür (dosya yolu gerekir).
+      const localizedName = displayName(manifest, extra.name || "Uzantı", packageRoot);
+
+      const destination = entryDir(targetId);
+      fs.rmSync(destination, { recursive: true, force: true });
+      fs.mkdirSync(root, { recursive: true });
+      fs.renameSync(packageRoot, destination);
+
+      const extensions = readRegistry();
+      const previous = extensions[targetId] || {};
+      const item = {
+        id: targetId,
+        name: localizedName,
+        version: manifestVersion(manifest),
+        path: destination,
+        enabled: true,
+        pinned: Boolean(previous.pinned),
+        access: previous.access === "request" ? "request" : "full",
+        installedAt: new Date().toISOString(),
+        crxVersion: version,
+        manifestVersion: Number(manifest.manifest_version) || 3,
+      };
+      extensions[targetId] = item;
+      writeRegistry(extensions);
+      return item;
+    } finally {
       fs.rmSync(staging, { recursive: true, force: true });
-      throw new Error("Uzantı paketinde geçerli manifest.json yok");
     }
-
-    // Ad, `_locales` klasörü taşınmadan **önce** çözülür (dosya yolu gerekir).
-    const localizedName = displayName(manifest, extra.name || "Uzantı", staging);
-
-    const destination = entryDir(targetId);
-    fs.rmSync(destination, { recursive: true, force: true });
-    fs.mkdirSync(root, { recursive: true });
-    fs.renameSync(staging, destination);
-
-    const extensions = readRegistry();
-    const previous = extensions[targetId] || {};
-    const item = {
-      id: targetId,
-      name: localizedName,
-      version: manifestVersion(manifest),
-      path: destination,
-      enabled: true,
-      pinned: Boolean(previous.pinned),
-      access: previous.access === "request" ? "request" : "full",
-      installedAt: new Date().toISOString(),
-      crxVersion: version,
-      manifestVersion: Number(manifest.manifest_version) || 3,
-    };
-    extensions[targetId] = item;
-    writeRegistry(extensions);
-    return item;
   }
 
   /** `.crx` dosyasından kurulum (kimlik manifestten/parmak izinden türetilir). */
@@ -537,9 +557,9 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     return update(id, { access: access === "request" ? "request" : "full" });
   }
 
-  function markLoaded(id, loaded) {
+  function markLoaded(id, loaded, runtimeId) {
     try {
-      return update(id, { loaded: Boolean(loaded) });
+      return update(id, { loaded: Boolean(loaded), ...(isValidExtensionId(runtimeId) ? { runtimeId } : {}) });
     } catch {
       return null;
     }
@@ -556,7 +576,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const item = record(id);
     if (!item) return null;
     const relative = popupPath(readManifest(item.path));
-    return relative ? `chrome-extension://${id}/${relative}` : null;
+    return relative ? `chrome-extension://${isValidExtensionId(item.runtimeId) ? item.runtimeId : item.id}/${relative}` : null;
   }
 
   /** Seçenekler adresi (`chrome-extension://<ID>/<options yolu>`). */
@@ -564,7 +584,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const item = record(id);
     if (!item || item.enabled === false) return null;
     const relative = optionsPath(readManifest(item.path));
-    return relative ? `chrome-extension://${id}/${relative}` : null;
+    return relative ? `chrome-extension://${isValidExtensionId(item.runtimeId) ? item.runtimeId : item.id}/${relative}` : null;
   }
 
   /** Yan panel adresi (`chrome-extension://<ID>/<side_panel yolu>`). */
@@ -572,7 +592,7 @@ function createCrxStore({ dir, fetchBuffer = null }) {
     const item = record(id);
     if (!item || item.enabled === false) return null;
     const relative = sidePanelPath(readManifest(item.path));
-    return relative ? `chrome-extension://${id}/${relative}` : null;
+    return relative ? `chrome-extension://${isValidExtensionId(item.runtimeId) ? item.runtimeId : item.id}/${relative}` : null;
   }
 
   return {

@@ -53,6 +53,7 @@ const {
 } = require("electron");
 
 const util = require("./lib/util.cjs");
+const { actionBadge, popupBounds } = require("./lib/chrome-action-adapter.cjs");
 const ram = require("./lib/ram.cjs");
 const { createScripts } = require("./lib/scripts.cjs");
 const { createSeal } = require("./lib/seal.cjs");
@@ -525,13 +526,14 @@ async function loadChromeExtension(id, dirPath, targetSession = sharedTabSession
       : { loadExtension: (p, o) => targetSession.loadExtension(p, o) };
 
   try {
-    await manager.loadExtension(dirPath, { allowFileAccess: true });
+    const extension = await manager.loadExtension(dirPath, { allowFileAccess: true });
+    if (!isValidExtensionId(extension?.id)) throw new Error("Uzantının gerçek kimliği alınamadı");
     loadedExtensions.set(id, dirPath);
-    crxStore.markLoaded(id, true);
+    crxStore.markLoaded(id, true, extension.id);
     // Statik reklam/izleyici kuralları ağ katmanına bağlanır.
     try {
       const manifest = JSON.parse(fs.readFileSync(path.join(dirPath, "manifest.json"), "utf8"));
-      const count = dnrEngine.addExtension(id, dirPath, manifest);
+      const count = dnrEngine.addExtension(extension.id, dirPath, manifest);
       if (count) console.log(`[dnr] ${id}: ${count} statik kural etkin`);
     } catch (error) {
       console.warn(`[dnr] ${id}: manifest okunamadı (${error.message})`);
@@ -551,18 +553,19 @@ function unloadChromeExtension(id, targetSession = sharedTabSession()) {
     targetSession.extensions && typeof targetSession.extensions.removeExtension === "function"
       ? targetSession.extensions
       : { removeExtension: (value) => targetSession.removeExtension(value) };
+  const runtimeId = crxStore.record(id)?.runtimeId || id;
   try {
-    manager.removeExtension(id);
+    manager.removeExtension(runtimeId);
   } catch {
     /* yüklü değildi */
   }
   loadedExtensions.delete(id);
-  dnrEngine.removeExtension(id);
+  dnrEngine.removeExtension(runtimeId);
   // Uzantı düşürülünce açık yüzeyleri (popup + yan panel + offscreen) kapanır.
   closeSidePanel(id);
-  closeOffscreenDocument(id);
+  closeOffscreenDocument(runtimeId);
   for (const key of [...identityTokenCache.keys()]) {
-    if (key.startsWith(`${id}:`)) identityTokenCache.delete(key);
+    if (key.startsWith(`${runtimeId}:`)) identityTokenCache.delete(key);
   }
   const popup = extensionPopups.get(id);
   if (popup && !popup.isDestroyed()) popup.close();
@@ -599,9 +602,11 @@ function crxListUi() {
         /* simge yoksa harf gösterilir */
       }
     }
-    const health = extensionHealth.get(item.id) || null;
+    const health = extensionHealth.get(item.id) || extensionHealth.get(item.runtimeId) || null;
+    const tabId = activeWindowEntry()?.tabs?.activeWebContents()?.id;
+    const badge = actionBadge(chromeBridge?.bridge, item.runtimeId, tabId);
     // Eski oturumdan kalan "deprecated" uyarısını da temizle.
-    return { ...item, icon, error: health && !/deprecated/i.test(health) ? health : null };
+    return { ...item, icon, badgeText: badge.text, badgeColor: badge.color, error: health && !/deprecated/i.test(health) ? health : null };
   });
 }
 
@@ -661,16 +666,13 @@ function openExtensionPopup(id, url, anchor = null) {
   const width = clampWidth(icon?.popupWidth || 320);
   const height = clampHeight(icon?.popupHeight || 240);
 
-  // İkonun **sol kenarıyla hizalı**, hemen altında. Sağ kenara taşarsa sola
-  // yaslanır; böylece dar pencerede de ekran dışına çıkmaz.
-  const wantedX = hasAnchor ? content.x + iconX : content.x + content.width - width - 8;
-  const wantedY = content.y + iconY + iconH + 6;
-  const x = Math.round(Math.max(content.x + 8, Math.min(wantedX, content.x + content.width - width - 8)));
-  const y = Math.round(Math.max(content.y + 8, Math.min(wantedY, content.y + content.height - height - 8)));
+  const workArea = screen.getDisplayMatching(content).workArea;
+  const position = popupBounds(content, hasAnchor ? { x: iconX, y: iconY, height: iconH } : null, { width, height }, workArea);
+  const { x, y } = position;
 
   const popup = new BrowserWindow({
-    width,
-    height,
+    width: position.width,
+    height: position.height,
     x,
     y,
     show: false,
@@ -726,14 +728,7 @@ function openExtensionPopup(id, url, anchor = null) {
         if (size && Number.isFinite(Number(size.w)) && Number.isFinite(Number(size.h))) {
           const nextWidth = clampWidth(size.w || width);
           const nextHeight = clampHeight(size.h || height);
-          // Popup ikonun altında kalır; genişlik değişince sağ taşmayı kırp.
-          const nextX = Math.round(
-            Math.max(content.x + 8, Math.min(x, content.x + content.width - nextWidth - 8)),
-          );
-          const nextY = Math.round(
-            Math.max(content.y + 8, Math.min(y, content.y + content.height - nextHeight - 8)),
-          );
-          popup.setBounds({ x: nextX, y: nextY, width: nextWidth, height: nextHeight });
+          popup.setBounds(popupBounds(content, hasAnchor ? { x: iconX, y: iconY, height: iconH } : null, { width: nextWidth, height: nextHeight }, workArea));
         }
       }
     } catch {
@@ -745,12 +740,13 @@ function openExtensionPopup(id, url, anchor = null) {
 
   // Yükleme yarışı (uzantı henüz kayıtlı değilken tıklama) beyaz pencere
   // bırakmasın: yalnız ana çerçeve hatasında bir kez doğrudan URL'yi yeniden
-  // dene. Hata sayfası da görünür kalır; sonsuz döngü yok.
+  // dene. İkinci hata kaydedilir ve pencere kapatılır; sonsuz döngü yok.
   let popupRetried = false;
   popup.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => {
     if (!isMainFrame || Number(code) === -3 || popup.isDestroyed()) return;
     if (popupRetried) {
-      showPopup();
+      noteExtensionError(id, `Popup yüklenemedi: ${description || code}`);
+      popup.close();
       return;
     }
     popupRetried = true;
@@ -760,7 +756,12 @@ function openExtensionPopup(id, url, anchor = null) {
     }, 150);
   });
   popup.on("blur", () => {
-    if (!popup.isDestroyed()) popup.close();
+    // Ignore startup and external-app focus changes; close only after focus
+    // actually moves to another Cracknostu window.
+    setTimeout(() => {
+      const focused = BaseWindow.getFocusedWindow();
+      if (popupShown && focused && focused !== popup && !popup.isDestroyed()) popup.close();
+    }, 0);
   });
   popup.on("closed", () => {
     extensionPopups.delete(id);
@@ -964,8 +965,13 @@ function openSidePanel(id, url, { toggle = true } = {}) {
 async function clickExtensionAction(id, anchor = null) {
   if (!isValidExtensionId(id)) return { kind: "none", url: null };
 
-  const popup = crxStore.popupUrl(id);
-  if (popup) {
+  const runtimeId = crxStore.record(id)?.runtimeId || id;
+  const action = chromeBridge?.bridge?.api?.browserAction;
+  const activeTab = chromeBridge?.bridge?.ctx?.store?.getActiveTabOfCurrentWindow?.();
+  const popup = action?.actionMap?.has(runtimeId) && activeTab
+    ? action.getPopupUrl(runtimeId, activeTab.id)
+    : crxStore.popupUrl(id);
+  if (popup && chromeBridge?.extensionFor(popup)?.id === runtimeId) {
     openExtensionPopup(id, popup, anchor);
     return { kind: "popup", url: popup };
   }
@@ -996,7 +1002,7 @@ async function clickExtensionAction(id, anchor = null) {
     const store = ctx?.store;
     const tab = store?.getActiveTabOfCurrentWindow?.();
     const details = tab ? store?.tabDetailsCache?.get(tab.id) : null;
-    clickedHandler = actionListenerRegistered(ctx, id);
+    clickedHandler = actionListenerRegistered(ctx, runtimeId);
     // Chrome tıklamada servis çalışanını başlatır. Paket, dinleyici
     // kayıtlı değilse olayı sessizce düşürdüğü için MV3 worker'ı burada
     // başlatıp dinleyicinin kaydolmasına kısa süre tanınır.
@@ -1005,18 +1011,18 @@ async function clickExtensionAction(id, anchor = null) {
     if (!clickedHandler && hasWorker && ctx?.session?.serviceWorkers?.startWorkerForScope) {
       try {
         await Promise.race([
-          ctx.session.serviceWorkers.startWorkerForScope(`chrome-extension://${id}/`),
+          ctx.session.serviceWorkers.startWorkerForScope(`chrome-extension://${runtimeId}/`),
           new Promise((resolve) => setTimeout(resolve, 1500)),
         ]);
         await new Promise((resolve) => setTimeout(resolve, 60));
-        clickedHandler = actionListenerRegistered(ctx, id);
+        clickedHandler = actionListenerRegistered(ctx, runtimeId);
       } catch {
         /* worker yoksa options yolu denenir */
       }
     }
     if (routerAvailable(ctx) && tab) {
-      ctx.router.sendEvent(id, "browserAction.onClicked", details || {});
-      ctx.router.sendEvent(id, "action.onClicked", details || {});
+      ctx.router.sendEvent(runtimeId, "browserAction.onClicked", details || {});
+      ctx.router.sendEvent(runtimeId, "action.onClicked", details || {});
     }
   } catch (error) {
     console.warn("Uzantı tıklaması iletilemedi:", error?.message || error);
@@ -3396,7 +3402,8 @@ const COMMANDS = {
   },
   crx_remove: async (_event, args) => {
     const id = String(args?.id || "");
-    crxStore.remove(id, { onRemove: (value) => unloadChromeExtension(value) });
+    unloadChromeExtension(id);
+    crxStore.remove(id);
     return crxListUi();
   },
   crx_toggle: async (_event, args) => {
@@ -3853,14 +3860,14 @@ ipcMain.handle("cn:extension-side-panel", async (event, options) => {
   const url = crxStore.sidePanelUrl(extension.id);
   if (!url) return false;
   // Odak/sekme bilgisi verilse de panel tek ve kalıcıdır: yeniden açmak kapatmaz.
-  openSidePanel(extension.id, url, { toggle: options?.toggle === true });
+  openSidePanel(crxStore.record(extension.id)?.id || extension.id, url, { toggle: options?.toggle === true });
   return true;
 });
 
 ipcMain.handle("cn:extension-side-panel-close", async (event) => {
   const extension = extensionForEvent(event);
   if (!extension) throw new Error("Yan panel yalnızca kurulu uzantılardan kapatılabilir");
-  return closeSidePanel(extension.id);
+  return closeSidePanel(crxStore.record(extension.id)?.id || extension.id);
 });
 
 ipcMain.handle("cn:extension-side-panel-options", async (event) => {
@@ -4000,6 +4007,16 @@ app.whenReady().then(async () => {
   chromeBridge = createChromeBridge({
     session: mainSession,
     electron: { ipcMain, webContents },
+    onActionChange: () => emit("crx-changed", {}),
+    onOpenPopup: (extension, options) => {
+      const record = crxStore.record(extension?.id);
+      const store = chromeBridge?.bridge?.ctx?.store;
+      const win = Number.isInteger(options?.windowId) ? store?.getWindowById(options.windowId) : store?.getCurrentWindow();
+      const tab = win && store?.getActiveTabFromWindow(win);
+      const popup = tab && chromeBridge?.bridge?.api?.browserAction?.getPopupUrl(extension.id, tab.id);
+      if (!record || !popup || chromeBridge?.extensionFor(popup)?.id !== extension.id) return;
+      openExtensionPopup(record.id, popup);
+    },
     entries: () => windows.values(),
     trustedUi: (url) => trustedUiUrl(url, pathToFileURL(path.join(ROOT, "dist", "index.html")).href, DEV_URL),
     createTab: async (details, targetSession) => {

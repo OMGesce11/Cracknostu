@@ -172,7 +172,7 @@ check("popup: koyu yükleme zemini (#111622)", popupBody.includes('backgroundCol
 check("popup/panel: did-finish-load yedeği", (main.match(/did-finish-load/g) || []).length >= 2);
 check("sekme: uzantı sayfasına kabuk preload'u yüklenmez", tabs.includes('extensionPage ? {} : { preload: tabPreloadPath }') && tabs.includes("sandbox: extensionPage ? false : true"));
 check("crx: options_page ve options_ui.page okunur", crx.includes("manifest?.options_page || manifest?.options_ui?.page") && crx.includes("hasOptions"));
-check("crx: options adresi üretilir", crx.includes("function optionsUrl") && crx.includes("chrome-extension://${id}/${relative}"));
+check("crx: options adresi üretilir", crx.includes("function optionsUrl") && crx.includes("item.runtimeId"));
 check("tıklama: onClicked + action.onClicked gönderilir", main.includes('"browserAction.onClicked"') && main.includes('"action.onClicked"'));
 check("tıklama: options sayfası gerçek sekmede", /createNativeTab\(entry, options, true\)/.test(main) && main.includes('return { kind: "options", url: options }'));
 check("onarım: crx_reload uzantıyı söküp yeniden yükler", /crx_reload[\s\S]{0,500}unloadChromeExtension\(id\)[\s\S]{0,200}loadChromeExtension\(item\.id, item\.path\)/.test(main));

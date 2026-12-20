@@ -51,7 +51,7 @@ export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
   if (pinned.length === 0) return null;
 
   return (
-    <div data-pinned-extensions className="flex shrink-0 items-center gap-0.5">
+    <div data-pinned-extensions className="flex max-w-[min(24vw,220px)] shrink items-center gap-0.5 overflow-x-auto">
       {pinned.map((item) => (
         <button
           key={item.id}
@@ -71,7 +71,7 @@ export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
           aria-label={`${item.name} uzantısını aç`}
           data-pinned-extension={item.id}
           className={cn(
-            "relative grid h-7 w-7 place-items-center overflow-hidden rounded-lg text-[calc(10.5px*var(--cn-text))] font-bold",
+            "relative grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[calc(10.5px*var(--cn-text))] font-bold",
             "text-accent transition-colors hover:bg-accent/10 active:scale-95",
             !item.hasPopup && !item.hasSidePanel && "opacity-60",
             opening === item.id && "bg-accent/15",
@@ -84,6 +84,7 @@ export function PinnedExtensions({ refreshKey = 0 }: { refreshKey?: number }) {
           ) : (
             <Puzzle size={13} strokeWidth={1.5} />
           )}
+          {item.badgeText && <span data-extension-badge className="pointer-events-none absolute bottom-0 right-0 max-w-full truncate rounded px-0.5 text-[8px] font-bold leading-3 text-white" style={{ backgroundColor: item.badgeColor || "#1f5ea8" }}>{item.badgeText}</span>}
         </button>
       ))}
       <span className="mx-0.5 h-4 w-px bg-ink/10" aria-hidden />
