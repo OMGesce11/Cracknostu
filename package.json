@@ -117,7 +117,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "electron-builder": "^25.1.8",
     "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.5",
