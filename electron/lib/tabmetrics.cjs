@@ -76,7 +76,7 @@ function ownMemoryMB(own) {
 
 function normalize(input, index) {
   const label = String(input?.label || "");
-  const pid = Number.isInteger(input?.pid) ? input.pid : null;
+  const pid = Number.isInteger(input?.pid) && input.pid > 0 ? input.pid : null;
   const own = input?.memory || {};
   const process = pid && index ? index.get(pid) : null;
 

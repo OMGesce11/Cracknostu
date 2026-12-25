@@ -5,7 +5,7 @@ const { installActionAdapter } = require("./chrome-action-adapter.cjs");
 const { createExtensionProxy } = require("./extension-proxy.cjs");
 
 /** Electron'ın yerel uzantı motoru + eksik tarayıcı pencere/sekme API'leri. */
-function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi, onActionChange, onOpenPopup, torSnapshot, torProxy }) {
+function createChromeBridge({ session, entries, createTab, createWindow, selectTab, removeTab, electron, trustedUi, onActionChange, onOpenPopup, torSnapshot, torProxy, getOffscreenContents }) {
   const { ElectronChromeExtensions } = require("electron-chrome-extensions");
   const { ipcMain, webContents } = electron;
   /**
@@ -105,9 +105,10 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     "notifications", "clipboardRead", "clipboardWrite", "background-sync",
     "idle-detection", "pointerLock", "keyboardLock",
   ]);
+  const isVaultOrigin = (url) => /^(?:vault:|https?:\/\/vault\.localhost(?::\d+)?(?:[/?#]|$))/i.test(String(url || ""));
   const permissionAllowed = (contents, permission, details = {}) => {
     const origin = details.requestingUrl || details.securityOrigin || details.requestingOrigin || contents?.getURL?.() || "";
-    if (/^(?:vault:|https?:\/\/vault\.localhost)/i.test(origin)) return false;
+    if (isVaultOrigin(origin)) return false;
     if (extensionFor(origin)) return extensionPermissions.has(permission);
     return mediaPermissions.has(permission) && (/^https?:\/\//.test(origin) || trustedUi(origin));
   };
@@ -120,7 +121,7 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
   if (typeof session.setDevicePermissionHandler === "function") {
     session.setDevicePermissionHandler((details) => {
       const origin = details?.origin || details?.requestingOrigin || "";
-      if (/^(?:vault:|https?:\/\/vault\.localhost)/i.test(origin)) return false;
+      if (isVaultOrigin(origin)) return false;
       if (details?.deviceType === "usb" || details?.deviceType === "serial" || details?.deviceType === "hid") return false;
       if (extensionFor(origin)) return true;
       return /^https?:\/\//i.test(origin) || trustedUi(origin);
@@ -131,7 +132,7 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     // Ekranın tamamını sessizce paylaşmak yerine yalnızca Cracknostu sekmesi.
     if (!(captureAllowed(extension) || trustedUi(request.securityOrigin))) return callback(null);
     const target = activeContents();
-    if (!target || target.isDestroyed() || !target.mainFrame || /^vault:/.test(target.getURL())) return callback(null);
+    if (!target || target.isDestroyed() || !target.mainFrame || isVaultOrigin(target.getURL())) return callback(null);
     callback({
       ...(request.videoRequested ? { video: target.mainFrame } : {}),
       ...(request.audioRequested ? { audio: target.mainFrame, enableLocalEcho: true } : {}),
@@ -144,12 +145,17 @@ function createChromeBridge({ session, entries, createTab, createWindow, selectT
     const extension = extensionFor(origin);
     if (!captureAllowed(extension)) throw new Error("Uzantının tabCapture izni yok");
     const target = Number.isInteger(options.targetTabId) ? webContents.fromId(options.targetTabId) : activeContents();
-    const consumer = Number.isInteger(options.consumerTabId) ? webContents.fromId(options.consumerTabId) : event.sender;
+    // A service worker has no WebContents; Electron requires the actual
+    // consuming WebContents when it issues a one-use stream ID. Bind it only
+    // to this extension's already-open offscreen document.
+    const offscreen = event.type === "service-worker" ? getOffscreenContents?.(extension.id) : null;
+    const consumer = Number.isInteger(options.consumerTabId) ? webContents.fromId(options.consumerTabId) : (event.sender || offscreen);
     const owned = (wc) => wc && !wc.isDestroyed() && wc.session === session;
     const tracked = target && [...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(target));
-    if (!owned(target) || !tracked || /^vault:/.test(target.getURL())) throw new Error("Yakalanacak sekme bulunamadı");
+    if (!owned(target) || !tracked || isVaultOrigin(target.getURL())) throw new Error("Yakalanacak sekme bulunamadı");
     if (!owned(consumer)) throw new Error("Servis çalışanında consumerTabId gerekir; offscreen belgesi consumerTabId ile bağlanır");
-    if (consumer !== event.sender && ![...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(consumer))) throw new Error("Geçersiz tüketici sekmesi");
+    const ownOffscreen = consumer === offscreen && extensionFor(consumer.getURL())?.id === extension.id;
+    if (consumer !== event.sender && !ownOffscreen && ![...entries()].some((entry) => entry.session === session && entry.tabs.labelOf(consumer))) throw new Error("Geçersiz tüketici sekmesi");
     return target.getMediaSourceId(consumer);
   }
   // Kanal yalnızca kurulu uzantı kökenlerine açıktır; uzak sayfalar çağırsa da reddedilir.

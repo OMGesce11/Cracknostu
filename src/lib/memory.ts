@@ -116,3 +116,8 @@ export function exceedsTabRamLimit(
     !tab.active && !tab.visible && !metric.visible && !metric.sleeping && !metric.audible &&
     Number.isFinite(metric.memoryMB) && metric.memoryMB > limit;
 }
+
+/** Oldest background tabs are preferred when renderer processes are shared. */
+export function prioritizeRamMetrics<T extends { label: string }>(metrics: T[], backgroundSince: Record<string, number>): T[] {
+  return [...metrics].sort((a, b) => (backgroundSince[a.label] || Number.MAX_SAFE_INTEGER) - (backgroundSince[b.label] || Number.MAX_SAFE_INTEGER));
+}

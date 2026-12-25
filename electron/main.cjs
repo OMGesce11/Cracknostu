@@ -147,7 +147,7 @@ const p2pDownloads = createP2PDownloads({ downloadDir: () => app.getPath("downlo
 /* ------------------------------------------------------------------ */
 
 const ramStorePath = path.join(dataDir(), "ram.json");
-const ramMode = ram.normalizeMode(util.readJson(ramStorePath, {}).mode);
+const ramMode = ram.normalizeMode(util.readJson(ramStorePath, {}).mode ?? "tasarruf");
 
 for (const [key, value] of ram.flagsFor(ramMode)) {
   if (value === null) app.commandLine.appendSwitch(key);
@@ -3177,6 +3177,7 @@ const COMMANDS = {
   converter_zip_selected: async (event, args) => converter.zipSelected(requireUpdateWindow(event), String(args?.id || "")),
   converter_zip_choose: async (event) => converter.zipChoose(requireUpdateWindow(event)),
   converter_extract: async (event, args) => { requireUpdateWindow(event); return converter.extract(args?.name, args?.base64); },
+  converter_extract_selected: async (event, args) => converter.extractSelected(requireUpdateWindow(event), String(args?.id || "")),
   converter_pdf: async (event, args) => { requireUpdateWindow(event); return converter.pdf(args?.name, args?.html); },
   converter_transcode: async (event, args) => converter.transcode(requireUpdateWindow(event), String(args?.id || ""), String(args?.ext || ""), args?.bitrate === undefined ? 192 : Number(args.bitrate)),
   media_controls_list: async (event) => mediaControls.scan(requireUpdateWindow(event)),
@@ -3761,7 +3762,7 @@ async function turboRecover(args) {
 /* ---- RAM modu ---- */
 
 function memoryStatus() {
-  const mode = ram.normalizeMode(util.readJson(ramStorePath, {}).mode);
+  const mode = ram.normalizeMode(util.readJson(ramStorePath, {}).mode ?? "tasarruf");
   const settings = turbo.settings();
   return {
     mode,
@@ -3788,7 +3789,7 @@ function setMemoryMode(mode) {
     entry.tabs?.broadcastTurbo(saved).catch(() => {});
   }
 
-  return { ...memoryStatus(), restartRequired: ram.normalizeMode(previous.mode) !== normalized };
+  return { ...memoryStatus(), restartRequired: ram.normalizeMode(previous.mode ?? "tasarruf") !== normalized };
 }
 
 /* ------------------------------------------------------------------ */
@@ -4018,6 +4019,10 @@ app.whenReady().then(async () => {
     session: mainSession,
     electron: { ipcMain, webContents },
     torSnapshot: () => tor.snapshot(),
+    getOffscreenContents: (id) => {
+      const document = offscreenDocuments.get(id);
+      return document && !document.isDestroyed() ? document.webContents : null;
+    },
     torProxy: proxyFor,
     onActionChange: () => emit("crx-changed", {}),
     onOpenPopup: (extension, options) => {

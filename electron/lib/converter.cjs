@@ -5,8 +5,11 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const AdmZip = require("adm-zip");
-const { crc32 } = require("adm-zip/util");
-const { inflateRawSync } = require("node:zlib");
+const yazl = require("yazl");
+const { pipeline } = require("node:stream/promises");
+const yauzl = require("yauzl");
+const { crc32 } = require("node:zlib");
+const { Transform } = require("node:stream");
 
 const AUDIO = ["mp3", "wav", "ogg", "flac", "aac", "m4a", "opus", "wma", "aiff"];
 const VIDEO = ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "3gp", "gif"];
@@ -31,6 +34,28 @@ async function writeUnique(dir, name, ext, bytes) {
     catch (error) { if (error.code !== "EEXIST") throw error; }
   }
   throw new Error("Çıktı için boş dosya adı bulunamadı");
+}
+// Stream selected files into ZIP instead of buffering their entire contents.
+async function zipFiles(dir, name, files) {
+  await fsp.mkdir(dir, { recursive: true });
+  const stem = safeStem(name); let output, handle;
+  for (let i = 0; i < 10000; i++) {
+    const filename = `${stem}${i ? ` (${i})` : ""}.zip`;
+    try { output = path.join(dir, filename); handle = await fsp.open(output, "wx", 0o600); break; }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
+  if (!handle) throw new Error("Çıktı için boş dosya adı bulunamadı");
+  const zip = new yazl.ZipFile();
+  zip.on("error", (error) => zip.outputStream.destroy(error));
+  const writing = pipeline(zip.outputStream, handle.createWriteStream());
+  try {
+    for (const file of files) zip.addFile(file.path, file.name);
+    zip.end(); await writing;
+    return { name: path.basename(output), path: output };
+  } catch (error) {
+    zip.outputStream.destroy(); await writing.catch(() => {});
+    await fsp.unlink(output).catch(() => {}); throw error;
+  }
 }
 function durationSeconds(line) {
   const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(line);
@@ -63,8 +88,11 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
     const input = picked.filePaths[0], ext = path.extname(input).slice(1).toLowerCase();
     const stat = await fsp.stat(input);
     if (!stat.isFile()) throw new Error("Seçilen dosya okunamıyor");
+    if (ext === "zip") {
+      const id = randomUUID(); selections.set(entry, { id, input, ext });
+      return { id, name: path.basename(input), formats: ["extract"] };
+    }
     if (!COMBINATIONS[ext]) {
-      if (stat.size > 32 * 1024 * 1024) throw new Error("Dosya en fazla 32 MB olabilir.");
       return { name: path.basename(input), base64: (await fsp.readFile(input)).toString("base64") };
     }
     const id = randomUUID(); selections.set(entry, { id, input, ext });
@@ -77,11 +105,11 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
     overrides.set(entry, picked.filePaths[0]); return true;
   }
   async function saveData(name, ext, base64) {
-    if (typeof base64 !== "string" || base64.length > 48_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Dosya verisi geçersiz veya çok büyük");
+    if (typeof base64 !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Dosya verisi geçersiz veya çok büyük");
     return writeUnique(downloads(), name, ext, Buffer.from(base64, "base64"));
   }
   function decode(base64) {
-    if (typeof base64 !== "string" || base64.length > 48_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Dosya verisi geçersiz veya çok büyük");
+    if (typeof base64 !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Dosya verisi geçersiz veya çok büyük");
     return Buffer.from(base64, "base64");
   }
   async function zipData(name, base64) {
@@ -94,52 +122,75 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
     const selected = selections.get(entry);
     if (!selected || selected.id !== id) throw new Error("Önce geçerli bir dosya seçin");
     const stat = await fsp.stat(selected.input);
-    if (!stat.isFile() || stat.size > 32 * 1024 * 1024) throw new Error("ZIP için dosya en fazla 32 MB olabilir.");
-    return zipData(path.basename(selected.input), (await fsp.readFile(selected.input)).toString("base64"));
+    if (!stat.isFile()) throw new Error("Seçilen dosya okunamıyor");
+    return zipFiles(downloads(), path.basename(selected.input), [{ path: selected.input, name: path.basename(selected.input) }]);
   }
   async function zipChoose(entry) {
     const picked = await dialog.showOpenDialog(entry.win, { title: "ZIP içine eklenecek dosyaları seç", properties: ["openFile", "multiSelections"] });
     if (picked.canceled || !picked.filePaths.length) return null;
-    if (picked.filePaths.length > 500) throw new Error("En fazla 500 dosya seçilebilir.");
-    const zip = new AdmZip(), names = new Set(); let total = 0;
+    const names = new Set(), files = [];
     for (const file of picked.filePaths) {
-      const stat = await fsp.stat(file); total += stat.size;
-      if (!stat.isFile() || total > 32 * 1024 * 1024) throw new Error("Dosyalar toplamda en fazla 32 MB olabilir.");
+      const stat = await fsp.stat(file);
+      if (!stat.isFile()) throw new Error("Seçilen dosya okunamıyor");
       const name = path.basename(file).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
       if (names.has(name.toLowerCase())) throw new Error("Aynı adlı dosyalar birlikte paketlenemez.");
-      names.add(name.toLowerCase()); zip.addFile(name, await fsp.readFile(file));
+      names.add(name.toLowerCase()); files.push({ path: file, name });
     }
-    return writeUnique(downloads(), "arsiv", "zip", zip.toBuffer());
+    return zipFiles(downloads(), "arsiv", files);
   }
-  async function extract(name, base64) {
-    const zip = new AdmZip(decode(base64)), entries = zip.getEntries();
-    if (entries.length > 500) throw new Error("ZIP içinde çok fazla dosya var.");
-    let total = 0; const files = [], names = new Set();
-    for (const entry of entries) {
-      const raw = entry.entryName.replace(/\\/g, "/");
-      const parts = raw.split("/");
-      if (raw.startsWith("/") || parts.some((part, i) => (!part && i !== parts.length - 1) || part === "." || part === ".." || /[<>:"|?*\x00-\x1f]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) throw new Error("ZIP içinde güvenli olmayan dosya yolu var.");
-      if (entry.isDirectory) continue;
-      if ((entry.header.attr >>> 16 & 0o170000) === 0o120000 || entry.header.encrypted || ![0, 8].includes(entry.header.method)) throw new Error("ZIP içeriği desteklenmiyor.");
-      if (names.has(raw.toLowerCase())) throw new Error("ZIP içinde yinelenen dosya var.");
-      names.add(raw.toLowerCase());
-      total += entry.header.size;
-      if (entry.header.size > 32 * 1024 * 1024 || total > 100 * 1024 * 1024) throw new Error("ZIP çıkarılmış boyut sınırını aşıyor.");
-      const data = entry.header.method === 0 ? entry.getCompressedData() : inflateRawSync(entry.getCompressedData(), { maxOutputLength: 32 * 1024 * 1024 });
-      if (data.length !== entry.header.size || (crc32(data) >>> 0) !== (entry.header.crc >>> 0)) throw new Error("ZIP içeriği bozuk.");
-      files.push({ raw, data });
-    }
-    if (!files.length) throw new Error("ZIP içinde dosya bulunamadı.");
+  async function extract(name, base64) { return extractZip(name, decode(base64)); }
+  async function extractSelected(entry, id) {
+    const selected = selections.get(entry);
+    if (!selected || selected.id !== id || selected.ext !== "zip") throw new Error("Önce geçerli bir ZIP dosyası seçin");
+    return extractZip(path.basename(selected.input), selected.input);
+  }
+  async function extractZip(name, input) {
+    const zip = await new Promise((resolve, reject) => {
+      const options = { lazyEntries: true, autoClose: false, validateEntrySizes: true };
+      const callback = (error, value) => error ? reject(error) : resolve(value);
+      if (Buffer.isBuffer(input)) yauzl.fromBuffer(input, options, callback); else yauzl.open(input, options, callback);
+    });
+    // Never let an emitted ZIP parser error crash the main process.
+    zip.on("error", () => {});
+    const next = () => new Promise((resolve, reject) => {
+      const cleanup = () => { zip.off("entry", onEntry); zip.off("end", onEnd); zip.off("error", onError); };
+      const onEntry = (entry) => { cleanup(); resolve(entry); };
+      const onEnd = () => { cleanup(); resolve(null); };
+      const onError = (error) => { cleanup(); reject(error); };
+      zip.once("entry", onEntry); zip.once("end", onEnd); zip.once("error", onError); zip.readEntry();
+    });
     await fsp.mkdir(downloads(), { recursive: true });
-    let dir; const stem = safeStem(name);
-    for (let i = 0; i < 10000; i++) { const candidate = path.join(downloads(), `${stem}${i ? ` (${i})` : ""}`); try { await fsp.mkdir(candidate); dir = candidate; break; } catch (error) { if (error.code !== "EEXIST") throw error; } }
-    if (!dir) throw new Error("Boş klasör adı bulunamadı.");
-    try { for (const file of files) { const dest = path.join(dir, ...file.raw.split("/")); await fsp.mkdir(path.dirname(dest), { recursive: true }); await fsp.writeFile(dest, file.data, { flag: "wx", mode: 0o600 }); } }
-    catch (error) { await fsp.rm(dir, { recursive: true, force: true }); throw error; }
-    return { name: path.basename(dir), path: dir };
+    let dir; const stem = safeStem(name), names = new Set(); let count = 0;
+    try {
+      for (let i = 0; i < 10000; i++) { const candidate = path.join(downloads(), `${stem}${i ? ` (${i})` : ""}`); try { await fsp.mkdir(candidate); dir = candidate; break; } catch (error) { if (error.code !== "EEXIST") throw error; } }
+      if (!dir) throw new Error("Boş klasör adı bulunamadı.");
+      while (true) {
+        let entry;
+        try { entry = await next(); } catch { throw new Error("ZIP içinde güvenli olmayan dosya yolu veya bozuk içerik var."); }
+        if (!entry) break;
+        const raw = entry.fileName.replace(/\\/g, "/"), parts = raw.split("/");
+        if (raw.startsWith("/") || parts.some((part, i) => (!part && i !== parts.length - 1) || part === "." || part === ".." || /[<>:"|?*\x00-\x1f]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) throw new Error("ZIP içinde güvenli olmayan dosya yolu var.");
+        if ((entry.externalFileAttributes >>> 16 & 0o170000) === 0o120000 || (entry.generalPurposeBitFlag & 1) || ![0, 8].includes(entry.compressionMethod)) throw new Error("ZIP içeriği desteklenmiyor.");
+        if (raw.endsWith("/")) continue;
+        if (names.has(raw.toLowerCase())) throw new Error("ZIP içinde yinelenen dosya var.");
+        names.add(raw.toLowerCase()); count++;
+        const disk = await fsp.statfs(dir);
+        const free = Number(disk.bavail) * Number(disk.bsize);
+        if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0 || entry.uncompressedSize > Math.max(0, free - 16 * 1024 * 1024)) throw new Error("ZIP için yeterli boş disk alanı yok.");
+        const dest = path.join(dir, ...parts); await fsp.mkdir(path.dirname(dest), { recursive: true });
+        const input = await new Promise((resolve, reject) => zip.openReadStream(entry, (error, stream) => error ? reject(error) : resolve(stream)));
+        let checksum = 0, bytes = 0;
+        const verify = new Transform({ transform(chunk, _encoding, callback) { bytes += chunk.length; checksum = crc32(chunk, checksum); callback(null, chunk); } });
+        await pipeline(input, verify, fs.createWriteStream(dest, { flags: "wx", mode: 0o600 }));
+        if (bytes !== entry.uncompressedSize || (checksum >>> 0) !== (entry.crc32 >>> 0)) throw new Error("ZIP içeriği bozuk.");
+      }
+      if (!count) throw new Error("ZIP içinde dosya bulunamadı.");
+      return { name: path.basename(dir), path: dir };
+    } catch (error) { if (dir) await fsp.rm(dir, { recursive: true, force: true }); throw error; }
+    finally { zip.close(); }
   }
   async function pdf(name, html) {
-    if (typeof html !== "string" || html.length > 10_000_000) throw new Error("Belge çok büyük");
+    if (typeof html !== "string") throw new Error("Belge çok büyük");
     const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, devTools: false } });
     try {
       const document = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>body{font-family:sans-serif;line-height:1.5;overflow-wrap:anywhere}pre{white-space:pre-wrap}img{max-width:100%}</style></head><body>${html}</body></html>`;
@@ -175,6 +226,6 @@ function createConverter({ app, BrowserWindow, dialog, shell, notify }) {
       throw new Error("Çıktı için boş dosya adı bulunamadı");
     } finally { await fsp.unlink(temp).catch(() => {}); }
   }
-  return { chooseInput, chooseFfmpeg, ffmpegStatus: async (entry) => Boolean(await findFfmpeg(entry)), openFfmpeg: () => shell.openExternal("https://ffmpeg.org/download.html"), saveData, pdf, transcode, zipData, zipSelected, zipChoose, extract };
+  return { chooseInput, chooseFfmpeg, ffmpegStatus: async (entry) => Boolean(await findFfmpeg(entry)), openFfmpeg: () => shell.openExternal("https://ffmpeg.org/download.html"), saveData, pdf, transcode, zipData, zipSelected, zipChoose, extract, extractSelected };
 }
 module.exports = { createConverter, safeStem, writeUnique, durationSeconds, parseProgress, COMBINATIONS };

@@ -127,7 +127,7 @@ import {
   isTrackableUrl,
   type HistoryRequest,
 } from "./lib/location";
-import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate, normalizeTabRamLimit, effectiveTabRamLimit, exceedsTabRamLimit } from "./lib/memory";
+import { SLEEP_SWEEP_MS, backgroundFor, shouldHibernate, normalizeTabRamLimit, effectiveTabRamLimit, exceedsTabRamLimit, prioritizeRamMetrics } from "./lib/memory";
 import { isVerticalTabBar } from "./lib/layout";
 import { setOverlay, useOverlayState } from "./lib/overlay";
 import { isMobileShell } from "./lib/platform";
@@ -1367,11 +1367,14 @@ export default function App() {
       try {
         const metrics = await tabMetrics();
         if (cancelled) return;
-        for (const metric of metrics) {
+        // Shared renderer totals are approximate, not per-tab hard limits.
+        // Prefer the oldest background tab and sleep at most one per process
+        // per sweep before measuring again, rather than skipping shared PIDs.
+        const handledPids = new Set<number>();
+        const oldestFirst = prioritizeRamMetrics(metrics, backgroundSince.current);
+        for (const metric of oldestFirst) {
           if (cancelled) break;
-          // Chromium bir süreci birden çok sekmeye atayabilir; süreç toplamı
-          // tek bir sekmenin ölçümü değildir ve onunla zorla uyutma yapmayız.
-          if (metric.pid && metrics.filter((item) => item.pid === metric.pid && !item.sleeping).length > 1) continue;
+          if (metric.pid && handledPids.has(metric.pid)) continue;
           const tab = tabsRef.current.find((item) => item.label === metric.label);
           if (!tab || ramSleepInFlight.current.has(tab.label) || !exceedsTabRamLimit(effectiveTabRamLimit(tabRamLimit, tabRamOverrides, tab.id), {
             url: tab.url, loading: tab.loading, sleeping: tab.sleeping,
@@ -1381,6 +1384,7 @@ export default function App() {
           try {
             const slept = await hibernateTab(tab.label);
             if (!slept) continue;
+            if (metric.pid) handledPids.add(metric.pid);
             delete renderedUrl.current[tab.label];
             delete historyRequest.current[tab.label];
             delete pendingNav.current[tab.label];

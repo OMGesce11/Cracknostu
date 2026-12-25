@@ -40,6 +40,17 @@ for (const isolated of [true, false]) {
 assert.deepEqual(translateProxy({ mode: "fixed_servers", rules: { singleProxy: { scheme: "socks5", host: "proxy.example", port: 1080 } } }), { mode: "fixed_servers", proxyRules: "socks5://proxy.example:1080" });
 assert.throws(() => translateProxy({ mode: "fixed_servers", rules: { singleProxy: { host: "a;direct://", port: 80 } } }));
 assert.throws(() => translateProxy({ mode: "pac_script" }));
+const pac = "function FindProxyForURL(url, host) { return 'PROXY example.com:8080'; }";
+const translatedPac = translateProxy({ mode: "pac_script", pacScript: { data: pac } });
+assert.equal(translatedPac.mode, "pac_script");
+assert.equal(Buffer.from(translatedPac.pacScript.split(",")[1], "base64").toString(), pac);
+assert.deepEqual(translateProxy({ mode: "pac_script", pacScript: { url: "https://proxy.example/a.pac" } }), { mode: "pac_script", pacScript: "https://proxy.example/a.pac" });
+assert.deepEqual(translateProxy({ mode: "system" }), { mode: "system" });
+assert.deepEqual(translateProxy({ mode: "auto_detect" }), { mode: "auto_detect" });
+assert.throws(() => translateProxy({ mode: "pac_script", pacScript: { data: pac, mandatory: true } }), /Zorunlu/);
+assert.throws(() => translateProxy({ mode: "pac_script", pacScript: { data: pac, url: "https://example.com/a" } }));
+assert.throws(() => translateProxy({ mode: "pac_script", pacScript: { url: "file:///etc/passwd" } }));
+assert.throws(() => translateProxy({ mode: "pac_script", pacScript: { url: "https://user:pass@example.com/" } }));
 let tor = { status: "idle", active: false }, applied = [];
 const session = { async setProxy(value) { applied.push(value); } };
 const ext = { id: "a".repeat(32), manifest: { permissions: ["proxy"] } };
@@ -49,10 +60,22 @@ await assert.rejects(controller.handle({ sender: { session }, senderFrame: { url
 await controller.handle(event, "set", { value: { mode: "fixed_servers", rules: { singleProxy: { host: "proxy.example", port: 8080 } } } });
 assert.equal(applied.at(-1).proxyRules, "http://proxy.example:8080");
 assert.equal((await controller.handle(event, "get", {})).levelOfControl, "controlled_by_this_extension");
+await controller.handle(event, "set", { value: { mode: "pac_script", pacScript: { data: pac } } });
+assert.equal(applied.at(-1).pacScript, translatedPac.pacScript);
 tor = { status: "active", active: true, port: 9050 };
+await assert.rejects(controller.handle(event, "set", { value: { mode: "pac_script", pacScript: { data: pac } } }), /Tor/);
 await assert.rejects(controller.handle(event, "clear", {}), /Tor/);
 tor = { status: "idle", active: false }; await controller.handle(event, "clear", {});
 assert.equal(applied.at(-1).mode, "direct");
+
+// Audio capture failures must not look like a successful silent stream.
+{
+  const context = { process: { type: "renderer", contextIsolated: false }, location: { protocol: "chrome-extension:", hostname: "a".repeat(32) }, console, URL, Promise,
+    navigator: { mediaDevices: { getUserMedia: async () => { throw Error("denied"); }, getDisplayMedia: async () => { throw Error("denied"); } } },
+    require: () => ({ contextBridge: {}, ipcRenderer: { invoke: async () => "stream", send() {} } }) };
+  vm.createContext(context); vm.runInContext(source, context);
+  await assert.rejects(context.chrome.tabCapture.capture({ audio: true }), /Sekme sesi alınamadı/);
+}
 
 // Exercise the workflow's embedded Python with an isolated event and catalog.
 const workflow = fs.readFileSync(".github/workflows/auto-add-cursor.yml", "utf8");

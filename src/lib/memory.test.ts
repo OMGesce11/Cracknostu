@@ -12,6 +12,7 @@ import {
   shouldHibernate,
   sleepAfterLabel,
   exceedsTabRamLimit,
+  prioritizeRamMetrics,
   effectiveTabRamLimit,
   normalizeTabRamLimit,
 } from "./memory.ts";
@@ -130,4 +131,11 @@ test("sekme sınırı genel sınırı geçersiz kılar; sıfır özel olarak kap
   assert.equal(effectiveTabRamLimit(512, { a: 0 }, "a"), 0);
   assert.equal(effectiveTabRamLimit(0, { a: 1024 }, "a"), 1024);
   assert.equal(effectiveTabRamLimit(512, { a: 999 }, "a"), 0);
+});
+
+
+test("ortak süreçte önce en eski arka plan sekmesi değerlendirilir", () => {
+  const ordered = prioritizeRamMetrics([{label: "new", pid: 7}, {label: "active", pid: 7}, {label: "old", pid: 7}], {old: 100, new: 200});
+  assert.deepEqual(ordered.map((item) => item.label), ["old", "new", "active"]);
+  assert.equal(exceedsTabRamLimit(256, base, {memoryMB: 700, audible: false, sleeping: false, visible: false}), true);
 });

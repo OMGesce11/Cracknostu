@@ -35,13 +35,28 @@ try {
   const packed = await converter.zipChoose({ win: {} }); const zip = new AdmZip(packed.path); assert.equal(zip.readAsText("a.txt"), "hello"); assert.equal(zip.readAsText("b.txt"), "world");
   const nested = new AdmZip(); nested.addFile("folder/a.txt", Buffer.from("nested"));
   const extracted = await converter.extract("archive.zip", nested.toBuffer().toString("base64")); assert.equal(fs.readFileSync(path.join(extracted.path, "folder/a.txt"), "utf8"), "nested");
+  const zipPath = path.join(tmp, "selected.zip"); fs.writeFileSync(zipPath, nested.toBuffer());
+  const picker = createConverter({ app: { getPath: () => tmp }, dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [zipPath] }) }, shell: {} });
+  const owner = { win: {} }; const selection = await picker.chooseInput(owner); assert.deepEqual(selection.formats, ["extract"]); assert.equal(selection.base64, undefined);
+  const selectedOutput = await picker.extractSelected(owner, selection.id); assert.equal(fs.readFileSync(path.join(selectedOutput.path, "folder/a.txt"), "utf8"), "nested");
+  await assert.rejects(picker.extractSelected({ win: {} }, selection.id));
   const simple = await converter.zipData("sample.txt", Buffer.from("hi").toString("base64")); assert.equal(new AdmZip(simple.path).readAsText("sample.txt"), "hi");
   // Replace an equal-length entry name to construct a traversal archive.
   const evil = new AdmZip(); evil.addFile("aa/x.txt", Buffer.from("bad")); const raw = evil.toBuffer();
   for (let i = 0; i < raw.length - 8; i++) if (raw.subarray(i, i + 8).toString() === "aa/x.txt") raw.write("../x.txt", i);
   await assert.rejects(converter.extract("evil.zip", raw.toString("base64")), /güvenli olmayan/);
   assert.equal(fs.existsSync(path.join(tmp, "x.txt")), false);
-  const bomb = new AdmZip(); bomb.addFile("huge.txt", Buffer.alloc(32 * 1024 * 1024 + 1)); await assert.rejects(converter.extract("bomb.zip", bomb.toBuffer().toString("base64")), /sınırını/);
+  const corrupted = Buffer.from(nested.toBuffer());
+  const central = corrupted.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); assert.ok(central >= 0);
+  corrupted.writeUInt32LE((corrupted.readUInt32LE(central + 16) ^ 1) >>> 0, central + 16);
+  await assert.rejects(converter.extract("corrupt.zip", corrupted.toString("base64")), /bozuk/);
+  assert.equal(fs.existsSync(path.join(tmp, "corrupt")), false);
+  const large = new AdmZip(); large.addFile("large.txt", Buffer.alloc(32 * 1024 * 1024 + 1));
+  const unpacked = await converter.extract("large.zip", large.toBuffer().toString("base64"));
+  assert.equal(fs.statSync(path.join(unpacked.path, "large.txt")).size, 32 * 1024 * 1024 + 1);
+  const largeFile = path.join(tmp, "large.bin"); fs.writeFileSync(largeFile, Buffer.alloc(32 * 1024 * 1024 + 1));
+  const bigConverter = createConverter({ app: { getPath: () => tmp }, dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [largeFile] }) }, shell: {} });
+  const bigZip = await bigConverter.zipChoose({ win: {} }); assert.equal(new AdmZip(bigZip.path).getEntry("large.bin").header.size, 32 * 1024 * 1024 + 1);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 const { downloadCursor } = require("../electron/lib/cursor-download.cjs");
 for (const url of ["http://example.com/a.png", "https://127.0.0.1/a.png", "https://[::1]/a.png", "https://localhost/a.png", "https://user:pass@example.com/a.png", "https://example.com:444/a.png"]) await assert.rejects(downloadCursor(url));

@@ -105,30 +105,6 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
         }
       }
 
-      /** Ses aygıtı yoksa Shazam'ı çökertmeyen sessiz MediaStream yedeği. */
-      const silentAudioStream = () => {
-        if (!AudioCtor) return null;
-        try {
-          const context = new AudioCtor();
-          const destination = context.createMediaStreamDestination();
-          const stream = destination.stream;
-          // Bağlam GC'ye gitmesin; stream kapanana kadar canlı kalsın.
-          try {
-            Object.defineProperty(stream, "__cnAudioContext", { value: context, configurable: true });
-          } catch {
-            /* yok sayılır */
-          }
-          try {
-            void context.resume?.();
-          } catch {
-            /* tarayıcı politikası sesi askıya alabilir */
-          }
-          return stream;
-        } catch {
-          return null;
-        }
-      };
-
       const platform = globalThis.__cnExtensionPlatform;
       const chromeApi = globalThis.chrome || (globalThis.chrome = {});
       if (!platform || !chromeApi) return;
@@ -218,7 +194,7 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
         }
       }
 
-      /* Only fixed server and direct configurations are implemented by the host. */
+      /* PAC, fixed server, direct, auto-detect and system modes are validated by the host. */
       define("proxy", {
         settings: {
           get: (details, callback) => call(() => platform.proxy("get", details || {}), callback),
@@ -260,10 +236,6 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
           const wantVideo = options.video === true;
           if (!wantAudio && !wantVideo) throw new Error("tabCapture en az ses veya görüntü istemeli");
           if (!media || typeof media.getUserMedia !== "function") {
-            // Servis çalışanı gibi medya aygıtı olmayan bağlamlarda Shazam'ın
-            // çökmemesi için sessiz ama gerçek bir MediaStream döndürülür.
-            const silent = silentAudioStream();
-            if (silent) return silent;
             throw new Error("Bu bağlamda sekme sesi yakalanamıyor");
           }
           let streamId = "";
@@ -273,7 +245,7 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
               consumerTabId: options.consumerTabId,
             });
           } catch {
-            // Sekme kimliği alınamazsa aşağıdaki güvenli yedekler denenir.
+            // Sekme kimliği alınamazsa display-media yedeği denenir.
             streamId = "";
           }
           const tabConstraints = {
@@ -299,10 +271,8 @@ if (process.type === "service-worker" || location.protocol === "chrome-extension
               if (stream.getAudioTracks().length) return stream;
               for (const track of stream.getTracks()) track.stop();
             } catch {
-              /* sessiz yedeğe düşülür */
+              /* Sahte sessiz akış döndürmek yerine gerçek hata bildirilir. */
             }
-            const silent = silentAudioStream();
-            if (silent) return silent;
             throw new Error("Sekme sesi alınamadı");
           }
         })();

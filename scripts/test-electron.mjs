@@ -324,6 +324,7 @@ function decryptFails(seal, collection, code) {
   }
 
   check("RAM: tasarruf modunda agresif önbellek atma", ramLib.flagsFor("tasarruf").some(([key]) => key === "aggressive-cache-discard"));
+  check("RAM: tasarrufta BackForwardCache gerçekten kapalı", ramLib.flagsFor("tasarruf").some(([key, value]) => key === "disable-features" && value.includes("BackForwardCache")));
   check("RAM: maksimum hızda arka plan kısıtı kapalı", ramLib.flagsFor("hiz").some(([key]) => key === "disable-background-timer-throttling"));
   check("RAM: bilinmeyen mod 'dengeli'ye düşer", ramLib.normalizeMode("saçma") === "dengeli");
   check("RAM: uyku eşiği tasarrufta 2 dk", ramLib.SLEEP_AFTER.tasarruf === 120_000);
@@ -462,7 +463,7 @@ function decryptFails(seal, collection, code) {
     "converter_choose_ffmpeg",
     "converter_open_ffmpeg",
     "converter_save",
-    "converter_pdf", "converter_zip_data", "converter_zip_selected", "converter_zip_choose", "converter_extract",
+    "converter_pdf", "converter_zip_data", "converter_zip_selected", "converter_zip_choose", "converter_extract", "converter_extract_selected",
     "converter_transcode",
     "media_controls_list",
     "media_controls_action",

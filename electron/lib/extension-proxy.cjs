@@ -1,10 +1,26 @@
 "use strict";
 
-// Only proxy settings we can translate without silently changing semantics.
+// Translate supported modes without silently weakening mandatory PAC protection.
 function translateProxy(value) {
   if (!value || typeof value !== "object") throw new Error("Geçersiz proxy ayarı");
   if (value.mode === "direct") return { mode: "direct" };
-  if (value.mode !== "fixed_servers" || !value.rules || typeof value.rules !== "object") throw new Error("Yalnız direct ve fixed_servers desteklenir");
+  if (value.mode === "system" || value.mode === "auto_detect") return { mode: value.mode };
+  if (value.mode === "pac_script") {
+    const pac = value.pacScript;
+    if (!pac || typeof pac !== "object" || pac.mandatory === true) throw new Error("Zorunlu PAC ayarı bu Electron sürümünde desteklenmiyor");
+    if (pac.mandatory !== undefined && typeof pac.mandatory !== "boolean") throw new Error("Geçersiz PAC ayarı");
+    const hasData = typeof pac.data === "string", hasUrl = typeof pac.url === "string";
+    if (hasData === hasUrl) throw new Error("PAC için yalnızca betik veya adres belirtilmeli");
+    if (hasData) {
+      if (!pac.data.trim() || Buffer.byteLength(pac.data, "utf8") > 1024 * 1024) throw new Error("Geçersiz PAC betiği");
+      return { mode: "pac_script", pacScript: `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(pac.data, "utf8").toString("base64")}` };
+    }
+    let url;
+    try { url = new URL(pac.url); } catch { throw new Error("Geçersiz PAC adresi"); }
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || pac.url.length > 4096) throw new Error("Geçersiz PAC adresi");
+    return { mode: "pac_script", pacScript: url.href };
+  }
+  if (value.mode !== "fixed_servers" || !value.rules || typeof value.rules !== "object") throw new Error("Geçersiz veya desteklenmeyen proxy ayarı");
   const rules = value.rules;
   const server = (entry) => {
     if (!entry || typeof entry !== "object") throw new Error("Geçersiz proxy sunucusu");

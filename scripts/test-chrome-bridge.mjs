@@ -103,7 +103,7 @@ check(
 );
 check(
   "izin: kasa origin'ine hiçbir izin verilmez",
-  bridge.includes("/^(?:vault:|https?:\\/\\/vault\\.localhost)/i.test(origin)) return false"),
+  bridge.includes("isVaultOrigin(origin)) return false"),
 );
 check(
   "ekran: display-media handler var",
@@ -123,7 +123,7 @@ check(
 );
 check(
   "sekme sesi: kasa sekmesi yakalanamaz",
-  bridge.includes('/^vault:/.test(target.getURL())'),
+  bridge.includes('isVaultOrigin(target.getURL())'),
 );
 check(
   "sekme sesi: frame + MV3 worker preload'ları kayıtlı",

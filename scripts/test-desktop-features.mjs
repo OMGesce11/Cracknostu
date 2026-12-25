@@ -225,9 +225,8 @@ const check = (name, condition, extra = "") => results.push([Boolean(condition),
       capturePreload.includes("Promise.resolve()"),
   );
   check(
-    "Shazam: tabCapture sessiz MediaStream yedeği",
-    capturePreload.includes("silentAudioStream") &&
-      capturePreload.includes("createMediaStreamDestination") &&
+    "tabCapture: başarısız yakalama sahte sessiz akış döndürmez",
+    !capturePreload.includes("silentAudioStream") &&
       capturePreload.includes("Sekme sesi alınamadı"),
   );
   check(

@@ -2,9 +2,9 @@ import { Download, RefreshCw, Search, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CURSOR_CATEGORIES, CURSOR_OPTIONS } from "../lib/appearance";
 import { LOGO_INK } from "../lib/brand";
-import { callCommand, isTauriRuntime, openCursorStore } from "../lib/bridge";
+import { callCommand, isTauriRuntime } from "../lib/bridge";
 import { cursorBase64, cursorFile, type CursorFrames } from "../lib/cursorFiles";
-import { CURSOR_ROLES, CURSOR_ROLE_LABELS, useCursorCatalog, refreshCursorCatalog, validPublicUrl, validCursorData, type CursorRole, type CursorRoles, type CursorAnimations } from "../lib/cursorStore";
+import { CURSOR_ROLES, CURSOR_ROLE_LABELS, useCursorCatalog, refreshCursorCatalog, validCursorData, type CursorRole, type CursorRoles, type CursorAnimations } from "../lib/cursorStore";
 
 type Card = CursorFrames & { id: string; name: string; role: CursorRole | "none" };
 function Preview({ card }: { card: CursorFrames }) {
@@ -20,24 +20,13 @@ function Preview({ card }: { card: CursorFrames }) {
 export function CursorStorePanel({ onApply, onApplySingle, onApplyGallery }: { onApply: (roles: CursorRoles, animations?: CursorAnimations) => void; onApplySingle: (cursor: CursorFrames, name: string) => void; onApplyGallery?: (id: string) => void }) {
   const catalog = useCursorCatalog();
   const [submissionOpen, setSubmissionOpen] = useState(false);
-  const [submission, setSubmission] = useState({ name: "", author: "", category: "Oyun & Pixel-Art", previewUrl: "", downloadUrl: "" });
-  const [submitError, setSubmitError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { refreshCursorCatalog(); }, []);
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault(); setSubmitError("");
-    const name = submission.name.trim(), author = submission.author.trim();
-    if (!name || name.length > 80 || !author || author.length > 80 || !validPublicUrl(submission.previewUrl) || !validPublicUrl(submission.downloadUrl)) {
-      setSubmitError("Alanları doldurun; önizleme ve paket bağlantıları geçerli HTTPS adresleri olmalı."); return;
-    }
-    const id = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 55) || "cursor-package";
-    const item = { id, name, author, category: submission.category, preview: submission.previewUrl.trim(), downloadUrl: submission.downloadUrl.trim() };
-    const body = `\`\`\`json\n${JSON.stringify([item], null, 2).replace(/`/g, "\\u0060")}\n\`\`\`\n`;
-    const target = new URL("https://github.com/OMGesce11/Cracknostu-Cursors/issues/new");
-    target.searchParams.set("title", `İmleç paketi: ${name}`); target.searchParams.set("body", body);
-    if (isTauriRuntime) { if (!await openCursorStore(target.toString())) setSubmitError("GitHub açılamadı."); }
-    else window.open(target.toString(), "_blank", "noopener,noreferrer");
-  };
+  let submissionUrl = "";
+  try {
+    const candidate = new URL(import.meta.env.VITE_CURSOR_SUBMISSION_URL || "");
+    if (candidate.protocol === "https:" && !candidate.username && !candidate.password && candidate.pathname === "/" && !candidate.search && !candidate.hash && candidate.origin !== window.location.origin && !/^(?:localhost|.*\.localhost|.*\.local|\[.*\]|[\d.]+)$/i.test(candidate.hostname)) submissionUrl = candidate.origin + "/";
+  } catch { /* service is not configured */ }
   const [query, setQuery] = useState("");
   const [galleryCategory, setGalleryCategory] = useState("Tümü");
   const [category, setCategory] = useState("Tümü"); const [cards, setCards] = useState<Card[]>([]); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
@@ -131,14 +120,11 @@ export function CursorStorePanel({ onApply, onApplySingle, onApplyGallery }: { o
     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent/12 px-3 py-2 text-xs font-medium text-accent"><Upload size={14} strokeWidth={1.5} /> Bilgisayardan Yükle (.zip / .ani / .cur / .png / .svg)<input type="file" aria-label="İmleç paketi yükle" accept=".zip,.cur,.ani,.png,.svg,.gif" className="sr-only" disabled={busy} onChange={(event) => { void load(event.target.files?.[0] ?? null); event.currentTarget.value = ""; }} /></label>
     </header>
     {submissionOpen && <div className="fixed inset-0 z-[100] grid place-items-center bg-black/60 p-4" onClick={() => setSubmissionOpen(false)}>
-      <form role="dialog" aria-modal="true" aria-label="Topluluk İmleç Gönderimi" onSubmit={(event) => void submit(event)} onClick={(event) => event.stopPropagation()} className="w-full max-w-lg space-y-3 rounded-2xl bg-panel p-5 text-ink shadow-xl">
+      <section role="dialog" aria-modal="true" aria-label="Topluluk İmleç Gönderimi" onClick={(event) => event.stopPropagation()} className="flex h-[min(760px,90vh)] w-full max-w-lg flex-col gap-3 rounded-2xl bg-panel p-5 text-ink shadow-xl">
         <h2 className="text-lg font-semibold">Topluluk İmleç Gönderimi</h2>
-        <p className="text-xs text-inkmuted">GitHub'da önceden doldurulmuş bir sorun açılır; yayınlanması depo otomasyonuna bağlıdır.</p>
-        {([['name', 'Paket Adı'], ['author', 'Yazar Adı'], ['previewUrl', 'Önizleme Görseli Linki'], ['downloadUrl', 'İndirme Linki (.zip / .cur / .ani / .png / .svg)']] as const).map(([key, label]) => <label key={key} className="block text-sm">{label}<input required maxLength={key.includes('Url') ? 2048 : 80} type={key.includes('Url') ? 'url' : 'text'} className="mt-1 w-full rounded-lg bg-ink/5 p-2" value={submission[key]} onChange={(event) => setSubmission((previous) => ({ ...previous, [key]: event.target.value }))} /></label>)}
-        <label className="block text-sm">Kategori<select className="mt-1 w-full rounded-lg bg-surface p-2" value={submission.category} onChange={(event) => setSubmission((previous) => ({ ...previous, category: event.target.value }))}>{[...new Set(catalog.map((item) => item.category))].map((item) => <option key={item}>{item}</option>)}</select></label>
-        {submitError && <p role="alert" className="text-sm text-rose-600">{submitError}</p>}
-        <div className="flex justify-end gap-2"><button type="button" className="rounded-lg bg-ink/5 px-3 py-2 text-sm" onClick={() => setSubmissionOpen(false)}>Vazgeç</button><button type="submit" className="rounded-lg bg-accent px-3 py-2 text-sm text-surface">Mağazaya Gönder</button></div>
-      </form>
+        {submissionUrl ? <iframe title="Hesapsız imleç gönderimi" src={submissionUrl} sandbox="allow-scripts allow-forms allow-same-origin" referrerPolicy="no-referrer" className="min-h-0 w-full flex-1 rounded-lg border border-line bg-white" /> : <p role="status" className="text-sm text-inkmuted">Hesapsız gönderim servisi henüz yapılandırılmadı. Yönetici servisi etkinleştirdiğinde başvurular incelemeye gönderilebilir.</p>}
+        <button type="button" className="self-end rounded-lg bg-ink/5 px-3 py-2 text-sm" onClick={() => setSubmissionOpen(false)}>Kapat</button>
+      </section>
     </div>}
     {cards.length > 0 && <><div className="grid max-h-80 grid-cols-2 gap-2 overflow-auto sm:grid-cols-3">{cards.map((card, index) => <div key={card.id} className="min-w-0 rounded-lg bg-surface p-2"><div className="flex h-12 items-center justify-center"><Preview card={card} /></div><p className="truncate text-[11px]" title={card.name}>{card.name}</p><label className="mt-1 block text-[10px] text-inkmuted">Bu ne yapacak?<select aria-label={`${card.name} Bu ne yapacak?`} value={card.role} onChange={(e) => setCards((old) => old.map((item, i) => i === index ? { ...item, role: e.target.value as Card["role"] } : item))} className="mt-1 w-full rounded bg-ink/8 p-1 text-ink"><option value="none">Kullanma</option>{CURSOR_ROLES.map((role) => <option key={role} value={role}>{CURSOR_ROLE_LABELS[role]}</option>)}</select></label></div>)}</div><button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs text-surface" onClick={save}>Rolleri kaydet ve uygula</button></>}
     {message && <p role="status" className="text-xs text-inkmuted">{message}</p>}
