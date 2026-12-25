@@ -128,6 +128,36 @@ function hasOpenPullRequest(branch) {
   }
 }
 
+/** Reuse a previously pushed update branch only when its patch is exactly ours. */
+export function reusableUpdateBranch(branch, execute = run) {
+  const reference = `refs/heads/${branch}`;
+  const remote = execute("git", ["ls-remote", "--exit-code", "--heads", "origin", reference], { allowFailure: true });
+  if (remote.status === 2) return false;
+  if (remote.status !== 0) throw new Error(`Güncelleme dalı kontrol edilemedi: ${remote.stderr || remote.stdout}`);
+  const tracking = `refs/remotes/origin/${branch}`;
+  execute("git", ["fetch", "origin", `${reference}:${tracking}`]);
+  const files = execute("git", ["diff", "--name-only", `main...${tracking}`]).stdout.split("\n").filter(Boolean);
+  if (!files.length || files.some((name) => !["package.json", "package-lock.json"].includes(name))) {
+    throw new Error(`Mevcut ${branch} dalı beklenmeyen değişiklikler içeriyor; üzerine yazılmadı.`);
+  }
+  const identical = execute("git", ["diff", "--quiet", tracking, "--", "package.json", "package-lock.json"], { allowFailure: true });
+  if (identical.status !== 0) throw new Error(`Mevcut ${branch} dalı farklı paket değişiklikleri içeriyor; üzerine yazılmadı.`);
+  return true;
+}
+
+/** Keep genuine PR creation errors visible; explain the repository policy denial. */
+export function createUpdatePullRequest(branch, title, bodyFile, callGh = gh) {
+  const result = callGh(["pr", "create", "--base", "main", "--head", branch, "--title", title, "--body-file", bodyFile], { allowFailure: true });
+  if (result.status === 0) return result.stdout;
+  const message = result.stderr || result.stdout || "Bilinmeyen GitHub hatası";
+  if (/GitHub Actions is not permitted to create or approve pull requests/i.test(message)) {
+    const guidance = "Depo yöneticisi Settings → Actions → General → Workflow permissions altında 'Allow GitHub Actions to create and approve pull requests' ayarını açmalı (kuruluş politikası da izin vermeli). Alternatif olarak gönderilmiş güncelleme dalından PR elle açılabilir. Yetki açılınca iş yeniden çalıştırılabilir; mevcut dal kontrol edilip yeniden kullanılır.";
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Electron PR yetkisi eksik\n\n${guidance}\n`, "utf8");
+    throw new Error(`${guidance}\n${message}`);
+  }
+  throw new Error(`Electron PR oluşturulamadı:\n${message}`);
+}
+
 function readPackage() {
   return JSON.parse(fs.readFileSync(PACKAGE_PATH, "utf8"));
 }
@@ -261,28 +291,21 @@ export async function main(mode = "run") {
     return 1;
   }
 
-  run("git", ["config", "user.name", "github-actions[bot]"]);
-  run("git", ["config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"]);
-  run("git", ["checkout", "-B", branch]);
-  run("git", ["add", "package.json", "package-lock.json"]);
-  run("git", ["commit", "-m", `Electron ${latest.raw} güvenlik güncellemesi`]);
-  run("git", ["push", "-u", "origin", branch]);
+  if (reusableUpdateBranch(branch)) {
+    console.log(`Önceden gönderilmiş ${branch} dalı doğrulandı ve yeniden kullanılacak.`);
+  } else {
+    run("git", ["config", "user.name", "github-actions[bot]"]);
+    run("git", ["config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"]);
+    run("git", ["checkout", "-B", branch]);
+    run("git", ["add", "package.json", "package-lock.json"]);
+    run("git", ["commit", "-m", `Electron ${latest.raw} güvenlik güncellemesi`]);
+    run("git", ["push", "-u", "origin", branch]);
+  }
 
   const bodyFile = path.join(os.tmpdir(), `cracknostu-pr-${Date.now()}.md`);
   fs.writeFileSync(bodyFile, pullRequestBody(current, latest, build.stdout), "utf8");
-  const pr = gh([
-    "pr",
-    "create",
-    "--base",
-    "main",
-    "--head",
-    branch,
-    "--title",
-    `Electron ${latest.raw} güvenlik güncellemesi`,
-    "--body-file",
-    bodyFile,
-  ]);
-  console.log(pr.stdout || "PR oluşturuldu.");
+  const pr = createUpdatePullRequest(branch, `Electron ${latest.raw} güvenlik güncellemesi`, bodyFile);
+  console.log(pr || "PR oluşturuldu.");
   return 0;
 }
 
