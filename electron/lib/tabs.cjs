@@ -35,6 +35,20 @@ const SLEEP_PROBE = `JSON.stringify({
     }
     return false;
   })(),
+  dirty: (function () {
+    var fields = document.querySelectorAll('input:not([type=hidden]), textarea, select');
+    for (var i = 0; i < fields.length; i++) {
+      var el = fields[i];
+      if (el.tagName === 'SELECT') {
+        var hasDefault = Array.from(el.options).some(function (option) { return option.defaultSelected; });
+        for (var j = 0; j < el.options.length; j++) {
+          var expected = el.options[j].defaultSelected || (!hasDefault && !el.multiple && j === 0);
+          if (el.options[j].selected !== expected) return true;
+        }
+      } else if ((el.type === 'checkbox' || el.type === 'radio') ? el.checked !== el.defaultChecked : el.value !== el.defaultValue) return true;
+    }
+    return Array.from(document.querySelectorAll('[contenteditable="true"]')).some(function (el) { return !!el.textContent.trim(); });
+  })(),
   y: (window.scrollY || window.pageYOffset || 0)
 })`;
 
@@ -761,6 +775,7 @@ function createTabManager({
     // Ölçüm sürerken sekme görünür, değiştirilmiş veya kapatılmış olabilir.
     if (views.get(label) !== entry || entry.visible || entry.mediaSuspended || entry.view.webContents.isCurrentlyAudible?.()) return false;
     if (!probe || probe.playing !== false) return false;
+    if (probe.dirty) return false;
     // A child frame may play video even when the top document has none.
     const frames = entry.view.webContents.mainFrame?.framesInSubtree;
     if (Array.isArray(frames) && frames.length > 1) {
@@ -771,7 +786,7 @@ function createTabManager({
         })),
         delay(1000).then(() => null),
       ]);
-      if (!probes || probes.some((item) => !item || item.playing !== false)) return false;
+      if (!probes || probes.some((item) => !item || item.playing !== false || item.dirty)) return false;
     }
     if (views.get(label) !== entry || entry.visible || entry.mediaSuspended || entry.view.webContents.isCurrentlyAudible?.()) return false;
 

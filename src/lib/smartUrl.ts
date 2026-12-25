@@ -9,7 +9,7 @@
 
 import { internalHints, pageForInput } from "./internal";
 
-export type SearchEngineId = "google" | "duckduckgo" | "bing";
+export type SearchEngineId = "google" | "duckduckgo" | "bing" | "brave" | "ecosia" | "startpage" | "qwant" | "yahoo" | "yandex" | "mojeek";
 
 export type SearchEngine = {
   id: SearchEngineId;
@@ -37,6 +37,13 @@ export const SEARCH_ENGINES: Record<SearchEngineId, SearchEngine> = {
     searchUrl: "https://www.bing.com/search?q=",
     home: "https://www.bing.com",
   },
+  brave: { id: "brave", label: "Brave Search", searchUrl: "https://search.brave.com/search?q=", home: "https://search.brave.com" },
+  ecosia: { id: "ecosia", label: "Ecosia", searchUrl: "https://www.ecosia.org/search?q=", home: "https://www.ecosia.org" },
+  startpage: { id: "startpage", label: "Startpage", searchUrl: "https://www.startpage.com/sp/search?query=", home: "https://www.startpage.com" },
+  qwant: { id: "qwant", label: "Qwant", searchUrl: "https://www.qwant.com/?q=", home: "https://www.qwant.com" },
+  yahoo: { id: "yahoo", label: "Yahoo", searchUrl: "https://search.yahoo.com/search?p=", home: "https://search.yahoo.com" },
+  yandex: { id: "yandex", label: "Yandex", searchUrl: "https://yandex.com/search/?text=", home: "https://yandex.com" },
+  mojeek: { id: "mojeek", label: "Mojeek", searchUrl: "https://www.mojeek.com/search?q=", home: "https://www.mojeek.com" },
 };
 
 export type Resolution =

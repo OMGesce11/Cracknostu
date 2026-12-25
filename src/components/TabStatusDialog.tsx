@@ -63,7 +63,14 @@ export function TabStatusDialog({ tabs, activeId, onMetrics, onClose, ramLimit, 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const totalMB = tabs.reduce((sum, tab) => sum + (metrics[tab.label]?.memoryMB || 0), 0);
+  // Multiple tabs can share one Chromium process; count it only once.
+  const seenPids = new Set<number>();
+  const totalMB = tabs.reduce((sum, tab) => {
+    const item = metrics[tab.label];
+    if (item?.pid && seenPids.has(item.pid)) return sum;
+    if (item?.pid) seenPids.add(item.pid);
+    return sum + (item?.memoryMB || 0);
+  }, 0);
 
   return (
     <div
@@ -118,6 +125,7 @@ export function TabStatusDialog({ tabs, activeId, onMetrics, onClose, ramLimit, 
             <option value={1024}>1 GB</option><option value={2048}>2 GB</option>
           </select>
         </label>
+        <p className="border-b border-line/70 px-3 py-1.5 text-[10px] text-inkmuted">Sınır kesin bellek kotası değildir: aşan süreçte uygun arka plan sekmeleri uyutulur. Paylaşılan süreçlerde ölçüm ortaktır; etkin ve ses çalan sekmeler korunur.</p>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
           {tabs.map((tab) => {
             const item = metrics[tab.label];

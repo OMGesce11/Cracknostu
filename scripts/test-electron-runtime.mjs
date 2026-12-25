@@ -456,6 +456,8 @@ views[0].webContents.mainFrame = { framesInSubtree: [
 check("arka plan: alt çerçevede oynatma varsa uyutulmaz", await invoke("tab_hibernate", { label: "a" }) === false);
 views[0].webContents.mainFrame = oldFrame;
 const oldExecute = views[0].webContents.executeJavaScript;
+views[0].webContents.executeJavaScript = async () => JSON.stringify({ playing: false, dirty: true, y: 0 });
+check("arka plan: değiştirilmiş form korunur", await invoke("tab_hibernate", { label: "a" }) === false);
 views[0].webContents.executeJavaScript = async () => { throw new Error("probe failed"); };
 check("arka plan: ölçüm başarısızsa sekme korunur", await invoke("tab_hibernate", { label: "a" }) === false);
 views[0].webContents.executeJavaScript = oldExecute;
@@ -560,6 +562,8 @@ check("şifreleme: kilit açılınca kayıt geri gelir", (await invoke("seal_lis
 const memoryBefore = await invoke("memory_mode");
 check("RAM: durum üç mod sunar", Array.isArray(memoryBefore?.options) && memoryBefore.options.length === 3, JSON.stringify(memoryBefore?.options?.length));
 
+check("RAM: ilk açılışta tasarruf modu", memoryBefore.mode === "tasarruf");
+await invoke("memory_set", { mode: "dengeli" });
 const changed = await invoke("memory_set", { mode: "tasarruf" });
 check("RAM: mod değişti", changed?.mode === "tasarruf", JSON.stringify(changed));
 check("RAM: yeniden başlatma bildirildi", changed?.restartRequired === true);

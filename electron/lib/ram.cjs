@@ -80,7 +80,8 @@ function flagsFor(mode) {
   if (normalized === "tasarruf") {
     flags.push(["aggressive-cache-discard", null]);
     // Arka plan zamanlayıcıları kısılır: boştaki sekmeler CPU yakmaz.
-    flags.push(["disable-features-extra", "BackForwardCache"]);
+    const features = flags.find(([key]) => key === "disable-features");
+    if (features) features[1] += ",BackForwardCache";
   }
 
   if (normalized === "hiz") {

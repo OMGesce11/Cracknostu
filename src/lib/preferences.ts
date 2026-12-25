@@ -4,7 +4,7 @@ import {
   normalizeLayout,
   type LayoutConfig,
 } from "./layout";
-import type { SearchEngineId } from "./smartUrl";
+import { SEARCH_ENGINES, type SearchEngineId } from "./smartUrl";
 import {
   DEFAULT_APPEARANCE,
   normalizeAppearance,
@@ -73,6 +73,7 @@ function read(): Preferences {
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      engine: typeof parsed.engine === "string" && Object.prototype.hasOwnProperty.call(SEARCH_ENGINES, parsed.engine) ? parsed.engine : DEFAULT_PREFERENCES.engine,
       layout,
       theme,
       appearance,
