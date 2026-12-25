@@ -6,19 +6,19 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { installGradleRetry, runGradle, DELAY_MS, GRADLE_FLAGS } from "./android-gradle-retry.mjs";
 
-test("Gradle: ilk deneme + üç retry, arada tam 15s, gerçek alt sürece iki bayrak", async () => {
+test("Gradle: ilk deneme + üç retry, artan bekleme ve gerçek alt sürece bayraklar", async () => {
   const calls = [], waits = [];
   const result = await runGradle("/project/gradlew.original", [":app:assembleUniversalRelease", "-Pabi=x86_64"], {
     spawn(command, args, options) { calls.push({ command, args, options }); return { status: calls.length === 4 ? 0 : 1 }; },
     sleep: async (ms) => waits.push(ms), log() {},
   });
-  assert.equal(result, 0); assert.equal(calls.length, 4); assert.deepEqual(waits, [15000, 15000, 15000]);
+  assert.equal(result, 0); assert.equal(calls.length, 4); assert.deepEqual(waits, [30000, 60000, 120000]);
   for (const call of calls) {
     assert.equal(call.command, "sh");
-    assert.deepEqual(call.args, ["/project/gradlew.original", ":app:assembleUniversalRelease", "-Pabi=x86_64", "--no-daemon", "--max-workers=2"]);
+    assert.deepEqual(call.args, ["/project/gradlew.original", ":app:assembleUniversalRelease", "-Pabi=x86_64", ...GRADLE_FLAGS]);
     assert.equal(call.options.stdio, "inherit");
   }
-  assert.equal(DELAY_MS, 15000);
+  assert.equal(DELAY_MS, 30000);
 });
 
 test("Gradle: kalıcı hata dördüncü çıkış kodunu maskesiz döndürür", async () => {
@@ -53,6 +53,13 @@ test("Android işi cache ve gerçek-wrapper kurulumu içerir; sürüm/imza/relea
   const workflow = readFileSync(new URL("../.github/workflows/build.yml", import.meta.url), "utf8");
   const android = workflow.split("  android:\n")[1].split("  release:\n")[0];
   assert.ok(android.includes("uses: actions/cache@v4"));
+  assert.ok(android.includes("gradle-v2-") && android.includes("android-gradle-init.gradle"));
+  assert.ok(!android.includes("rm -rf ~/.gradle/caches/modules-2/metadata-"));
+  assert.ok(!android.includes("for attempt in 1 2 3 4"));
+  const init = readFileSync(new URL("./android-gradle-init.gradle", import.meta.url), "utf8");
+  assert.ok(init.includes("gradle.beforeSettings") && init.includes("settings.pluginManagement.repositories"));
+  assert.ok(init.indexOf("maven-central.storage-download.googleapis.com") < init.indexOf("gradlePluginPortal()"));
+  assert.ok(GRADLE_FLAGS.includes("--init-script"));
   for (const path of ["~/.gradle/caches", "~/.gradle/wrapper"]) assert.ok(android.includes(path));
   assert.ok(android.includes("node scripts/android-gradle-retry.mjs install src-tauri/gen/android/gradlew"));
   assert.ok(android.indexOf("android init") < android.indexOf("android-gradle-retry.mjs install"));

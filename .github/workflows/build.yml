@@ -235,9 +235,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('src-tauri/**/build.gradle*', 'src-tauri/**/gradle-wrapper.properties', 'scripts/android-gradle-retry.mjs') }}
+          key: ${{ runner.os }}-gradle-v2-${{ hashFiles('package-lock.json', 'src-tauri/**/build.gradle*', 'src-tauri/**/gradle-wrapper.properties', 'scripts/android-gradle-retry.mjs', 'scripts/android-gradle-init.gradle') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-
+            ${{ runner.os }}-gradle-v2-
 
       - name: Rust + Android hedefleri
         uses: dtolnay/rust-toolchain@stable
@@ -287,16 +287,10 @@ jobs:
             npm run tauri android init
           fi
 
-      - name: Gradle eksik bağımlılık önbelleğini temizle
-        # Jackson json-org POM'u Maven Central'da var; eski bir "bulunamadı"
-        # negatif önbelleği Android derlemesini kilitliyordu.
-        run: |
-          rm -rf ~/.gradle/caches/modules-2/metadata-*
-          rm -rf ~/.gradle/caches/modules-2/files-2.1/com.fasterxml.jackson.datatype
-
       - name: Gradle ağ dayanıklılığı (ilk deneme + 3 yeniden deneme)
         # Tauri -- runnerargs Gradle'a iletilmez. Üretilen gerçek gradlew sarılır;
-        # her çağrı --no-daemon --max-workers=2 alır, başarısızlıkta 15s beklenir.
+        # init betiği buildSrc dahil Kotlin bağımlılıkları için Maven Central
+        # aynasını önce dener. Normal Plugin Portal fallback olarak korunur.
         run: node scripts/android-gradle-retry.mjs install src-tauri/gen/android/gradlew
 
       - name: Derle (evrensel .apk)
@@ -309,22 +303,11 @@ jobs:
           node -e "require('fs').writeFileSync(process.env.RUNNER_TEMP + '/update-android.conf.json', JSON.stringify({bundle:{android:{versionCode:Number(process.env.VERSION_CODE),autoIncrementVersionCode:false}}}))"
           # Derleme adımı sır almaz. Hata özeti Checks API'den de okunabilsin;
           # Actions log indirme sunucusuna erişilemeyen ortamlarda tanı kaybolmasın.
-          # Geçici Maven HTTP 429/ağ hataları: ilk deneme + en çok 3 retry.
-          # Son başarısız çıkış kodu korunur; başarısız APK imzalanmaz/yayınlanmaz.
-          for attempt in 1 2 3 4; do
-            echo "Android derleme denemesi $attempt/4"
-            set +e
-            npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
-            status=${PIPESTATUS[0]}
-            set -e
-            if [ "$status" -eq 0 ]; then
-              break
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              echo "::warning::Android derlemesi başarısız (çıkış $status); 15 saniye sonra yeniden denenecek."
-              sleep 15
-            fi
-          done
+          # Retry yalnız gradlew katmanında: iç içe 4×4 tekrar yapılmaz.
+          set +e
+          npm run tauri android build -- --apk --config "$RUNNER_TEMP/update-android.conf.json" 2>&1 | tee "$RUNNER_TEMP/android-build.log"
+          status=${PIPESTATUS[0]}
+          set -e
           if [ "$status" -ne 0 ]; then
             node <<'NODE'
           const fs = require("node:fs");

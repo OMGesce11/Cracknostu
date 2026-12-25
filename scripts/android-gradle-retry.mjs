@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as pause } from "node:timers/promises";
 
 export const RETRIES = 3;
-export const DELAY_MS = 15_000;
-export const GRADLE_FLAGS = ["--no-daemon", "--max-workers=2"];
+export const DELAY_MS = 30_000;
+export const GRADLE_FLAGS = ["--no-daemon", "--max-workers=2", "--init-script", fileURLToPath(new URL("./android-gradle-init.gradle", import.meta.url))];
 const MARKER = "# cracknostu-gradle-retry-v1";
 const quote = (text) => `'${text.replace(/'/g, `'"'"'`)}'`;
 
@@ -33,8 +33,9 @@ export async function runGradle(original, args, { spawn = spawnSync, sleep = pau
     status = Number.isInteger(result.status) && result.status > 0 ? result.status : result.status === 0 ? 0 : 1;
     if (status === 0) return 0;
     if (attempt < RETRIES) {
-      log(`[Gradle] Çıkış ${status}; geçici Maven/ağ hataları için 15 saniye sonra yeniden denenecek.`);
-      await sleep(DELAY_MS);
+      const delay = DELAY_MS * (2 ** attempt);
+      log(`[Gradle] Çıkış ${status}; ${delay / 1000} saniye sonra yeniden denenecek.`);
+      await sleep(delay);
     }
   }
   return status;
