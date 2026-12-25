@@ -4019,6 +4019,10 @@ app.whenReady().then(async () => {
     session: mainSession,
     electron: { ipcMain, webContents },
     torSnapshot: () => tor.snapshot(),
+    getOffscreenContents: (id) => {
+      const document = offscreenDocuments.get(id);
+      return document && !document.isDestroyed() ? document.webContents : null;
+    },
     torProxy: proxyFor,
     onActionChange: () => emit("crx-changed", {}),
     onOpenPopup: (extension, options) => {
